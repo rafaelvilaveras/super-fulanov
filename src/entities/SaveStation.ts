@@ -1,0 +1,25 @@
+import Phaser from 'phaser';
+import { TILE_SIZE } from '../config';
+
+/** Plataforma de save: ao pisar, recupera a vida e grava o progresso (uma vez por visita). */
+export class SaveStation extends Phaser.GameObjects.Zone {
+  declare body: Phaser.Physics.Arcade.StaticBody;
+  used = false;
+  private glow: Phaser.GameObjects.Image;
+
+  constructor(scene: Phaser.Scene, x: number, y: number) {
+    // Zona de toque: 1 tile de largura, 2 de altura, apoiada no chão
+    super(scene, x, y - TILE_SIZE, TILE_SIZE, TILE_SIZE * 2);
+    scene.add.existing(this);
+    scene.physics.add.existing(this, true);
+
+    scene.add.image(x, y, 'save-pad').setOrigin(0.5, 1);
+    this.glow = scene.add.image(x, y - 4, 'save-glow').setOrigin(0.5, 1).setAlpha(0.35);
+    scene.tweens.add({ targets: this.glow, alpha: 0.7, duration: 900, yoyo: true, repeat: -1 });
+  }
+
+  activate() {
+    this.used = true;
+    this.scene.tweens.add({ targets: this.glow, scaleY: 1.6, duration: 150, yoyo: true });
+  }
+}

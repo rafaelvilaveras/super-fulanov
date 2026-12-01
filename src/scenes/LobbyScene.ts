@@ -1,0 +1,233 @@
+import Phaser from 'phaser';
+import { SKINS } from '../art/sprites';
+import { GAME_WIDTH } from '../config';
+import { inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
+import type { HostMsg, LobbyPlayer } from '../net/protocol';
+import { sfx } from '../systems/Audio';
+import { loadProfile, NAME_MAX, saveProfile, type Profile } from '../systems/Profile';
+import { fixedCamera } from '../systems/View';
+import { Menu, TEXT_STYLE } from '../ui/Menu';
+import { backToTitle } from './PauseScene';
+
+const CODE_LEN = 4;
+
+/** Sala de espera do PvP: criar partida (mostra o código), entrar com código ou jogar solo. */
+export class LobbyScene extends Phaser.Scene {
+  private view: Phaser.GameObjects.GameObject[] = [];
+  private menu?: Menu;
+  /** Digitando o código da sala ou o nome */
+  private typing: 'code' | 'name' | null = null;
+  private typed = '';
+  private profile!: Profile;
+  private codeText?: Phaser.GameObjects.Text;
+  private unbind: (() => void)[] = [];
+
+  constructor() {
+    super('Lobby');
+  }
+
+  /** `code`: entra direto nesta sala (link de convite) */
+  create(data: { code?: string }) {
+    fixedCamera(this);
+    this.profile = loadProfile();
+    this.add.text(GAME_WIDTH / 2, 22, 'PVP', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.onType(e));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unbindNet());
+
+    if (data.code) void this.join(data.code);
+    else this.showMenu();
+  }
+
+  // ---------- Telas ----------
+
+  private clear() {
+    this.menu?.destroy();
+    this.menu = undefined;
+    this.view.forEach((o) => o.destroy());
+    this.view = [];
+    this.typing = null;
+    this.unbindNet();
+  }
+
+  private text(y: number, content: string, color = '#f4f4f4', size = 8) {
+    const t = this.add
+      .text(GAME_WIDTH / 2, y, content, { ...TEXT_STYLE, fontSize: `${size}px`, color, align: 'center' })
+      .setOrigin(0.5, 0);
+    this.view.push(t);
+    return t;
+  }
+
+  private showMenu(error?: string, selected = 0) {
+    this.clear();
+    setNet(null);
+    if (error) this.text(38, error, '#b13e53');
+    const { name, skin } = this.profile;
+    // Prévia do jogador com a cor escolhida
+    const preview = this.add.sprite(GAME_WIDTH / 2 - 110, 128, SKINS[skin].key, 0).setScale(2).setOrigin(0.5, 1);
+    preview.play(`${SKINS[skin].key}-idle`);
+    this.view.push(preview);
+    this.menu = new Menu(
+      this,
+      GAME_WIDTH / 2,
+      62,
+      [
+        { label: 'CRIAR PARTIDA', action: () => void this.host() },
+        { label: 'ENTRAR COM CÓDIGO', action: () => this.askCode() },
+        { label: `NOME: ${name}`, action: () => this.askName() },
+        { label: `COR: ${SKINS[skin].name.toUpperCase()}`, action: () => this.nextSkin() },
+        { label: 'SOLO (ALVOS)', action: () => this.startArena('solo') },
+        { label: 'VOLTAR', action: () => backToTitle(this) },
+      ],
+      selected,
+    );
+  }
+
+  private nextSkin() {
+    this.profile.skin = (this.profile.skin + 1) % SKINS.length;
+    saveProfile(this.profile);
+    this.showMenu(undefined, 3);
+  }
+
+  private askName() {
+    this.clear();
+    this.text(50, 'SEU NOME', '#94b0c2');
+    this.codeText = this.text(66, '', '#ffcd75', 16);
+    this.text(96, 'Enter confirma  ·  Esc volta', '#94b0c2', 7);
+    this.typed = this.profile.name;
+    this.typing = 'name';
+    this.drawTyped();
+  }
+
+  private async host() {
+    this.clear();
+    this.text(70, 'Criando sala...');
+    try {
+      const net = await NetHost.create(this.profile);
+      setNet(net);
+      this.showHosting(net);
+    } catch (e) {
+      this.showMenu((e as Error).message);
+    }
+  }
+
+  private showHosting(net: NetHost) {
+    this.clear();
+    this.text(38, 'CÓDIGO DA SALA', '#94b0c2');
+    this.text(48, net.code, '#ffcd75', 16);
+    const copied = this.text(68, 'Passe o código ou o link para os amigos', '#94b0c2', 7);
+    void navigator.clipboard
+      ?.writeText(inviteLink(net.code))
+      .then(() => copied.setText('Link de convite copiado!'))
+      .catch(() => undefined);
+    const list = this.text(84, '');
+    const refresh = (players: LobbyPlayer[]) => list.setText(this.roster(players));
+    refresh(net.players);
+    this.bindNet(net, 'lobby', refresh);
+
+    this.menu = new Menu(this, GAME_WIDTH / 2, 142, [
+      {
+        label: 'INICIAR',
+        action: () => {
+          net.started = true;
+          net.broadcast({ t: 'start' });
+          this.startArena('host');
+        },
+      },
+      { label: 'CANCELAR', action: () => this.showMenu() },
+    ]);
+  }
+
+  private askCode() {
+    this.clear();
+    this.text(50, 'DIGITE O CÓDIGO DA SALA', '#94b0c2');
+    this.codeText = this.text(66, '', '#ffcd75', 16);
+    this.text(96, 'Enter entra  ·  Esc volta', '#94b0c2', 7);
+    this.typed = '';
+    this.typing = 'code';
+    this.drawTyped();
+  }
+
+  private onType(e: KeyboardEvent) {
+    if (!this.typing) return;
+    const name = this.typing === 'name';
+    if (e.key === 'Escape') return this.showMenu(undefined, name ? 2 : 1);
+    if (e.key === 'Enter') {
+      if (!name && this.typed.length === CODE_LEN) return void this.join(this.typed);
+      if (name && this.typed.trim()) {
+        this.profile.name = this.typed.trim();
+        saveProfile(this.profile);
+        return this.showMenu(undefined, 2);
+      }
+      return;
+    }
+    const max = name ? NAME_MAX : CODE_LEN;
+    const allowed = name ? /^[a-z0-9 ]$/i : /^[a-z]$/i;
+    if (e.key === 'Backspace') this.typed = this.typed.slice(0, -1);
+    else if (allowed.test(e.key) && this.typed.length < max) this.typed += e.key.toUpperCase();
+    else return;
+    sfx.select();
+    this.drawTyped();
+  }
+
+  private drawTyped() {
+    if (this.typing === 'name') this.codeText?.setText(this.typed.padEnd(NAME_MAX, '_'));
+    else this.codeText?.setText(this.typed.padEnd(CODE_LEN, '_').split('').join(' '));
+  }
+
+  private async join(code: string) {
+    this.clear();
+    this.text(70, `Entrando na sala ${code}...`);
+    try {
+      const net = await NetClient.join(code, this.profile);
+      setNet(net);
+      this.showWaiting(net);
+    } catch (e) {
+      this.clear();
+      this.text(50, (e as Error).message, '#b13e53');
+      this.menu = new Menu(this, GAME_WIDTH / 2, 80, [
+        { label: 'TENTAR DE NOVO', action: () => void this.join(code) },
+        { label: 'VOLTAR', action: () => this.showMenu() },
+      ]);
+    }
+  }
+
+  private showWaiting(net: NetClient) {
+    this.clear();
+    this.text(38, `SALA ${net.code}`, '#ffcd75', 12);
+    const list = this.text(60, '');
+    const refresh = (players: LobbyPlayer[]) => list.setText(this.roster(players, net.myId));
+    refresh(net.players);
+    this.text(122, 'Aguardando o host iniciar...', '#94b0c2', 7);
+    this.bindNet(net, 'lobby', refresh);
+    this.bindNet(net, 'msg', (msg: HostMsg) => msg.t === 'start' && this.startArena('client'));
+    this.bindNet(net, 'closed', (reason: string) => this.showMenu(reason));
+    this.menu = new Menu(this, GAME_WIDTH / 2, 142, [{ label: 'SAIR', action: () => this.showMenu() }]);
+  }
+
+  private roster(players: LobbyPlayer[], me = 'h') {
+    return players
+      .map((p) => `${p.id === me ? '> ' : '  '}${p.name.padEnd(NAME_MAX)} ${(SKINS[p.skin]?.name ?? '').padEnd(8)}${p.id === 'h' ? ' host' : '     '}`)
+      .concat(players.length < 2 ? ['', 'Esperando jogadores...'] : [])
+      .join('\n');
+  }
+
+  // ---------- Rede ----------
+
+  private bindNet(net: Net, event: string, fn: (...args: never[]) => void) {
+    net.on(event, fn);
+    this.unbind.push(() => net.off(event, fn));
+  }
+
+  private unbindNet() {
+    this.unbind.forEach((off) => off());
+    this.unbind = [];
+  }
+
+  private startArena(mode: 'solo' | 'host' | 'client') {
+    if (mode === 'solo') setNet(null);
+    this.unbindNet();
+    this.scene.start('Arena', { mode });
+    this.scene.launch('UI');
+  }
+}
+

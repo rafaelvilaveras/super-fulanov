@@ -1,0 +1,142 @@
+import Phaser from 'phaser';
+import { armorTexture, powerTexture, weaponTexture } from '../art/sprites';
+import { ZOOM } from '../config';
+import { ITEMS, POWER_DURATION, POWERS, type ItemDef } from '../data/items';
+import { randomWeapon, WEAPONS, type WeaponId } from '../data/weapons';
+import type { Player } from './Player';
+
+/** Item com a arma já definida (o sorteio de `w-random` já aconteceu) */
+export type ResolvedItem = Exclude<ItemDef, { kind: 'weapon' }> | { kind: 'weapon'; weapon: WeaponId; respawn: number };
+
+/** Aplica o item no jogador. Retorna false se não serviu (vida cheia, munição no máximo...): o item fica. */
+export function applyItem(def: ResolvedItem, player: Player): boolean {
+  switch (def.kind) {
+    case 'health':
+      return player.vitals.heal(def.amount, def.cap);
+    case 'armor':
+      return player.vitals.addArmor(def.amount, def.cap);
+    case 'weapon': {
+      const isNew = !player.arsenal.has(def.weapon);
+      const took = player.arsenal.give(def.weapon);
+      // Arma nova vai direto para a mão (exceto a Serra, que é corpo a corpo)
+      if (isNew && took && WEAPONS[def.weapon].kind !== 'melee') player.arsenal.select(def.weapon);
+      return took;
+    }
+    case 'ammo':
+      return player.arsenal.has(def.weapon) && player.arsenal.give(def.weapon, def.amount);
+    case 'power':
+      player.givePower(def.power, POWER_DURATION);
+      return true;
+  }
+}
+
+/** Nome mostrado ao pegar */
+export function itemName(def: ResolvedItem) {
+  switch (def.kind) {
+    case 'health':
+      return def.amount === 100 ? 'MEGA VIDA' : `VIDA +${def.amount}`;
+    case 'armor':
+      return `ARMADURA +${def.amount}`;
+    case 'weapon':
+      return WEAPONS[def.weapon].name.toUpperCase();
+    case 'ammo':
+      return `MUNIÇÃO: ${WEAPONS[def.weapon].name}`;
+    case 'power':
+      return POWERS[def.power].name;
+  }
+}
+
+function look(def: ResolvedItem): { texture: string; color: number; scale: number; label?: string } {
+  switch (def.kind) {
+    case 'health':
+      if (def.amount >= 100) return { texture: powerTexture('mega'), color: 0xffffff, scale: 1.2 };
+      return { texture: def.amount <= 5 ? 'item-vial' : 'item-health', color: 0xffffff, scale: def.amount >= 50 ? 1.3 : 1 };
+    case 'armor':
+      return { texture: armorTexture(def.amount), color: 0xffffff, scale: 1 };
+    case 'weapon':
+      return { texture: weaponTexture(def.weapon), color: 0xffffff, scale: 1 };
+    case 'ammo':
+      return { texture: 'item-ammo', color: WEAPONS[def.weapon].color, scale: 1, label: String(WEAPONS[def.weapon].slot) };
+    case 'power':
+      return { texture: powerTexture(def.power), color: 0xffffff, scale: 1.2 };
+  }
+}
+
+/** Item no chão da arena. Quem pega é decidido pela cena (no PvP, o host). */
+export class Pickup extends Phaser.GameObjects.Image {
+  declare body: Phaser.Physics.Arcade.StaticBody;
+  readonly base: ItemDef;
+  available = true;
+  /** Arma sorteada (só em `w-random`) */
+  rolled: WeaponId | null = null;
+  private label?: Phaser.GameObjects.Text;
+
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    readonly id: string,
+  ) {
+    // Apoiado no ponto do mapa (pés no fundo da célula), flutuando um pouco
+    super(scene, x, y - 7, 'pixel');
+    this.base = ITEMS[id];
+    if (this.isRandom) this.rolled = randomWeapon();
+    const { label } = look(this.def);
+    scene.add.existing(this);
+    scene.physics.add.existing(this, true);
+    this.body.setSize(12, 12);
+    this.applyLook();
+    if (label) {
+      this.label = scene.add
+        .text(x, y - 1, label, { fontFamily: 'monospace', fontSize: '6px', color: '#f4f4f4', resolution: ZOOM })
+        .setOrigin(0.5);
+    }
+    scene.tweens.add({ targets: this, y: this.y - 2, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    // Power-ups e Mega pulsam para chamar atenção
+    if (this.base.kind === 'power' || (this.base.kind === 'health' && this.base.amount >= 100)) {
+      scene.tweens.add({ targets: this, scale: this.scale * 1.15, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    }
+  }
+
+  get isRandom() {
+    return this.base.kind === 'weapon' && this.base.weapon === 'random';
+  }
+
+  /** O item como está agora (com a arma sorteada, se for o caso) */
+  get def(): ResolvedItem {
+    if (this.base.kind === 'weapon') return { ...this.base, weapon: this.rolled ?? (this.base.weapon as WeaponId) };
+    return this.base;
+  }
+
+  private applyLook() {
+    const { texture, color, scale } = look(this.def);
+    this.setTexture(texture).setTint(color).setScale(scale);
+  }
+
+  /** Some e volta depois do tempo de respawn do item (com nova arma, se for sorteado). */
+  take() {
+    this.setAvailable(false);
+    this.scene.time.delayedCall(this.base.respawn, () => {
+      if (this.isRandom) this.setRolled(randomWeapon());
+      this.setAvailable(true);
+    });
+  }
+
+  /** Mostra/esconde (no cliente, o estado vem do host) */
+  setAvailable(on: boolean) {
+    if (on === this.available) return;
+    this.available = on;
+    this.setVisible(on);
+    this.label?.setVisible(on);
+    if (on) {
+      this.setAlpha(0);
+      this.scene.tweens.add({ targets: this, alpha: 1, duration: 300 });
+    }
+  }
+
+  setRolled(weapon: WeaponId) {
+    if (weapon === this.rolled) return;
+    this.rolled = weapon;
+    this.applyLook();
+  }
+}

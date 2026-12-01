@@ -1,0 +1,59 @@
+import Phaser from 'phaser';
+import { PLAYER } from '../config';
+import { START } from '../data/rooms';
+import type { RoomTarget } from './Rooms';
+import { decodeExplored, encodeExplored } from './Minimap';
+import { loadSave, writeSave } from './Save';
+
+// Estado que sobrevive à troca de sala, guardado no registry global do jogo.
+// Mudanças disparam o evento `changedata-<chave>` em `registry.events` (o HUD escuta).
+type Registry = Phaser.Data.DataManager;
+
+/** Carrega o último save (ou um jogo novo) no registry e diz onde o jogador começa. */
+export function initState(registry: Registry): RoomTarget {
+  const save = loadSave();
+  const maxHp = save ? migrateMaxHp(save.maxHp) : PLAYER.maxHp;
+  registry.set('maxHp', maxHp);
+  registry.set('hp', maxHp);
+  registry.set('powerups', [...(save?.powerups ?? [])]);
+  registry.set('explored', new Map<string, Uint8Array>());
+  registry.set('exploredSaved', { ...(save?.explored ?? {}) });
+  return save ? { room: save.room, spawn: 'save' } : START;
+}
+
+/** Saves antigos guardavam a vida em "corações" (5 + 1 por tanque); hoje é escala 100. */
+function migrateMaxHp(maxHp: number) {
+  return maxHp < 20 ? PLAYER.maxHp + (maxHp - 5) * PLAYER.hpUpAmount : maxHp;
+}
+
+/** Grava o progresso atual com o jogador na estação de save da sala. */
+export function saveGame(registry: Registry, room: string) {
+  const explored: Record<string, string> = { ...(registry.get('exploredSaved') as Record<string, string>) };
+  for (const [key, bits] of exploredMap(registry)) explored[key] = encodeExplored(bits);
+  writeSave({ room, maxHp: getMaxHp(registry), powerups: getPowerups(registry), explored });
+}
+
+const exploredMap = (registry: Registry) => registry.get('explored') as Map<string, Uint8Array>;
+
+/** Blocos já descobertos da sala (minimapa da campanha); o array é alterado no lugar ao explorar */
+export function getExplored(registry: Registry, room: string, size: number) {
+  const map = exploredMap(registry);
+  let bits = map.get(room);
+  if (!bits || bits.length !== size) {
+    const saved = (registry.get('exploredSaved') as Record<string, string>)[room];
+    bits = saved ? decodeExplored(saved, size) : new Uint8Array(size);
+    map.set(room, bits);
+  }
+  return bits;
+}
+
+export const getHp = (registry: Registry) => registry.get('hp') as number;
+export const getMaxHp = (registry: Registry) => registry.get('maxHp') as number;
+export const setHp = (registry: Registry, hp: number) =>
+  registry.set('hp', Phaser.Math.Clamp(hp, 0, getMaxHp(registry)));
+export const setMaxHp = (registry: Registry, maxHp: number) => registry.set('maxHp', maxHp);
+
+export const getPowerups = (registry: Registry) => registry.get('powerups') as string[];
+export const hasPowerup = (registry: Registry, id: string) => getPowerups(registry).includes(id);
+export const addPowerup = (registry: Registry, id: string) =>
+  registry.set('powerups', [...getPowerups(registry), id]);

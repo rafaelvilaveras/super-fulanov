@@ -1,0 +1,42 @@
+import type Phaser from 'phaser';
+import type { WeaponId } from '../data/weapons';
+
+/** Um golpe: dano + empurrão (px/s) + quem causou. */
+export interface Hit {
+  damage: number;
+  instakill?: boolean;
+  kx: number;
+  ky: number;
+  attacker: Target | null;
+  weapon: WeaponId | 'contact';
+  /** Dano de explosão (o Escudo anula) */
+  splash?: boolean;
+  /** Acertou a cabeça (dano dobrado) */
+  head?: boolean;
+}
+
+/** Qualquer coisa que pode levar tiro: jogadores, inimigos, alvos de treino. */
+export interface Target {
+  readonly alive: boolean;
+  readonly body: Phaser.Physics.Arcade.Body;
+  /** Multiplicador do dano que este alvo causa (Dano x3) */
+  readonly damageScale?: number;
+  /** Tem cabeça: acerto direto no topo do corpo dobra o dano */
+  readonly hasHead?: boolean;
+  /** Cor dos estilhaços quando morre */
+  readonly fxColor?: number;
+  /** Aplica o golpe. Retorna true se isso matou o alvo. */
+  takeHit(hit: Hit): boolean;
+}
+
+/** Dano na cabeça */
+export const HEAD_MULT = 2;
+
+/** O ponto de altura `y` está na cabeça do alvo? (terço de cima do corpo, um pouco mais) */
+export const isHead = (t: Target, y: number) => !!t.hasHead && y <= t.body.y + Math.round(t.body.height * 0.36);
+
+export const bodyContains = (b: Phaser.Physics.Arcade.Body, x: number, y: number) =>
+  x >= b.x && x <= b.right && y >= b.y && y <= b.bottom;
+
+export const bodiesOverlap = (a: Phaser.Physics.Arcade.Body, b: Phaser.Physics.Arcade.Body) =>
+  a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;

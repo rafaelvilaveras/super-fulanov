@@ -1,0 +1,100 @@
+import Phaser from 'phaser';
+
+/**
+ * Comandos do jogador em um frame. É serializável: no multiplayer é isto que o cliente
+ * manda para o host, que roda o mesmo Player.update com o input remoto.
+ */
+export interface InputState {
+  /** -1 esquerda, 0 parado, 1 direita */
+  moveX: number;
+  down: boolean;
+  jump: boolean;
+  /** true só no frame em que o pulo foi apertado */
+  jumpPressed: boolean;
+  /** Botão de tiro segurado (as armas atiram no ritmo delas) */
+  shoot: boolean;
+  /** Ângulo da mira em radianos (0 = direita, π/2 = baixo) */
+  aim: number;
+  /** Tecla numérica apertada neste frame (0-9), ou -1 */
+  weaponSlot: number;
+  /** -1 arma anterior, 1 próxima, 0 nada */
+  weaponCycle: number;
+}
+
+export const NO_INPUT: InputState = {
+  moveX: 0, down: false, jump: false, jumpPressed: false, shoot: false, aim: 0, weaponSlot: -1, weaponCycle: 0,
+};
+
+type Action = 'left' | 'right' | 'down' | 'jump' | 'shoot';
+
+/** Quem está mirando: posição de onde sai o tiro. */
+export interface Aimer {
+  x: number;
+  muzzleY: number;
+}
+
+/**
+ * Lê teclado e mouse e produz o InputState. Mesmo esquema no jogo todo:
+ * A/D ou ←→ movem, W/Espaço/Z/↑ pulam, S/↓ agacha, mouse mira e o botão esquerdo (ou X/J) atira,
+ * 1-9, Q/E e a roda trocam de arma.
+ */
+export class Input {
+  private keys: Record<Action, Phaser.Input.Keyboard.Key[]>;
+  private prevJump = false;
+  private slot = -1;
+  private cycle = 0;
+  /** Clique que abriu/fechou um menu não vira tiro: ignora o botão até ele ser solto */
+  private mouseHeldOff = true;
+
+  constructor(private scene: Phaser.Scene) {
+    const kb = scene.input.keyboard!;
+    const K = Phaser.Input.Keyboard.KeyCodes;
+    const add = (...codes: number[]) => codes.map((c) => kb.addKey(c));
+    this.keys = {
+      left: add(K.LEFT, K.A),
+      right: add(K.RIGHT, K.D),
+      down: add(K.DOWN, K.S),
+      jump: add(K.W, K.UP, K.SPACE, K.Z),
+      shoot: add(K.X, K.J),
+    };
+
+    kb.on('keydown', (e: KeyboardEvent) => {
+      if (/^Digit\d$/.test(e.code)) this.slot = Number(e.code.slice(5));
+      else if (e.code === 'KeyQ') this.cycle = -1;
+      else if (e.code === 'KeyE') this.cycle = 1;
+    });
+    scene.events.on(Phaser.Scenes.Events.RESUME, () => (this.mouseHeldOff = true));
+    scene.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => (this.cycle = Math.sign(dy)));
+  }
+
+  private held(action: Action) {
+    return this.keys[action].some((k) => k.isDown);
+  }
+
+  /** Lê o estado do frame. Chamar uma vez por frame. */
+  read(aimer: Aimer): InputState {
+    const moveX = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
+    const jump = this.held('jump');
+    const state: InputState = {
+      moveX,
+      down: this.held('down'),
+      jump,
+      jumpPressed: jump && !this.prevJump,
+      shoot: this.held('shoot'),
+      aim: 0,
+      weaponSlot: this.slot,
+      weaponCycle: this.cycle,
+    };
+    this.prevJump = jump;
+    this.slot = -1;
+    this.cycle = 0;
+
+    const pointer = this.scene.input.activePointer;
+    const world = this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    state.aim = Math.atan2(world.y - aimer.muzzleY, world.x - aimer.x);
+    const mouseDown = pointer.leftButtonDown();
+    if (!mouseDown) this.mouseHeldOff = false;
+    state.shoot ||= mouseDown && !this.mouseHeldOff;
+    return state;
+  }
+}
