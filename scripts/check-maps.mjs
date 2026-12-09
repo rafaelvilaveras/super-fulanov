@@ -1,0 +1,339 @@
+// Verificador de alcance dos mapas gerados (pnpm check:maps): simula a física do jogador (pulo, pulo duplo, jump
+// pads, descer de viga) e segue a progressão (chaves, alavancas, runas, paredes rachadas, armas, pulo duplo; na
+// campanha o que se pega numa fase vale nas seguintes). Acusa: saída inalcançável, itens/segredos/armas/checkpoints
+// fora de alcance, portão que nunca abre, lugar de onde não se chega à saída (preso) e queda para fora do mapa.
+// Uso: pnpm check:maps [mapa ...] [--pulo=0.97]   (--pulo: fração do pulo real, para achar saltos no limite)
+// A física vem de src/config.ts (PLAYER, GRAVITY, TILE_SIZE). Mapas do PvP rodam com pulo duplo e explosivos.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const ONLY = args.filter((a) => !a.startsWith('--'));
+const JUMP_SCALE = Number(args.find((a) => a.startsWith('--pulo='))?.slice(7) ?? 1);
+
+// Física lida de src/config.ts (fica em dia sozinha)
+const config = fs.readFileSync(path.join(ROOT, 'src/config.ts'), 'utf8');
+const constant = (name) => Number(config.match(new RegExp(`export const ${name} = ([\\d.]+)`))[1]);
+const playerBlock = config.match(/export const PLAYER = \{([\s\S]*?)\}/)[1];
+const PL = Object.fromEntries([...playerBlock.matchAll(/(\w+): ([\d.]+)/g)].map((m) => [m[1], Number(m[2])]));
+const T = constant('TILE_SIZE');
+const G = constant('GRAVITY');
+const P = {
+  w: PL.width, h: PL.height, max: PL.maxSpeed, gAcc: PL.groundAccel, gDec: PL.groundDecel, aAcc: PL.airAccel, aDec: PL.airDecel,
+  jump: PL.jumpVelocity * JUMP_SCALE, cut: PL.jumpCutFactor, fall: PL.maxFallSpeed, coyote: PL.coyoteTime, dj: PL.doubleJumpFactor,
+};
+const DT = 1 / 60;
+const SOLID = 1, BEAM = 5, GRATE = 6, CRACKED = 7, SPIKES = 8;
+const EXPLOSIVE = ['grenade', 'rocket', 'plasma', 'disintegrator'];
+const rooms = fs.readFileSync(path.join(ROOT, 'src/data/rooms.ts'), 'utf8');
+// Listas de src/data/rooms.ts: CAMPAIGN = ['cripta', ...]; ARENAS = [{ key: 'ruinas', ... }, ...]
+const block = (name) => rooms.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const`))[1];
+const CAMPAIGN = [...block('CAMPAIGN').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+const ARENAS = [...block('ARENAS').matchAll(/key: '([^']+)'/g)].map((m) => m[1]);
+
+function load(key) {
+  const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets/maps', key + '.json'), 'utf8'));
+  const ground = j.layers.find((l) => l.name === 'ground').data.map((g) => g & 0x1fffffff);
+  const objs = j.layers.find((l) => l.type === 'objectgroup').objects.map((o) => {
+    const p = {};
+    for (const q of o.properties ?? []) p[q.name] = q.value;
+    return { type: o.type, name: o.name, x: o.x, y: o.y, w: o.width, h: o.height, ...p };
+  });
+  return { key, W: j.width, H: j.height, ground, objs };
+}
+
+/** Mundo para um estado de progressão: grade de colisão (0 livre, 1 sólido, 2 viga) */
+function world(map, st) {
+  const { W, H } = map;
+  const grid = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const t = map.ground[i];
+    if (t === 0 || t === SPIKES) grid[i] = 0;
+    else if (t === BEAM) grid[i] = 2;
+    else if (t === CRACKED && st.broken) grid[i] = 0;
+    else grid[i] = 1;
+  }
+  for (const g of map.objs.filter((o) => o.type === 'gate')) {
+    if (st.open.has(g.id)) continue;
+    for (let cy = Math.floor(g.y / T); cy < Math.ceil((g.y + g.h) / T); cy++)
+      for (let cx = Math.floor(g.x / T); cx < Math.ceil((g.x + g.w) / T); cx++) grid[cy * W + cx] = 1;
+  }
+  const hazards = map.objs.filter((o) => o.type === 'hazard');
+  const pads = map.objs.filter((o) => o.type === 'jumppad');
+  return { W, H, grid, hazards, pads, dj: st.dj };
+}
+
+const cell = (wd, cx, cy) => (cx < 0 || cx >= wd.W || cy < 0 ? 1 : cy >= wd.H ? 0 : wd.grid[cy * wd.W + cx]);
+const overlap = (a, l, t, r, b) => l < a.x + a.w && r > a.x && t < a.y + a.h && b > a.y;
+
+/** Simula um programa a partir de (x, y) parado no chão. Devolve { land:[x,y]|null, cells:Set, dead, events } */
+function sim(wd, x0, y0, prog) {
+  let x = x0, y = y0, vx = prog.vx0 ?? 0, vy = 0;
+  let ground = true, coyote = P.coyote, jumping = false, airJumps = wd.dj ? 1 : 0, flying = false;
+  let drop = prog.drop ? 12 : 0;
+  const cells = new Set();
+  let left = false;
+  for (let f = 0; f < 240; f++) {
+    const dir = f < prog.switchAt ? prog.dir : prog.dir2;
+    const jumpHeld = f < prog.hold;
+    const jumpPressed = (f === 0 && prog.hold > 0) || f === prog.djAt;
+    // horizontal
+    const target = dir * P.max;
+    if (!(flying && !ground && (dir === 0 || dir === Math.sign(vx)))) {
+      if (dir === 0) {
+        const d = (ground ? P.gDec : P.aDec) * DT;
+        vx = Math.abs(vx) <= d ? 0 : vx - Math.sign(vx) * d;
+      } else {
+        const turning = Math.sign(vx) !== 0 && Math.sign(vx) !== dir;
+        const acc = (ground ? P.gAcc : P.aAcc) + (turning ? (ground ? P.gDec : P.aDec) : 0);
+        const nx = vx + dir * acc * DT;
+        vx = Math.abs(vx) > P.max && Math.sign(vx) === dir ? vx : dir > 0 ? Math.min(nx, target) : Math.max(nx, target);
+      }
+    }
+    // pulo
+    if (ground) coyote = P.coyote; else coyote -= DT * 1000;
+    if (drop > 0) drop--;
+    if (jumpPressed && f === 0 && coyote > 0 && !prog.drop) { vy = -P.jump; jumping = true; coyote = 0; }
+    else if (jumpPressed && f > 0 && coyote <= 0 && airJumps > 0) { airJumps--; vy = -P.jump * P.dj; jumping = true; }
+    if (jumping && !(jumpHeld || (prog.djAt >= 0 && f >= prog.djAt && f < prog.djAt + 40)) && vy < 0) { vy *= P.cut; jumping = false; }
+    vy += G * DT;
+    if (vy > P.fall) vy = P.fall;
+    // move x
+    const nx = x + vx * DT;
+    {
+      const top = y - P.h, bot = y;
+      const l = nx - P.w / 2, r = nx + P.w / 2;
+      let blocked = false;
+      for (let cy = Math.floor(top / T); cy <= Math.floor((bot - 0.01) / T); cy++) {
+        const cxs = vx > 0 ? Math.floor((r - 0.01) / T) : Math.floor(l / T);
+        if (cell(wd, cxs, cy) === 1) blocked = true;
+      }
+      if (blocked) {
+        x = vx > 0 ? Math.floor((r - 0.01) / T) * T - P.w / 2 - 0.001 : (Math.floor(l / T) + 1) * T + P.w / 2 + 0.001;
+        vx = 0;
+      } else x = nx;
+    }
+    // move y
+    const ny = y + vy * DT;
+    ground = false;
+    {
+      const l = x - P.w / 2, r = x + P.w / 2;
+      const c0 = Math.floor(l / T), c1 = Math.floor((r - 0.01) / T);
+      if (vy >= 0) {
+        let land = null;
+        for (let cy = Math.floor(y / T); cy <= Math.floor(ny / T); cy++) {
+          const ty = cy * T;
+          if (ty < y - 0.01 || ty > ny) continue;
+          for (let cx = c0; cx <= c1; cx++) {
+            const c = cell(wd, cx, cy);
+            if (c === 1 || (c === 2 && drop === 0)) land = ty;
+          }
+          if (land !== null) break;
+        }
+        if (land !== null) { y = land; vy = 0; ground = true; flying = false; airJumps = wd.dj ? 1 : 0; }
+        else y = ny;
+      } else {
+        const topN = ny - P.h;
+        let hit = null;
+        for (let cy = Math.floor((y - P.h) / T); cy >= Math.floor(topN / T); cy--) {
+          for (let cx = c0; cx <= c1; cx++) if (cell(wd, cx, cy) === 1) hit = (cy + 1) * T;
+          if (hit !== null) break;
+        }
+        if (hit !== null) { y = hit + P.h; vy = 0; } else y = ny;
+      }
+    }
+    // células tocadas
+    const l = x - P.w / 2, r = x + P.w / 2, top = y - P.h;
+    for (let cy = Math.floor(top / T); cy <= Math.floor((y - 0.01) / T); cy++)
+      for (let cx = Math.floor(l / T); cx <= Math.floor((r - 0.01) / T); cx++) cells.add(cy * 10000 + cx);
+    if (y > wd.H * T - 2) return { land: null, cells, dead: true, void: true };
+    for (const h of wd.hazards) if (overlap(h, l, top, r, y)) return { land: null, cells, dead: true };
+    for (const p of wd.pads)
+      if (overlap(p, l, top, r, y) && (f > 0 || !prog.onPad)) {
+        vy = p.vy; if (p.vx) vx = p.vx; flying = p.vx !== 0; jumping = false; coyote = 0; airJumps = wd.dj ? 1 : 0; ground = false;
+        y -= 1;
+      }
+    if (!ground) left = true;
+    if (ground && left) return { land: [x, y], cells, dead: false };
+    if (ground && f > 5 && prog.hold === 0 && prog.djAt < 0 && !left) return { land: [x, y], cells, dead: false };
+  }
+  return { land: ground ? [x, y] : null, cells, dead: false };
+}
+
+const PROGS = [];
+for (const dir of [-1, 0, 1])
+  for (const hold of [0, 4, 9, 14, 60])
+    for (const switchAt of [0, 6, 14, 24, 36, 999])
+      for (const dir2 of [-1, 0, 1]) {
+        if (switchAt === 999 && dir2 !== 0) continue;
+        for (const djAt of [-1, 12, 22, 32, 45]) {
+          if (switchAt === 0 && dir !== 0) continue;
+          PROGS.push({ dir: switchAt === 0 ? dir2 : dir, dir2: switchAt === 999 ? dir : dir2, switchAt, hold, djAt });
+        }
+      }
+const DROP_PROGS = [-1, 0, 1].map((d) => ({ dir: d, dir2: d, switchAt: 999, hold: 0, djAt: -1, drop: true }));
+const DROP_PROGS_DJ = [-1, 0, 1].flatMap((d) => [20, 35].map((dj) => ({ dir: d, dir2: d, switchAt: 999, hold: 0, djAt: dj, drop: true })));
+
+const q8 = (v) => Math.round(v / 8) * 8;
+const nodeKey = (x, y) => `${q8(x)},${Math.round(y)}`;
+
+/** Explora a partir dos spawns; devolve nós, células tocadas e arestas */
+function explore(map, wd, starts) {
+  const nodes = new Map(); const voids = new Set();
+  const cellsAll = new Set();
+  const queue = [];
+  const add = (x, y, from) => {
+    const k = nodeKey(x, y);
+    if (!nodes.has(k)) { nodes.set(k, { x: q8(x), y: Math.round(y), out: new Set() }); queue.push(k); }
+    if (from) nodes.get(from).out.add(k);
+  };
+  for (const [x, y] of starts) {
+    // cai até o chão
+    const r = sim(wd, x, y - 1, { dir: 0, dir2: 0, switchAt: 999, hold: 0, djAt: -1 });
+    for (const c of r.cells) cellsAll.add(c);
+    if (r.land) add(r.land[0], r.land[1]);
+  }
+  while (queue.length) {
+    const k = queue.shift();
+    const n = nodes.get(k);
+    const onPad = wd.pads.some((p) => overlap(p, n.x - 7, n.y - 44, n.x + 7, n.y));
+    const onBeam = [Math.floor((n.x - 7) / T), Math.floor((n.x + 6.99) / T)].some((cx) => cell(wd, cx, n.y / T) === 2);
+    // andar: vizinhos ±8 px
+    for (const dx of [-8, 8]) {
+      const r = sim(wd, n.x, n.y, { dir: Math.sign(dx), dir2: 0, switchAt: 3, hold: 0, djAt: -1, onPad });
+      for (const c of r.cells) cellsAll.add(c);
+      if (r.land) add(r.land[0], r.land[1], k);
+    }
+    if (onPad) {
+      for (const d of [-1, 0, 1]) for (const dj of [-1, 15, 30, 45]) {
+        const r = sim(wd, n.x, n.y, { dir: d, dir2: d, switchAt: 999, hold: 0, djAt: dj });
+        for (const c of r.cells) cellsAll.add(c);
+        if (r.land) add(r.land[0], r.land[1], k);
+      }
+      continue;
+    }
+    const progs = [...PROGS, ...(onBeam ? (wd.dj ? [...DROP_PROGS, ...DROP_PROGS_DJ] : DROP_PROGS) : [])];
+    for (const p of progs) {
+      if (!wd.dj && p.djAt >= 0) continue;
+      const r = sim(wd, n.x, n.y, p);
+      if (r.void) voids.add(`${Math.floor(n.x / T)},${n.y / T - 1}`);
+      for (const c of r.cells) cellsAll.add(c);
+      if (r.land) add(r.land[0], r.land[1], k);
+    }
+  }
+  return { nodes, cellsAll, voids };
+}
+
+const objCell = (o) => Math.floor((o.y - 1) / T) * 10000 + Math.floor(o.x / T);
+const areaHit = (a, cells) => {
+  for (let cy = Math.floor(a.y / T); cy < Math.ceil((a.y + a.h) / T); cy++)
+    for (let cx = Math.floor(a.x / T); cx < Math.ceil((a.x + a.w) / T); cx++) if (cells.has(cy * 10000 + cx)) return true;
+  return false;
+};
+
+/** Linha de tiro livre (grades e vigas deixam passar) */
+function los(wd, x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  if (d > 640) return false;
+  const n = Math.ceil(d / 8);
+  for (let i = 1; i < n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
+    const cx = Math.floor(x / T), cy = Math.floor(y / T);
+    const t = wd.rawGround[cy * wd.W + cx];
+    if (wd.grid[cy * wd.W + cx] === 1 && t !== GRATE) return false;
+  }
+  return true;
+}
+
+function check(map, carry) {
+  const st = { open: new Set(), broken: false, dj: carry.dj, keys: new Set(), weapons: new Set(carry.weapons) };
+  // portões de chefe: entrada aberta antes da luta; saída abre quando o chefe cai (alcançar a arena)
+  const gates = map.objs.filter((o) => o.type === 'gate');
+  for (const g of gates) if (g.boss === 'entry') st.open.add(g.id);
+  const starts = map.objs.filter((o) => o.type === 'spawn' && (o.name === 'start' || !map.objs.some((s) => s.name === 'start'))).map((o) => [o.x, o.y]);
+  let res;
+  const log = [];
+  for (let iter = 0; iter < 20; iter++) {
+    const wd = world(map, st);
+    wd.rawGround = map.ground;
+    res = explore(map, wd, starts);
+    const cells = res.cellsAll;
+    let changed = false;
+    for (const o of map.objs) {
+      if (o.type === 'key' && cells.has(objCell(o)) && !st.keys.has(o.color)) { st.keys.add(o.color); changed = true; log.push(`chave ${o.color}`); }
+      if (o.type === 'weapon' && cells.has(objCell(o)) && !st.weapons.has(o.id)) { st.weapons.add(o.id); changed = true; log.push(`arma ${o.id}`); }
+      if (o.type === 'powerup' && o.id === 'doubleJump' && cells.has(objCell(o)) && !st.dj) { st.dj = true; changed = true; log.push('pulo duplo'); }
+    }
+    for (const g of gates) {
+      if (st.open.has(g.id)) continue;
+      let open = false;
+      if (g.key && st.keys.has(g.key)) open = true;
+      for (const o of map.objs.filter((o) => (o.type === 'lever' || o.type === 'rune') && o.target === g.id)) {
+        if (o.type === 'lever' && cells.has(objCell(o))) open = true;
+        for (const n of res.nodes.values()) if (los(wd, n.x, n.y - 32, o.x, o.y - 16)) { open = true; break; }
+      }
+      if (g.boss === 'exit') {
+        const arena = map.objs.find((o) => o.type === 'bossArena' || o.type === 'boss');
+        if (!arena || areaHit(arena, cells)) open = true;
+      }
+      if (open) { st.open.add(g.id); changed = true; log.push(`portão ${g.id}`); }
+    }
+    if (!st.broken && EXPLOSIVE.some((w) => st.weapons.has(w)) && map.ground.includes(CRACKED)) { st.broken = true; changed = true; log.push('paredes rachadas'); }
+    if (!changed) break;
+  }
+  // relatório
+  const cells = res.cellsAll;
+  const out = [];
+  const exits = map.objs.filter((o) => o.type === 'exit');
+  for (const e of exits) if (!areaHit(e, cells)) out.push(`SAÍDA inalcançável (→ ${e.to}) em ${e.x / T},${e.y / T}`);
+  for (const o of map.objs) {
+    const at = `${Math.floor(o.x / T)},${Math.floor((o.y - 1) / T)}`;
+    if (['key', 'weapon', 'powerup', 'item', 'save'].includes(o.type) && !cells.has(objCell(o))) out.push(`${o.type} ${o.id ?? o.color ?? o.name} inalcançável em ${at}`);
+    if (o.type === 'secret' && !areaHit(o, cells)) out.push(`segredo inalcançável em ${at}`);
+    if (o.type === 'gate' && !st.open.has(o.id)) out.push(`portão ${o.id} nunca abre (${at})`);
+  }
+  // presos: nós de onde não se chega à saída (estado final)
+  if (exits.length) {
+    const wd = world(map, st);
+    const exitNodes = new Set();
+    const rev = new Map();
+    for (const [k, n] of res.nodes) {
+      for (const o of n.out) { if (!rev.has(o)) rev.set(o, []); rev.get(o).push(k); }
+      if (exits.some((e) => overlap(e, n.x - 7, n.y - 44, n.x + 7, n.y + 1) || Math.abs(n.x - (e.x + e.w / 2)) < e.w / 2 + 40 && n.y > e.y && n.y <= e.y + e.h + 4)) exitNodes.add(k);
+    }
+    // nós que tocam a saída numa simulação: aproximar com proximidade
+    const good = new Set(exitNodes);
+    const q = [...exitNodes];
+    while (q.length) { const k = q.pop(); for (const p of rev.get(k) ?? []) if (!good.has(p)) { good.add(p); q.push(p); } }
+    const stuck = [...res.nodes.entries()].filter(([k]) => !good.has(k)).map(([, n]) => `${Math.floor(n.x / T)},${n.y / T - 1}`);
+    const uniq = [...new Set(stuck)];
+    if (good.size && uniq.length) out.push(`PRESO (sem caminho até a saída) em ${uniq.length} células: ${uniq.slice(0, 12).join(' ')}`);
+    if (!good.size) out.push('nenhum nó perto da saída (checar heurística)');
+  }
+  if (res.voids.size) out.push(`CAI PARA FORA DO MAPA saindo de: ${[...res.voids].slice(0, 10).join(' ')}`);
+  return { out, st, log, nodes: res.nodes.size };
+}
+
+const keys = ONLY.length ? ONLY : [...CAMPAIGN, ...ARENAS];
+let problems = 0;
+if (JUMP_SCALE !== 1) console.log(`pulo a ${Math.round(JUMP_SCALE * 100)}% do real`);
+let carry = { dj: false, weapons: ['saw'] };
+for (const key of keys) {
+  const map = load(key);
+  const isCampaign = CAMPAIGN.includes(key);
+  const c = isCampaign ? carry : { dj: true, weapons: ['saw', 'mg', 'grenade', 'rocket'] };
+  const t0 = Date.now();
+  const r = check(map, c);
+  console.log(`\n== ${key} (${r.nodes} nós, ${Date.now() - t0} ms; pulo duplo ${c.dj ? 'sim' : 'não'}, armas ${[...c.weapons].join('/')})`);
+  console.log('  progressão:', r.log.join(' → ') || '-');
+  for (const l of r.out) console.log('  ! ' + l);
+  if (!r.out.length) console.log('  ok');
+  problems += r.out.length;
+  if (isCampaign) carry = { dj: r.st.dj, weapons: [...r.st.weapons] };
+}
+if (problems) {
+  console.log(`\n${problems} problema(s)`);
+  process.exitCode = 1;
+}
