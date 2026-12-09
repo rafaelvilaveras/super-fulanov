@@ -24,7 +24,9 @@ import { clearSave } from '../systems/Save';
 import {
   addPowerup,
   applyWeaponLevels,
+  armorLevel,
   getHp,
+  resetUpgrades,
   getMaxHp,
   hasPowerup,
   getExplored,
@@ -115,7 +117,18 @@ export class GameScene extends Phaser.Scene {
     this.combat.targets.add(this.player);
     bindHud(this, this.player);
     // Console de cheats (tecla de aspas)
-    setupCheats(this, this.player, () => !this.transitioning && !this.revealing, () => applyWeaponLevels(this.registry, this.player.arsenal));
+    setupCheats(this, this.player, () => !this.transitioning && !this.revealing, {
+      realLevels: () => {
+        applyWeaponLevels(this.registry, this.player.arsenal);
+        this.player.setArmorLevel(armorLevel(this.registry));
+      },
+      resetUpgrades: () => {
+        resetUpgrades(this.registry);
+        const { vitals } = this.player;
+        vitals.maxHp = getMaxHp(this.registry);
+        vitals.reset(Math.min(vitals.hp, vitals.maxHp));
+      },
+    });
     wireJuice(this, this.combat, this.fx, this.player);
     // Hitstop: o mundo congela um instante quando um monstro morre ou o jogador leva um golpe forte
     this.combat.on('hit', (target: Target, hit: Hit, died: boolean) => {
@@ -251,6 +264,7 @@ export class GameScene extends Phaser.Scene {
       vitals.reset(vitals.maxHp);
     }
     if (item.id === 'doubleJump') this.player.canDoubleJump = true;
+    if (item.def.kind === 'armorUp') this.player.setArmorLevel(armorLevel(this.registry));
     if (item.def.kind === 'weaponUp' && item.def.weapon) {
       // O aviso diz o nível em que a arma ficou (os 100% da fase podem já ter dado o Mk II)
       applyWeaponLevels(this.registry, this.player.arsenal);

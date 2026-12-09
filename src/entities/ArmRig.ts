@@ -34,6 +34,12 @@ export class ArmRig {
     this.nearFore = seg('fore');
   }
 
+  /** Troca a folha dos braços (armadura nova) */
+  setSheet(sheet: string) {
+    for (const part of [this.farUpper, this.nearUpper]) part.setTexture(`${sheet}-arm-upper`);
+    for (const part of [this.farFore, this.nearFore]) part.setTexture(`${sheet}-arm-fore`);
+  }
+
   private get parts() {
     return [this.farUpper, this.farFore, this.gun, this.nearUpper, this.nearFore];
   }

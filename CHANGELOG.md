@@ -3,6 +3,11 @@
 A versão fica no `package.json` e aparece no canto da tela de título e da pausa (com o commit do build).
 Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do meio sobe a cada conjunto de novidades e o último a cada correção.
 
+## v0.12.0 — 2026-12-09
+
+- Armaduras I, II e III (−10/−20/−30% de dano), com visual de patente, escondidas em segredos (Masmorras, Fundição e Covil).
+- Cheats ARMOR1..3, CHEATS (lista os comandos) e RESETUPGRADES (tira todos os upgrades).
+
 ## v0.11.0 — 2026-12-09
 
 - Console de cheats também no treino.

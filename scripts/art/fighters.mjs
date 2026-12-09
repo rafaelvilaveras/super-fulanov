@@ -242,3 +242,62 @@ for (const [model, draw] of Object.entries(MODELS)) {
     ARM_PARTS[`${key}-arm-fore`] = armPart(model, 'fore', palette);
   }
 }
+
+// ---------- Armaduras da campanha (upgrades de resistência do Fulanov) ----------
+// Versão 3 "Insígnias douradas" (escolha do usuário): cada patente é uma armadura completa, com o mesmo
+// aço escuro e cada vez mais ouro. Folhas: fulanov-a1, -a2, -a3 (+ braços).
+const helmGold = (c, s, visor) => {
+  c.blob(s.head[0], s.head[1] - 1.5, 3.6, 2.4, 'gold');
+  c.line([s.head[0] + 0.3, s.head[1] - 0.2], [s.head[0] + 3.8, s.head[1] - 0.2], visor);
+};
+const tabard = (c, s) => c.tube(up(s.hip, 10, s.lean), down(s.hip, 7, 0), [2.6, 3.4], 'team');
+const goldPauldron = (c, s) => c.blob(s.shoulder[0] - 0.5, s.shoulder[1] - 0.8, 4.6, 3.3, 'gold');
+const goldBelt = (c, s) => c.limb([s.hip[0] - 3.5, s.hip[1] - 1], [s.hip[0] + 4, s.hip[1] - 1], 0.8, 'gold');
+const GOLD = ramp(0xc89a3a, { sat: 0.9 });
+const ARMOR_TIERS = [
+  {
+    mats: { steel: ramp(0x4e525c, { spread: 1.1 }), gold: GOLD },
+    extra: (c, s, pose) => helmGold(c, s, pose.visor ?? 0x1a1410),
+  },
+  {
+    mats: { steel: ramp(0x4e525c, { spread: 1.1 }), gold: GOLD, team: ramp(0x6a1e2a, { sat: 0.8 }) },
+    extra: (c, s, pose) => {
+      tabard(c, s);
+      goldPauldron(c, s);
+      helmGold(c, s, pose.visor ?? 0x1a1410);
+      goldBelt(c, s);
+    },
+  },
+  {
+    mats: { steel: ramp(0x2e3038, { spread: 1.1 }), gold: ramp(0xd8aa40, { sat: 0.9 }), team: ramp(0xe8e0d0, { sat: 0.4 }) },
+    visor: 0xfff1a8,
+    pre: (c, s) => c.tube(up(s.hip, 12, s.lean), [s.hip[0] - 7, s.hip[1] + 10], [3, 5], 'team'),
+    extra: (c, s) => {
+      tabard(c, s);
+      goldPauldron(c, s);
+      helmGold(c, s, 0xfff1a8);
+      c.line([s.shoulder[0] - 4, s.shoulder[1] + 2.5], [s.shoulder[0] + 3, s.shoulder[1] + 2.5], 0xffd060);
+      c.line(up(s.hip, 1, s.lean), [s.hip[0] + 4, s.hip[1] - 1], 0xffd060);
+      goldBelt(c, s);
+    },
+  },
+];
+ARMOR_TIERS.forEach((tier, i) => {
+  const key = `fulanov-a${i + 1}`;
+  const palette = { ...mats(TEAMS['']), gold: GOLD, ...tier.mats };
+  FIGHTER_SHEETS[key] = POSES.map((base) => {
+    // o quadro de dano (viseira acesa) continua com a viseira dele
+    const pose = tier.visor && !base.visor ? { ...base, visor: tier.visor } : base;
+    const s = skeleton(pose);
+    const c = canvas(FRAME, FRAME);
+    tier.pre?.(c, s, pose);
+    knight(c, s, pose);
+    tier.extra?.(c, s, pose);
+    return c.finish(palette);
+  });
+  ARM_PARTS[`${key}-arm-upper`] = armPart('fulanov', 'upper', palette);
+  ARM_PARTS[`${key}-arm-fore`] = armPart('fulanov', 'fore', palette);
+});
+
+/** Peças internas, para páginas de comparação de visuais */
+export { knight, mats, POSES, skeleton };

@@ -42,6 +42,8 @@ export default function fundicao() {
   lava(m, 78, 13);
   m.enemy('brute', 100, 25).enemy('wraith', 86, 18, { air: true });
   m.item('a-plasma', 104, 25);
+  // Armadura II: câmara sob o piso, embaixo da plataforma (viga no piso: agachar + pulo)
+  m.beam(107, 26, 1).carve(104, 27, 8, 2).secret(104, 27, 8, 2).powerup('armor2', 109, 28);
 
   // Parede do portão com a janela de grade no alto; o olho rúnico fica na cela atrás dela
   m.solid(120, 10, 1, 13).grate(120, 13, 2).gate('forja', 120, 23, 3);

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { fighterAnim } from '../art/anims';
-import { SPRITES } from '../art/sprites';
+import { SPRITES, armorKey } from '../art/sprites';
 import { ArmRig } from './ArmRig';
 import { Arsenal } from '../combat/Arsenal';
 import type { Combat } from '../combat/Combat';
@@ -116,7 +116,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.arsenal = new Arsenal(opts.weapons);
     this.canDoubleJump = opts.doubleJump ?? false;
     this.hitGraceMs = opts.hitGraceMs ?? 0;
-    const sheet = opts.skin ?? SPRITES.fulanov.key;
+    const sheet = (this.sheet = opts.skin ?? SPRITES.fulanov.key);
     this.rig = new ArmRig(scene, sheet);
     this.arsenal.on('change', () => this.equipGun());
     this.once(Phaser.GameObjects.Events.DESTROY, () => this.rig.destroy());
@@ -161,6 +161,24 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (this.regenTimer < REGEN_MS) return;
     this.regenTimer = 0;
     if (!this.vitals.heal(15, 100)) this.vitals.heal(5, 200);
+  }
+
+  /** Nível da armadura (campanha, 0 a 3): reduz o dano recebido */
+  armorLevel = 0;
+  /** Folha escolhida (modelo e cor) */
+  private readonly sheet: string;
+
+  /** Muda o nível da armadura; o Fulanov (campanha e treino) troca de armadura junto */
+  setArmorLevel(level: number) {
+    this.armorLevel = level;
+    if (this.sheet !== SPRITES.fulanov.key) return;
+    const key = armorKey(level);
+    if (this.texture.key === key) return;
+    const anim = this.anims.currentAnim?.key.slice(this.texture.key.length);
+    const frame = Number(this.frame.name);
+    this.setTexture(key, frame);
+    if (anim) this.play(`${key}${anim}`, true);
+    this.rig.setSheet(key);
   }
 
   /** Último ponto em que esteve em chão seguro (marcado pelo Level; para voltar de um abismo no godmode) */
@@ -278,7 +296,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (contact && this.invincibleTimer > 0) return false;
 
     const shielded = hit.splash && this.hasPower('shield');
-    if (!shielded) this.vitals.damage(hit.damage, hit.instakill);
+    // Armadura da campanha: cada nível tira uma fatia do dano
+    if (!shielded) this.vitals.damage(hit.damage * (1 - PLAYER.armorStep * this.armorLevel), hit.instakill);
     if (!this.vitals.alive) {
       this.dead = true;
       this.body.setVelocity(0, 0);

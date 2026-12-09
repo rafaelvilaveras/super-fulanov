@@ -35,6 +35,8 @@ export default function masmorras() {
   m.cracked(12, 17, 2, 7);
   m.carve(6, 24, 3, 6); // buraco para o andar de baixo
   dress(m, 14, 92, 24, 17, 3);
+  // Armadura I: parede falsa no fim do andar do meio (depois da parede rachada)
+  m.fakewall(4, 22, 1, 2).carve(1, 22, 3, 2).secret(1, 22, 3, 2).powerup('armor1', 2, 23);
   m.carve(26, 14, 8, 2).beam(29, 16, 2).beam(30, 21, 4).beam(28, 18, 3).secret(26, 14, 8, 2).powerup('mk-mg', 31, 15).powerup('hpUp1', 28, 15); // câmara no teto, sobe pela viga
 
   // Andar de baixo (piso na linha 38), para leste até a chave

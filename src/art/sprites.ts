@@ -71,8 +71,12 @@ export const orderName = (model: number, skin: number): string | null => {
 /** Chave da folha de um modelo numa cor (ex.: 'fulanov', 'cacador-r'). Índices inválidos caem no padrão. */
 export const fighterKey = (model: number, skin: number) => `${(MODELS[model] ?? MODELS[0]).id}${(SKINS[skin] ?? SKINS[0]).suffix}`;
 
-/** Todas as folhas de personagem (modelo × cor) */
-export const FIGHTER_KEYS = MODELS.flatMap((_, m) => SKINS.map((_s, s) => fighterKey(m, s)));
+/** Armaduras da campanha (Fulanov, níveis 1 a 3): fulanov-a1, -a2, -a3 */
+export const armorKey = (level: number) => (level ? `fulanov-a${level}` : 'fulanov');
+const ARMOR_KEYS = [1, 2, 3].map(armorKey);
+
+/** Todas as folhas de personagem (modelo × cor, e as armaduras do Fulanov) */
+export const FIGHTER_KEYS = [...MODELS.flatMap((_, m) => SKINS.map((_s, s) => fighterKey(m, s))), ...ARMOR_KEYS];
 
 export const SPRITES = {
   fulanov: { key: 'fulanov', width: FULANOV_SIZE, height: FULANOV_SIZE },

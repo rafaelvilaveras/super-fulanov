@@ -47,6 +47,7 @@ export const PLAYER = {
   doubleJumpFactor: 0.9, // força do segundo pulo em relação ao primeiro
   maxHp: 100,
   hpUpAmount: 20, // tanque de vida (5 tanques: vida máxima 200)
+  armorStep: 0.1, // cada nível de armadura (até 3) reduz 10% do dano recebido
   invincibleTime: 1000, // após levar dano
   hurtStunTime: 220, // sem controle durante o knockback
   knockbackX: 300,

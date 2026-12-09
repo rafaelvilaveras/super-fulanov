@@ -88,3 +88,22 @@ export function applyWeaponLevels(registry: Registry, arsenal: Arsenal) {
   const forced = (registry.get('cheats') as { mk?: number } | undefined)?.mk ?? 0;
   for (const id of Object.keys(WEAPON_PHASE) as WeaponId[]) arsenal.setLevel(id, forced || weaponLevel(registry, id));
 }
+
+/** Armaduras (power-ups armor1..armor3): cada uma achada sobe um nível */
+export const ARMOR_IDS = ['armor1', 'armor2', 'armor3'];
+export const armorLevel = (registry: Registry) => {
+  const forced = (registry.get('cheats') as { armor?: number } | undefined)?.armor ?? 0;
+  return forced || ARMOR_IDS.filter((id) => hasPowerup(registry, id)).length;
+};
+
+/**
+ * Tira todos os upgrades achados (Mk II das armas, tanques de vida, armaduras) e os 100% das fases:
+ * os itens voltam aos segredos (cheat RESETUPGRADES, para testar).
+ */
+export function resetUpgrades(registry: Registry) {
+  const isUpgrade = (id: string) => id.startsWith('mk-') || id.startsWith('hpUp') || ARMOR_IDS.includes(id);
+  registry.set('powerups', getPowerups(registry).filter((id) => !isUpgrade(id)));
+  const levels = (registry.get('levels') as Record<string, LevelSave> | undefined) ?? {};
+  for (const st of Object.values(levels)) st.complete = false;
+  setMaxHp(registry, PLAYER.maxHp);
+}

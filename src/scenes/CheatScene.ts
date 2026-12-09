@@ -16,7 +16,7 @@ const MAX_LINES = 9;
 const MAX_INPUT = 40;
 /** Últimos comandos (↑/↓), mantidos entre aberturas */
 const history: string[] = [];
-const log: string[] = ['CONSOLE: digite AJUDA para ver os comandos. ESC fecha.'];
+const log: string[] = ['CONSOLE: digite CHEATS para ver os comandos. ESC fecha.'];
 
 /**
  * Tecla que abre/fecha o console: aspas (' ou "). No ABNT2 ela fica ao lado do 1 (código Backquote)

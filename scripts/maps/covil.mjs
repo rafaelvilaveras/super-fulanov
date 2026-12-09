@@ -15,6 +15,8 @@ export default function covil() {
   m.item('a-rocket', 11, 14).item('a-plasma', 20, 14).item('a-rail', 30, 17).item('a-grenade', 31, 17);
   m.item('health50', 33, 17).item('a-dshotgun', 29, 17);
   m.skull(14, 17).blood(22, 17).alcove(28, 17);
+  // Armadura III: câmara pendurada no teto da antessala; entra pela viga de baixo, pulando da viga ao lado
+  m.solid(23, 9, 7, 4).carve(24, 10, 5, 2).beam(24, 12, 1, { high: true }).secret(24, 10, 5, 2).powerup('armor3', 27, 11);
   m.checkpoint(35, 17);
   m.torch(34, 14);
 
