@@ -18,6 +18,7 @@ export class ArmRig {
   private nearUpper: Phaser.GameObjects.Image;
   private nearFore: Phaser.GameObjects.Image;
   private weapon: WeaponId | null = null;
+  private level = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -47,11 +48,13 @@ export class ArmRig {
     return this;
   }
 
-  setWeapon(id: WeaponId) {
-    if (this.weapon === id) return;
+  /** `level`: nível de upgrade (muda só o desenho; o cabo fica no mesmo lugar) */
+  setWeapon(id: WeaponId, level = 0) {
+    if (this.weapon === id && this.level === level) return;
     this.weapon = id;
+    this.level = level;
     const hold = weaponHold(this.scene, id);
-    this.gun.setTexture(weaponTexture(id)).setOrigin(hold.pivot[0] / hold.width, hold.pivot[1] / hold.height);
+    this.gun.setTexture(weaponTexture(id, level)).setOrigin(hold.pivot[0] / hold.width, hold.pivot[1] / hold.height);
   }
 
   setVisible(v: boolean) {

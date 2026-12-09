@@ -44,7 +44,7 @@ export default function catedral() {
   m.grate(78, 8, 1, 4).carve(78, 9, 4, 2).rune('nave', 80, 10);
   m.carve(92, 8, 4, 17); // calha até o corredor
   // Parede falsa do outro lado da calha: pula-se por cima da calha direto na parede
-  m.fakewall(96, 6, 1, 2).carve(97, 6, 4, 2).secret(97, 6, 4, 2).powerup('hpUp5', 99, 7);
+  m.fakewall(96, 6, 1, 2).carve(97, 6, 4, 2).secret(97, 6, 4, 2).powerup('mk-lightning', 99, 7);
   m.beam(83, 5, 6);
 
   // Depois do portão: a saída fica num patamar alto (só com pulo duplo)
@@ -58,7 +58,7 @@ export default function catedral() {
   m.spikes(128, 32, 3).beam(127, 30, 5);
   m.beam(136, 29, 3, { high: true }); // degrau até o patamar da saída
   // Segredo: fresta no piso antes do patamar
-  m.beam(139, 33, 1).carve(136, 34, 10, 2).secret(136, 34, 10, 2).powerup('hpUp6', 143, 35);
+  m.beam(139, 33, 1).carve(136, 34, 10, 2).secret(136, 34, 10, 2).powerup('mk-rail', 143, 35).powerup('hpUp2', 140, 35);
   dress(m, 100, 139, 33, 25, 2);
   m.solid(142, 27, 6, 6).torch(145, 23).exit(147, 24, 1, 3, { to: 'fosso' });
   return m.write();

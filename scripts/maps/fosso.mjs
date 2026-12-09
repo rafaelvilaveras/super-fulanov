@@ -24,7 +24,7 @@ export default function fosso() {
   m.enemy('brute', 34, 29);
   m.item('health25', 28, 29);
   // Segredo: viga no piso (agachar + pulo) leva a uma câmara embaixo
-  m.beam(36, 30, 1).carve(32, 31, 8, 2).secret(32, 31, 8, 2).powerup('hpUp7', 35, 32);
+  m.beam(36, 30, 1).carve(32, 31, 8, 2).secret(32, 31, 8, 2).powerup('mk-dshotgun', 34, 32).powerup('hpUp3', 38, 32);
 
   // Abismo largo com dois pilares
   pit(m, 42, 14);
@@ -53,7 +53,7 @@ export default function fosso() {
   m.enemy('ghoul', 82, 11).enemy('herald', 96, 11).enemy('carcass', 104, 7, { air: true }).enemy('carcass', 92, 6, { air: true });
   m.item('health25', 90, 11);
   // Câmara pendurada sob a ponte: viga no piso da ponte (agachar + pulo)
-  m.solid(96, 13, 8, 3).carve(97, 13, 6, 2).beam(99, 12, 2).secret(97, 13, 6, 2).powerup('hpUp8', 100, 14);
+  m.solid(96, 13, 8, 3).carve(97, 13, 6, 2).beam(99, 12, 2).secret(97, 13, 6, 2).powerup('mk-rocket', 100, 14);
   m.key('sangue', 112, 11);
   m.torch(108, 8).chain(86, 3, 3).chain(102, 3, 3);
 

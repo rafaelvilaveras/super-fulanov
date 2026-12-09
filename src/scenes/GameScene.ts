@@ -15,13 +15,14 @@ import { setMusicIntensity, sfx, startMusic } from '../systems/Audio';
 import { Fx } from '../systems/Fx';
 import { wireJuice } from '../systems/Juice';
 import { Input } from '../systems/Input';
-import { campaignArsenal, Level } from '../systems/Level';
+import { campaignArsenal, enemyId, Level } from '../systems/Level';
 import { DARKNESS, Lighting } from '../systems/Lighting';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
 import { clearSave } from '../systems/Save';
 import {
   addPowerup,
+  applyWeaponLevels,
   getHp,
   getMaxHp,
   hasPowerup,
@@ -32,7 +33,7 @@ import {
 } from '../systems/State';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
-import type { WeaponId } from '../data/weapons';
+import { WEAPON_LEVEL_MULT, weaponName, type WeaponId } from '../data/weapons';
 import { TOAST } from './UIScene';
 import { isCheatKey } from './CheatScene';
 
@@ -103,6 +104,8 @@ export class GameScene extends Phaser.Scene {
     for (const [id, ammo] of Object.entries(campaignArsenal(this.registry))) {
       if (!this.player.arsenal.has(id as WeaponId)) this.player.arsenal.give(id as WeaponId, ammo ?? undefined);
     }
+    // Upgrades (Mk II achado, 100% da fase)
+    applyWeaponLevels(this.registry, this.player.arsenal);
 
     // Munição e vida espalhadas pela fase (voltam ao recomeçar do checkpoint)
     for (const i of room.items) this.addPickup(i.id, i.x, i.y);
@@ -153,7 +156,7 @@ export class GameScene extends Phaser.Scene {
     for (const e of room.enemies) {
       if (e.kind === 'abomination' && this.level.bossDone) continue;
       const enemy = addEnemy(e.kind, e.x, e.y);
-      enemy?.once('died', () => this.level.addKill());
+      enemy?.once('died', () => this.level.addKill(enemyId(e)));
       if (enemy instanceof Abomination) {
         boss = enemy;
         enemy.once('died', () => this.level.bossDefeated());
@@ -256,7 +259,13 @@ export class GameScene extends Phaser.Scene {
       vitals.reset(vitals.maxHp);
     }
     if (item.id === 'doubleJump') this.player.canDoubleJump = true;
-    this.game.events.emit(TOAST, item.def.title, item.def.hint);
+    if (item.def.kind === 'weaponUp' && item.def.weapon) {
+      // O aviso diz o nível em que a arma ficou (os 100% da fase podem já ter dado o Mk II)
+      applyWeaponLevels(this.registry, this.player.arsenal);
+      const id = item.def.weapon;
+      const level = this.player.arsenal.levelOf(id);
+      this.game.events.emit(TOAST, weaponName(id, level).toUpperCase(), `+${Math.round((WEAPON_LEVEL_MULT[level] - 1) * 100)}% de dano`);
+    } else this.game.events.emit(TOAST, item.def.title, item.def.hint);
     sfx.pickup();
     this.cameras.main.flash(200, 255, 255, 255);
   }

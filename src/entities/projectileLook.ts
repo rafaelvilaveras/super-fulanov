@@ -27,6 +27,8 @@ const STYLES: Record<string, Style> = {
   shock: { glow: [36, 0.35], light: 60, trail: 'ember', upright: true },
   rock: { trail: 'dust' },
 };
+/** Cor dos projéteis com upgrade (estilo Brasa) */
+const EMBER = 0xff7a28;
 /** Intervalo entre partículas do rastro (ms) */
 const TRAIL_MS = 28;
 /** Raio da textura 'glow' */
@@ -74,6 +76,7 @@ export class ProjectileLook {
   private style: Style = {};
   private trailIn = 0;
   private lit = false;
+  private level = 0;
 
   constructor(private sprite: Phaser.GameObjects.Sprite) {}
 
@@ -81,7 +84,10 @@ export class ProjectileLook {
     const s = this.sprite;
     if (key !== this.key) {
       this.key = key;
-      this.style = STYLES[key] ?? {};
+      // Upgrades (-mk2/-mk3): mesmo jeito do projétil normal, na cor da brasa; o Mk III solta brasas
+      const [base, mk] = key.split('-mk');
+      this.level = mk ? Number(mk) - 1 : 0;
+      this.style = { ...(STYLES[base] ?? {}), ...(this.level ? { color: EMBER } : {}) };
       s.setTexture(key).play(`${key}-fly`);
       this.trailIn = 0;
     }
@@ -121,6 +127,8 @@ export class ProjectileLook {
     else emitter(s.scene, trail, this.color).emitParticleAt(x, y);
     // Foguete: além da fumaça, chama curta no escape
     if (trail === 'smoke') emitter(s.scene, 'fuse', 0xff8a2e).emitParticleAt(x, y);
+    // Mk III: brasas soltas atrás do projétil
+    if (this.level >= 2 && Math.random() < 0.6) emitter(s.scene, 'ember', EMBER).emitParticleAt(x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4));
   }
 
   stop() {

@@ -262,7 +262,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Troca o sprite da arma; gira em volta da empunhadura. */
   private equipGun() {
-    this.rig.setWeapon(this.arsenal.current);
+    this.rig.setWeapon(this.arsenal.current, this.arsenal.levelOf(this.arsenal.current));
   }
 
   /** Braços e arma no ombro, apontando para a mira (o corpo fica entre o braço de longe e o de perto) */

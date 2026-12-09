@@ -16337,7 +16337,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp11",
+          "name": "mk-disintegrator",
           "point": true,
           "x": 2096,
           "y": 96,
@@ -16347,7 +16347,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp11"
+              "value": "mk-disintegrator"
             }
           ]
         },
@@ -16799,7 +16799,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp12",
+          "name": "hpUp5",
           "point": true,
           "x": 912,
           "y": 1024,
@@ -16809,7 +16809,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp12"
+              "value": "hpUp5"
             }
           ]
         },

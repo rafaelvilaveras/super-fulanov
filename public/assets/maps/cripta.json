@@ -15917,7 +15917,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp1",
+          "name": "mk-saw",
           "point": true,
           "x": 1104,
           "y": 1024,
@@ -15927,7 +15927,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp1"
+              "value": "mk-saw"
             }
           ]
         },
@@ -16167,7 +16167,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp2",
+          "name": "mk-shotgun",
           "point": true,
           "x": 4016,
           "y": 96,
@@ -16177,7 +16177,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp2"
+              "value": "mk-shotgun"
             }
           ]
         },

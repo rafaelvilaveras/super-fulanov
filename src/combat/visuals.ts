@@ -12,9 +12,10 @@ import { getSetting } from '../systems/Settings';
  */
 export type Visual =
   /** Disparo: som da arma + faísca na boca do cano */
-  | { k: 'shot'; w: WeaponId; x: number; y: number; dx: number; dy: number }
-  | { k: 'tracer'; w: WeaponId; x1: number; y1: number; x2: number; y2: number; c: number }
-  | { k: 'beam'; x1: number; y1: number; x2: number; y2: number; c: number }
+  | { k: 'shot'; w: WeaponId; x: number; y: number; dx: number; dy: number; /** cor da faísca (arma com upgrade) */ c?: number }
+  /** `lv`: nível de upgrade da arma (Mk III solta brasas ao longo do tiro) */
+  | { k: 'tracer'; w: WeaponId; x1: number; y1: number; x2: number; y2: number; c: number; lv?: number }
+  | { k: 'beam'; x1: number; y1: number; x2: number; y2: number; c: number; lv?: number }
   /** Faísca (tiro na parede, lâmina); `snd` toca o som de impacto */
   | { k: 'spark'; x: number; y: number; snd?: boolean }
   | { k: 'boom'; x: number; y: number; r: number; c: number }
@@ -52,15 +53,17 @@ export class VisualRenderer {
     switch (v.k) {
       case 'shot':
         sfx.weapon(v.w, this.loudness(v.x, v.y));
-        this.fx.muzzle(v.x, v.y, v.dx, v.dy, WEAPONS[v.w].color);
+        this.fx.muzzle(v.x, v.y, v.dx, v.dy, v.c ?? WEAPONS[v.w].color);
         lightingOf(this.scene)?.flash(v.x, v.y, 60, 90);
         break;
       case 'tracer':
         if (v.w === 'rail') this.rail(v.x1, v.y1, v.x2, v.y2, v.c);
         else this.streak(v.x1, v.y1, v.x2, v.y2, v.c, v.w === 'shotgun' || v.w === 'dshotgun');
+        if (v.lv) this.embers(v.x1, v.y1, v.x2, v.y2, v.lv);
         break;
       case 'beam':
         this.beam(v.x1, v.y1, v.x2, v.y2, v.c);
+        if (v.lv) this.embers(v.x1, v.y1, v.x2, v.y2, v.lv);
         lightingOf(this.scene)?.flash(v.x1, v.y1, 50, 60);
         break;
       case 'spark':
@@ -89,6 +92,32 @@ export class VisualRenderer {
           sfx.gib();
         } else this.fx.burst(v.x, v.y, v.c);
         break;
+    }
+  }
+
+  private emberEmitter?: Phaser.GameObjects.Particles.ParticleEmitter;
+
+  /** Brasas que se soltam ao longo do tiro de arma com upgrade (poucas no Mk II, muitas no Mk III) */
+  private embers(x1: number, y1: number, x2: number, y2: number, level: number) {
+    if (!this.emberEmitter?.active) {
+      this.emberEmitter = this.scene.add
+        .particles(0, 0, 'pixel', {
+          emitting: false,
+          blendMode: Phaser.BlendModes.ADD,
+          tint: [0xff6a20, 0xff8a30, 0xffd060],
+          scale: { start: 0.9, end: 0 },
+          lifespan: { min: 250, max: 520 },
+          speedX: { min: -20, max: 20 },
+          speedY: { min: -50, max: -10 },
+          gravityY: 40,
+        })
+        .setDepth(GLOW_DEPTH);
+    }
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const step = level >= 2 ? 34 : 70;
+    for (let d = Phaser.Math.Between(0, step); d < dist; d += step) {
+      const t = d / dist;
+      this.emberEmitter.emitParticleAt(x1 + (x2 - x1) * t + Phaser.Math.Between(-2, 2), y1 + (y2 - y1) * t + Phaser.Math.Between(-2, 2));
     }
   }
 

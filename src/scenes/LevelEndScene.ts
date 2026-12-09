@@ -36,6 +36,7 @@ export class LevelEndScene extends Phaser.Scene {
       ['TEMPO', time(stats.timeMs)],
       ['ABATES', `${stats.kills} / ${stats.enemies}`],
       ['SEGREDOS', `${stats.secrets} / ${stats.totalSecrets}`],
+      ['CONCLUSÃO', `${Math.floor((100 * (stats.kills + stats.secrets)) / Math.max(1, stats.enemies + stats.totalSecrets))}%`],
     ];
     const lines = rows.map(([label, value], i) =>
       this.add.text(cx, 72 + i * 12, `${label.padEnd(10, '.')} ${value.padStart(7)}`, { ...TEXT_STYLE, fontSize: '8px' }).setOrigin(0.5),

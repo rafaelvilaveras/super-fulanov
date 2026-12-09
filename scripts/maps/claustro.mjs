@@ -21,7 +21,7 @@ export default function claustro() {
   m.enemy('brute', 64, 12).enemy('fallen', 78, 12).enemy('herald', 92, 12).enemy('wraith', 100, 7, { air: true }).enemy('fallen', 108, 12);
   m.item('health25', 70, 12);
   // Segredo no teto: escada de vigas até um vão escondido
-  m.beam(55, 10, 3).beam(58, 8, 2).beam(61, 6, 3).beam(63, 3, 3).carve(62, 1, 6, 2).secret(62, 1, 6, 2).powerup('hpUp11', 65, 2);
+  m.beam(55, 10, 3).beam(58, 8, 2).beam(61, 6, 3).beam(63, 3, 3).carve(62, 1, 6, 2).secret(62, 1, 6, 2).powerup('mk-disintegrator', 65, 2);
   // Portão de osso (Z)
   m.solid(119, 4, 1, 6).gate('claustro', 119, 10, 3, { key: 'osso' }).torch(117, 9);
   dress(m, 1, 118, 13, 4, 4);
@@ -41,7 +41,7 @@ export default function claustro() {
   m.torch(105, 25);
   dress(m, 1, 94, 29, 20, 2);
   // Segredo: fresta no piso
-  m.beam(30, 29, 1).carve(26, 30, 10, 2).secret(26, 30, 10, 2).powerup('hpUp12', 28, 31);
+  m.beam(30, 29, 1).carve(26, 30, 10, 2).secret(26, 30, 10, 2).powerup('hpUp5', 28, 31);
 
   // Poço até o portão: grade na base (alavanca), viga no topo (piso do salão)
   m.solid(111, 20, 1, 6).gate('subida', 111, 26, 3);

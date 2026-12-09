@@ -31,6 +31,8 @@ export interface WeaponDef {
   /** Multiplicador do empurrão causado pelo dano */
   knockback: number;
   color: number;
+  /** Nível de upgrade (campanha): 1 Mk II, 2 Mk III; muda o dano, a cor e o desenho dos tiros */
+  level?: number;
   /** Alcance (hitscan, feixe e corpo a corpo) */
   range?: number;
   /** Projéteis/raios por disparo (escopeta) */
@@ -149,3 +151,20 @@ export const slotRank = (slot: number) => (slot === 0 ? 10 : slot);
 export const WEAPON_ORDER: WeaponId[] = [
   'disintegrator', 'rocket', 'rail', 'lightning', 'plasma', 'dshotgun', 'shotgun', 'grenade', 'mg', 'saw',
 ];
+
+/** Níveis de upgrade (campanha): 0 = normal, 1 = Mk II, 2 = Mk III */
+export const MAX_WEAPON_LEVEL = 2;
+/** Multiplicador de dano de cada nível */
+export const WEAPON_LEVEL_MULT = [1, 1.25, 1.5];
+/** Cor dos tiros em cada nível (estilo Brasa): o Mk II puxa a cor da arma para a brasa, o Mk III é brasa pura */
+export function levelColor(color: number, level: number) {
+  if (!level) return color;
+  const ember = 0xff6a20;
+  const t = level === 1 ? 0.6 : 1;
+  const ch = (c: number, s: number) => (c >> s) & 255;
+  const mixed = (s: number) => Math.round(ch(color, s) + (ch(ember, s) - ch(color, s)) * t);
+  return (mixed(16) << 16) | (mixed(8) << 8) | mixed(0);
+}
+const MK_LABEL = ['', ' Mk II', ' Mk III'];
+/** Nome da arma com o nível (ex.: "Escopeta Mk II") */
+export const weaponName = (id: WeaponId, level = 0) => WEAPONS[id].name + (MK_LABEL[level] ?? '');

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { slotRank, WEAPON_ORDER, WEAPONS, type WeaponDef, type WeaponId } from '../data/weapons';
+import { levelColor, slotRank, WEAPON_LEVEL_MULT, WEAPON_ORDER, WEAPONS, type WeaponDef, type WeaponId } from '../data/weapons';
 
 /** Armas que o jogador tem, munição de cada uma e a arma em mãos. Dispara `change`. */
 export class Arsenal extends Phaser.Events.EventEmitter {
@@ -10,6 +10,10 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   infinite = false;
   /** Definições trocadas (campanha: data/campaign.ts) */
   private overrides: Partial<Record<WeaponId, WeaponDef>> = {};
+  /** Nível de upgrade de cada arma (campanha); o dano cresce com ele */
+  private levels = new Map<WeaponId, number>();
+  /** Definições com o dano do nível, por "id:nível" */
+  private leveled = new Map<string, WeaponDef>();
 
   /** Sem lista: só a Serra (arma básica de todo mundo) */
   constructor(start: WeaponId[] = ['saw']) {
@@ -23,12 +27,42 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   }
 
   defOf(id: WeaponId): WeaponDef {
-    return this.overrides[id] ?? WEAPONS[id];
+    const base = this.overrides[id] ?? WEAPONS[id];
+    const level = this.levelOf(id);
+    if (!level) return base;
+    const key = `${id}:${level}`;
+    let def = this.leveled.get(key);
+    if (!def) {
+      const mult = WEAPON_LEVEL_MULT[level];
+      def = {
+        ...base,
+        level,
+        damage: Math.round(base.damage * mult),
+        color: levelColor(base.color, level),
+        // Projéteis com desenho próprio de cada nível (proj-<textura>-mk2/-mk3)
+        texture: base.texture ? `${base.texture}-mk${level + 1}` : undefined,
+      };
+      if (base.splash) def.splash = { ...base.splash, damage: Math.round(base.splash.damage * mult) };
+      this.leveled.set(key, def);
+    }
+    return def;
+  }
+
+  levelOf(id: WeaponId) {
+    return this.levels.get(id) ?? 0;
+  }
+
+  /** Muda o nível de upgrade da arma (mesmo que ainda não a tenha) */
+  setLevel(id: WeaponId, level: number) {
+    if (this.levelOf(id) === level) return;
+    this.levels.set(id, level);
+    this.emit('change');
   }
 
   /** Usa definições próprias para algumas armas (data/campaign.ts) */
   useDefs(defs: Partial<Record<WeaponId, WeaponDef>>) {
     this.overrides = defs;
+    this.leveled.clear();
     for (const [id, def] of Object.entries(defs) as [WeaponId, WeaponDef][]) if (this.ammo.has(id)) this.ammo.set(id, def.startAmmo);
     this.emit('change');
   }
@@ -44,7 +78,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   /** Armas na ordem das teclas, com a munição de cada. */
   list() {
     return [...this.ammo.entries()]
-      .map(([id, ammo]) => ({ id, ammo }))
+      .map(([id, ammo]) => ({ id, ammo, level: this.levelOf(id) }))
       .sort((a, b) => slotRank(this.defOf(a.id).slot) - slotRank(this.defOf(b.id).slot));
   }
 

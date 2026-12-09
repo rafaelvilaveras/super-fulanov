@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
 import { TILE, tileFrame } from '../data/tiles';
 import { TILE_SIZE as TS } from '../config';
-import { WEAPONS, type WeaponId } from '../data/weapons';
+import { WEAPON_PHASE } from '../data/campaign';
+import { weaponName, WEAPONS, type WeaponId } from '../data/weapons';
+import { applyWeaponLevels } from './State';
 import { addCrackedGlow, addLava, addSecretHint, addSecretVeil, addTorch, FAKE_WALL_DEPTH, Gate, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
 import { TOAST } from '../scenes/UIScene';
@@ -21,7 +23,15 @@ export interface LevelHooks {
   reveal(x: number, y: number, open: () => void): void;
 }
 
-const SPIKE_DAMAGE = 25;
+/** Espinhos: o dano cresce a cada golpe seguido (10, 20, 30...); sair deles por um tempo zera a conta */
+/** Espera entre o aviso do segredo e o dos 100% */
+const COMPLETE_DELAY_MS = 1600;
+/** Id de um monstro do mapa (posição de nascimento) */
+export const enemyId = (e: { x: number; y: number }) => `${e.x},${e.y}`;
+const SPIKE_BASE_DAMAGE = 10;
+const SPIKE_DAMAGE_STEP = 10;
+/** Maior que a invencibilidade depois do golpe (1 s): quem continua em cima segue na mesma sequência */
+const SPIKE_STREAK_RESET_MS = 1500;
 /** Transparência das paredes falsas depois que o segredo é achado */
 const FAKE_FOUND_ALPHA = 0.45;
 const CRACKED_COLOR = 0x6e3a28;
@@ -62,11 +72,14 @@ export class Level {
   /** Pulso vermelho de cada bloco de parede rachada ainda de pé ("x,y" do tile) */
   private crackedGlows = new Map<string, Phaser.GameObjects.Rectangle>();
   private state: LevelSave;
+  /** Golpes seguidos dos espinhos (o dano cresce com eles) */
+  private spikeStreak = 0;
+  private lastSpikeAt = -Infinity;
 
   constructor(
     private scene: Phaser.Scene,
     private room: Room,
-    roomKey: string,
+    private roomKey: string,
     private player: Player,
     combat: Combat,
     private fx: Fx,
@@ -237,6 +250,8 @@ export class Level {
         reveal();
         sfx.rune();
         scene.game.events.emit(TOAST, 'SEGREDO ENCONTRADO', `${st.secrets.length} de ${level.secrets.length}`);
+        // o aviso dos 100% vem depois do aviso do segredo
+        scene.time.delayedCall(COMPLETE_DELAY_MS, () => this.checkComplete());
       });
     }
 
@@ -274,14 +289,37 @@ export class Level {
   }
 
   /** Monstro morto conta para a tela de fim de fase */
-  addKill() {
-    this.state.kills++;
+  addKill(id: string) {
+    const st = this.state;
+    st.kills++;
+    st.killed ??= [];
+    if (!st.killed.includes(id)) st.killed.push(id);
+    this.checkComplete();
+  }
+
+  /** Monstros do mapa já mortos ao menos uma vez */
+  private get uniqueKills() {
+    const ids = new Set(this.room.enemies.map(enemyId));
+    return (this.state.killed ?? []).filter((id) => ids.has(id)).length;
+  }
+
+  /** 100% da fase (todos os segredos + todos os monstros): as armas da fase sobem um nível */
+  private checkComplete() {
+    const st = this.state;
+    if (st.complete || this.player.dead) return;
+    if (this.uniqueKills < this.room.enemies.length || st.secrets.length < this.room.level.secrets.length) return;
+    st.complete = true;
+    const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => WEAPON_PHASE[id] === this.roomKey);
+    applyWeaponLevels(this.scene.registry, this.player.arsenal);
+    const names = weapons.map((id) => weaponName(id, this.player.arsenal.levelOf(id)));
+    sfx.rune();
+    this.scene.game.events.emit(TOAST, 'FASE 100%', names.length ? names.join(' e ') : 'Tudo encontrado');
   }
 
   stats(): LevelStats {
     return {
       timeMs: this.state.timeMs,
-      kills: this.state.kills,
+      kills: this.uniqueKills,
       enemies: this.room.enemies.length,
       secrets: this.state.secrets.length,
       totalSecrets: this.room.level.secrets.length,
@@ -299,7 +337,16 @@ export class Level {
       if (this.room.ground.getTileAtWorldXY(x, y)?.index === TILE.SPIKES) {
         // No godmode os espinhos não machucam: volta ao último chão seguro (senão ficaria preso num poço sem saída)
         if (p.god) p.returnToSafeSpot();
-        else p.spikeHit(SPIKE_DAMAGE);
+        else {
+          const now = this.scene.time.now;
+          if (now - this.lastSpikeAt > SPIKE_STREAK_RESET_MS) this.spikeStreak = 0;
+          const hp = p.vitals.hp;
+          p.spikeHit(SPIKE_BASE_DAMAGE + SPIKE_DAMAGE_STEP * this.spikeStreak);
+          if (p.vitals.hp < hp || p.dead) {
+            this.spikeStreak++;
+            this.lastSpikeAt = now;
+          }
+        }
         return;
       }
     }

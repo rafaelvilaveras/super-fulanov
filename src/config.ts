@@ -46,7 +46,7 @@ export const PLAYER = {
   crouchMuzzleHeight: 18, // agachado: baixo o bastante para acertar a larva
   doubleJumpFactor: 0.9, // força do segundo pulo em relação ao primeiro
   maxHp: 100,
-  hpUpAmount: 25, // tanque de vida
+  hpUpAmount: 20, // tanque de vida (5 tanques: vida máxima 200)
   invincibleTime: 1000, // após levar dano
   hurtStunTime: 220, // sem controle durante o knockback
   knockbackX: 300,

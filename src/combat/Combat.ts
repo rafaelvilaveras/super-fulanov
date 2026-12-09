@@ -71,7 +71,7 @@ export class Combat extends Phaser.Events.EventEmitter {
     const mx = x + dx * barrel;
     const my = y + dy * barrel;
     // O feixe tem som contínuo próprio
-    if (def.kind !== 'beam') this.show({ k: 'shot', w: def.id, x: r(mx), y: r(my), dx, dy });
+    if (def.kind !== 'beam') this.show({ k: 'shot', w: def.id, x: r(mx), y: r(my), dx, dy, ...(def.level ? { c: def.color } : {}) });
 
     switch (def.kind) {
       case 'projectile': {
@@ -98,7 +98,7 @@ export class Combat extends Phaser.Events.EventEmitter {
             struck.set(tr.target, sum);
           }
           else if (tr.wall) this.show({ k: 'spark', x: r(tr.x), y: r(tr.y) });
-          this.show({ k: 'tracer', w: def.id, x1: r(mx), y1: r(my), x2: r(tr.x), y2: r(tr.y), c: def.color });
+          this.show({ k: 'tracer', w: def.id, x1: r(mx), y1: r(my), x2: r(tr.x), y2: r(tr.y), c: def.color, ...(def.level ? { lv: def.level } : {}) });
         }
         // O dano já vem com a cabeça somada (multiplicador 1 no apply)
         for (const [t, hit] of struck) this.apply(t, hit.damage, hit.damage, hit.dx, hit.dy, shooter, def, false, false, hit.head, 1);
@@ -113,7 +113,7 @@ export class Combat extends Phaser.Events.EventEmitter {
           const damage = Math.max(1, Math.round(def.damage * (def.pierce ?? 1) ** i));
           this.apply(t, damage, damage, dx, dy, shooter, def, false, false, i === 0 && isHead(t, tr.firstY));
         });
-        this.show({ k: 'beam', x1: r(mx), y1: r(my), x2: r(tr.x), y2: r(tr.y), c: def.color });
+        this.show({ k: 'beam', x1: r(mx), y1: r(my), x2: r(tr.x), y2: r(tr.y), c: def.color, ...(def.level ? { lv: def.level } : {}) });
         return true;
       }
 

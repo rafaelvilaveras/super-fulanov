@@ -31,7 +31,8 @@ export const ARM_SEG = { w: 14, h: 7, ox: 3, oy: 3, len: 7.5 };
 export const SHOULDER_TO_GRIP: [number, number] = [5, 2.6];
 export const WEAPON_IDS: WeaponId[] = ['saw', 'mg', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'];
 
-export const weaponTexture = (id: WeaponId) => `weapon-${id}`;
+/** Textura da arma; níveis de upgrade têm desenho próprio (weapon-<id>-mk2, -mk3) */
+export const weaponTexture = (id: WeaponId, level = 0) => (level ? `weapon-${id}-mk${level + 1}` : `weapon-${id}`);
 
 // Itens e power-ups: PNGs gerados por scripts/gen-sprites.mjs (desenhados em scripts/art/items.mjs).
 export const ITEM_KEYS = [
@@ -103,4 +104,13 @@ export const PROJECTILE_FRAMES: Record<string, [number, number]> = {
   acid: [16, 16],
   shock: [28, 26],
   rock: [16, 16],
+  // Upgrades das armas (Mk II / Mk III, estilo Brasa): mesmo tamanho da folha normal
+  'grenade-mk2': [12, 12],
+  'grenade-mk3': [12, 12],
+  'rocket-mk2': [24, 10],
+  'rocket-mk3': [24, 10],
+  'plasma-mk2': [14, 14],
+  'plasma-mk3': [14, 14],
+  'glob-mk2': [24, 24],
+  'glob-mk3': [24, 24],
 };

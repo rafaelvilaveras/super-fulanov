@@ -35,7 +35,7 @@ export default function fundicao() {
   m.enemy('gunner', 80, 13).enemy('herald', 96, 13).enemy('fallen', 108, 13);
   m.item('a-plasma', 90, 13).item('health25', 112, 13);
   // Câmara no teto da galeria: viga no teto, alcançada com pulo duplo da plataforma
-  m.carve(100, 7, 6, 2).beam(102, 9, 2, { high: true }).secret(100, 7, 6, 2).powerup('hpUp9', 103, 8);
+  m.carve(100, 7, 6, 2).beam(102, 9, 2, { high: true }).secret(100, 7, 6, 2).powerup('mk-plasma', 103, 8);
 
   // Embaixo da plataforma: lava larga, atravessada por um jump pad que lança para a frente
   m.jumppad(74, 25, 2, { vx: 520, vy: -900 });
@@ -58,7 +58,7 @@ export default function fundicao() {
   m.enemy('brute', 136, 25).enemy('spitter', 144, 25).enemy('wraith', 140, 16, { air: true });
   lava(m, 131, 3);
   m.item('health25', 140, 25);
-  m.carve(136, 29, 8, 2).beam(141, 26, 1, { high: true }).carve(141, 27, 1, 2).secret(136, 29, 8, 2).powerup('hpUp10', 138, 30);
+  m.carve(136, 29, 8, 2).beam(141, 26, 1, { high: true }).carve(141, 27, 1, 2).secret(136, 29, 8, 2).powerup('hpUp4', 138, 30);
   m.torch(146, 22).exit(148, 23, 1, 3, { to: 'claustro' });
   return m.write();
 }

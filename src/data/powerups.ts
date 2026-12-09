@@ -1,7 +1,12 @@
+import { WEAPON_IDS, weaponTexture } from '../art/sprites';
+import { mkPowerup } from './campaign';
+import { weaponName, type WeaponId } from './weapons';
 // Itens coletáveis. O id é o mesmo usado nos mapas (objeto "powerup", propriedade "id").
 export interface PowerUpDef {
   /** Habilidade liberada (verificada pelo Player) ou upgrade de vida */
-  kind: 'ability' | 'hpUp';
+  kind: 'ability' | 'hpUp' | 'weaponUp';
+  /** weaponUp: arma que sobe para o Mk II */
+  weapon?: WeaponId;
   title: string;
   hint: string;
   color: number;
@@ -17,11 +22,25 @@ export const POWERUPS: Record<string, PowerUpDef> = {
     color: 0x38b764,
     texture: 'item-doublejump',
   },
-  // Tanques de vida: um id por tanque (2 por fase, nos segredos das fases 1 a 6)
+  // Tanques de vida: um id por tanque (5, nos segredos das fases 2 a 6; vida máxima 100 → 200)
   ...Object.fromEntries(
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => [
+    [1, 2, 3, 4, 5].map((n) => [
       `hpUp${n}`,
-      { kind: 'hpUp', title: 'TANQUE DE VIDA', hint: 'Vida máxima +25', color: 0xb13e53, texture: 'item-hptank' } satisfies PowerUpDef,
+      { kind: 'hpUp', title: 'TANQUE DE VIDA', hint: 'Vida máxima +20', color: 0xb13e53, texture: 'item-hptank' } satisfies PowerUpDef,
+    ]),
+  ),
+  // Mk II de cada arma (segredos da fase da arma): +25% de dano e desenho novo
+  ...Object.fromEntries(
+    WEAPON_IDS.map((id) => [
+      mkPowerup(id),
+      {
+        kind: 'weaponUp',
+        weapon: id,
+        title: weaponName(id, 1).toUpperCase(),
+        hint: '+25% de dano',
+        color: 0xff8a30,
+        texture: weaponTexture(id, 1),
+      } satisfies PowerUpDef,
     ]),
   ),
 };

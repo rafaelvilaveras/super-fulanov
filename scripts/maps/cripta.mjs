@@ -39,7 +39,7 @@ export default function cripta() {
   dress(m, 4, 93, 29, 22, 3);
   // Segredo: fresta no piso leva a uma cripta escondida com um tanque de vida
   m.beam(31, 29, 1).carve(26, 30, 11, 2); // viga no piso: agachar + pulo desce
-  m.secret(26, 30, 11, 2).powerup('hpUp1', 34, 31);
+  m.secret(26, 30, 11, 2).powerup('mk-saw', 34, 31);
 
   // Poço de atalho (oeste): alavanca embaixo, grade no topo dando no salão. O jump pad lança direto
   // ao topo; os degraus são a volta a pé. O último fica rente ao piso do salão: sai-se pelo portão andando.
@@ -58,7 +58,7 @@ export default function cripta() {
   m.enemy('carcass', 125, 15, { air: true }).enemy('ghoul', 132, 18).enemy('larva', 138, 18);
   m.spikes(128, 18, 3).beam(127, 16, 5);
   m.carve(119, 1, 8, 2).beam(113, 10, 3).beam(116, 8, 2).beam(118, 6, 3).beam(121, 3, 3);
-  m.secret(119, 1, 8, 2).powerup('hpUp2', 125, 2);
+  m.secret(119, 1, 8, 2).powerup('mk-shotgun', 125, 2);
   dress(m, 100, 147, 19, 13, 2);
   m.item('health25', 142, 18);
   m.torch(145, 15).exit(147, 16, 1, 3, { to: 'masmorras' });

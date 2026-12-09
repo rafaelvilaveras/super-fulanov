@@ -15,7 +15,8 @@ export function loadSprites(scene: Phaser.Scene) {
     scene.load.spritesheet(key, `assets/sprites/${key}.png`, { frameWidth: width, frameHeight: height });
     for (const part of ['upper', 'fore']) scene.load.image(`${key}-arm-${part}`, `assets/sprites/${key}-arm-${part}.png`);
   }
-  for (const id of WEAPON_IDS) scene.load.image(weaponTexture(id), `assets/sprites/weapon-${id}.png`);
+  for (const id of WEAPON_IDS)
+    for (const level of [0, 1, 2]) scene.load.image(weaponTexture(id, level), `assets/sprites/${weaponTexture(id, level)}.png`);
   scene.load.json('weapon-holds', 'assets/sprites/weapons.json');
   for (const [kind, [frameWidth, frameHeight]] of Object.entries(MONSTER_FRAMES)) {
     scene.load.spritesheet(monsterTexture(kind as MonsterKind), `assets/sprites/monster-${kind}.png`, { frameWidth, frameHeight });

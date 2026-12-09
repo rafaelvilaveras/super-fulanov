@@ -1,6 +1,6 @@
 const KEY = 'super-fulanov:save';
 /** Versão do formato. Saves de outra versão são descartados (com aviso no título). */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** O que já mudou numa fase (e as estatísticas dela) */
 export interface LevelSave {
@@ -15,6 +15,10 @@ export interface LevelSave {
   /** Segredos encontrados (ids) */
   secrets: string[];
   kills: number;
+  /** Monstros do mapa já mortos ao menos uma vez ("x,y" do ponto); conta para os 100% */
+  killed?: string[];
+  /** Fechou 100% da fase (segredos + monstros): as armas dela subiram um nível */
+  complete?: boolean;
   /** Tempo jogado na fase (ms) */
   timeMs: number;
 }

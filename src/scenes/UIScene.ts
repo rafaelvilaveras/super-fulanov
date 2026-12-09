@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { COLORS, UI_HEIGHT, UI_WIDTH } from '../config';
 import { POWERS } from '../data/items';
 import { weaponTexture } from '../art/sprites';
-import { SLOT_ORDER, slotRank, WEAPONS, type WeaponId } from '../data/weapons';
+import { SLOT_ORDER, slotRank, weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { UI_CLICK } from '../systems/Input';
 import { HUD_BOSS, type HudBoss } from '../entities/enemies/Abomination';
 import { getMinimap } from '../systems/Minimap';
@@ -64,6 +64,7 @@ export class UIScene extends Phaser.Scene {
   private popText!: Phaser.GameObjects.Text;
   private popTimer?: Phaser.Time.TimerEvent;
   private lastWeapon: WeaponId | null = null;
+  private lastLevel = 0;
   private powersText!: Phaser.GameObjects.Text;
   private matchText!: Phaser.GameObjects.Text;
   private feedText!: Phaser.GameObjects.Text;
@@ -93,6 +94,7 @@ export class UIScene extends Phaser.Scene {
   create() {
     // A cena é reaproveitada entre partidas: os campos não voltam ao valor inicial sozinhos
     this.lastWeapon = null;
+    this.lastLevel = 0;
     this.popTimer = undefined;
     this.feed = [];
     this.mapKey = '';
@@ -330,7 +332,7 @@ export class UIScene extends Phaser.Scene {
     if (!a) return;
     const current = a.weapons.find((w) => w.id === a.current);
     const ammo = !current || current.ammo === Infinity ? '' : `  ${current.ammo}`;
-    this.weaponText.setText(`${WEAPONS[a.current].name}${ammo}`);
+    this.weaponText.setText(`${weaponName(a.current, current?.level)}${ammo}`);
 
     // Faixa reduzida: um tracinho por arma (dourado e mais alto = em mãos; apagado = sem munição; quase invisível = não tem)
     if (a.weapons.length > 1) {
@@ -344,21 +346,24 @@ export class UIScene extends Phaser.Scene {
     }
 
     // Trocou de arma: mostra a selecionada um instante (na primeira vez, ao entrar no mapa, não)
-    if (this.lastWeapon !== null && this.lastWeapon !== a.current) this.popWeapon(a.current, current?.ammo ?? 0);
-    else if (this.lastWeapon === a.current && this.pop.alpha > 0) this.popText.setText(this.popLabel(a.current, current?.ammo ?? 0));
+    // (subir de nível também mostra: o desenho mudou)
+    const level = current?.level ?? 0;
+    if (this.lastWeapon !== null && (this.lastWeapon !== a.current || this.lastLevel !== level)) this.popWeapon(a.current, current?.ammo ?? 0, level);
+    else if (this.lastWeapon === a.current && this.pop.alpha > 0) this.popText.setText(this.popLabel(a.current, current?.ammo ?? 0, level));
     this.lastWeapon = a.current;
+    this.lastLevel = level;
   }
 
-  private popLabel(id: WeaponId, ammo: number) {
+  private popLabel(id: WeaponId, ammo: number, level: number) {
     const def = WEAPONS[id];
-    return `${def.slot} ${def.name.toUpperCase()}${ammo === Infinity ? '' : `  ${ammo}`}`;
+    return `${def.slot} ${weaponName(id, level).toUpperCase()}${ammo === Infinity ? '' : `  ${ammo}`}`;
   }
 
   /** A arma selecionada aparece em cima dos tracinhos e some depois de WEAPON_POP_MS */
-  private popWeapon(id: WeaponId, ammo: number) {
-    this.popIcon.setTexture(weaponTexture(id));
+  private popWeapon(id: WeaponId, ammo: number, level: number) {
+    this.popIcon.setTexture(weaponTexture(id, level));
     this.popIcon.setScale(Math.min(0.5, 22 / this.popIcon.width, 10 / this.popIcon.height));
-    this.popText.setText(this.popLabel(id, ammo));
+    this.popText.setText(this.popLabel(id, ammo, level));
     this.tweens.killTweensOf(this.pop);
     this.pop.setAlpha(1);
     this.popTimer?.remove();

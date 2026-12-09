@@ -31,7 +31,8 @@ export interface HudVitals {
 
 export interface HudArsenal {
   current: WeaponId;
-  weapons: { id: WeaponId; ammo: number }[];
+  /** `level`: nível de upgrade (0 normal, 1 Mk II, 2 Mk III) */
+  weapons: { id: WeaponId; ammo: number; level: number }[];
 }
 
 /** Liga o jogador local ao HUD. */

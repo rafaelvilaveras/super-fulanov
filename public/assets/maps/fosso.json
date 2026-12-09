@@ -17492,9 +17492,9 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp7",
+          "name": "mk-dshotgun",
           "point": true,
-          "x": 1136,
+          "x": 1104,
           "y": 1056,
           "width": 0,
           "height": 0,
@@ -17502,12 +17502,31 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp7"
+              "value": "mk-dshotgun"
             }
           ]
         },
         {
           "id": 11,
+          "rotation": 0,
+          "visible": true,
+          "type": "powerup",
+          "name": "hpUp3",
+          "point": true,
+          "x": 1232,
+          "y": 1056,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "hpUp3"
+            }
+          ]
+        },
+        {
+          "id": 12,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17526,7 +17545,7 @@
           ]
         },
         {
-          "id": 12,
+          "id": 13,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17545,7 +17564,7 @@
           ]
         },
         {
-          "id": 13,
+          "id": 14,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17564,7 +17583,7 @@
           ]
         },
         {
-          "id": 14,
+          "id": 15,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17583,7 +17602,7 @@
           ]
         },
         {
-          "id": 15,
+          "id": 16,
           "rotation": 0,
           "visible": true,
           "type": "save",
@@ -17602,7 +17621,7 @@
           ]
         },
         {
-          "id": 16,
+          "id": 17,
           "rotation": 0,
           "visible": true,
           "type": "spawn",
@@ -17615,7 +17634,7 @@
           "properties": []
         },
         {
-          "id": 17,
+          "id": 18,
           "rotation": 0,
           "visible": true,
           "type": "weapon",
@@ -17634,7 +17653,7 @@
           ]
         },
         {
-          "id": 18,
+          "id": 19,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -17647,7 +17666,7 @@
           "properties": []
         },
         {
-          "id": 19,
+          "id": 20,
           "rotation": 0,
           "visible": true,
           "type": "jumppad",
@@ -17670,7 +17689,7 @@
           ]
         },
         {
-          "id": 20,
+          "id": 21,
           "rotation": 0,
           "visible": true,
           "type": "jumppad",
@@ -17693,7 +17712,7 @@
           ]
         },
         {
-          "id": 21,
+          "id": 22,
           "rotation": 0,
           "visible": true,
           "type": "weapon",
@@ -17712,7 +17731,7 @@
           ]
         },
         {
-          "id": 22,
+          "id": 23,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -17731,7 +17750,7 @@
           ]
         },
         {
-          "id": 23,
+          "id": 24,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17750,7 +17769,7 @@
           ]
         },
         {
-          "id": 24,
+          "id": 25,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17769,7 +17788,7 @@
           ]
         },
         {
-          "id": 25,
+          "id": 26,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17788,7 +17807,7 @@
           ]
         },
         {
-          "id": 26,
+          "id": 27,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -17807,7 +17826,7 @@
           ]
         },
         {
-          "id": 27,
+          "id": 28,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -17826,7 +17845,7 @@
           ]
         },
         {
-          "id": 28,
+          "id": 29,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17845,7 +17864,7 @@
           ]
         },
         {
-          "id": 29,
+          "id": 30,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17864,7 +17883,7 @@
           ]
         },
         {
-          "id": 30,
+          "id": 31,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17883,7 +17902,7 @@
           ]
         },
         {
-          "id": 31,
+          "id": 32,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -17902,7 +17921,7 @@
           ]
         },
         {
-          "id": 32,
+          "id": 33,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -17921,7 +17940,7 @@
           ]
         },
         {
-          "id": 33,
+          "id": 34,
           "rotation": 0,
           "visible": true,
           "type": "secret",
@@ -17933,11 +17952,11 @@
           "properties": []
         },
         {
-          "id": 34,
+          "id": 35,
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp8",
+          "name": "mk-rocket",
           "point": true,
           "x": 3216,
           "y": 480,
@@ -17947,12 +17966,12 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp8"
+              "value": "mk-rocket"
             }
           ]
         },
         {
-          "id": 35,
+          "id": 36,
           "rotation": 0,
           "visible": true,
           "type": "key",
@@ -17971,7 +17990,7 @@
           ]
         },
         {
-          "id": 36,
+          "id": 37,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -17984,7 +18003,7 @@
           "properties": []
         },
         {
-          "id": 37,
+          "id": 38,
           "rotation": 0,
           "visible": true,
           "type": "gate",
@@ -18007,7 +18026,7 @@
           ]
         },
         {
-          "id": 38,
+          "id": 39,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -18020,7 +18039,7 @@
           "properties": []
         },
         {
-          "id": 39,
+          "id": 40,
           "rotation": 0,
           "visible": true,
           "type": "save",
@@ -18039,7 +18058,7 @@
           ]
         },
         {
-          "id": 40,
+          "id": 41,
           "rotation": 0,
           "visible": true,
           "type": "spawn",
@@ -18052,7 +18071,7 @@
           "properties": []
         },
         {
-          "id": 41,
+          "id": 42,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -18071,7 +18090,7 @@
           ]
         },
         {
-          "id": 42,
+          "id": 43,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -18090,7 +18109,7 @@
           ]
         },
         {
-          "id": 43,
+          "id": 44,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -18109,7 +18128,7 @@
           ]
         },
         {
-          "id": 44,
+          "id": 45,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -18128,7 +18147,7 @@
           ]
         },
         {
-          "id": 45,
+          "id": 46,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18147,7 +18166,7 @@
           ]
         },
         {
-          "id": 46,
+          "id": 47,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18166,7 +18185,7 @@
           ]
         },
         {
-          "id": 47,
+          "id": 48,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -18179,7 +18198,7 @@
           "properties": []
         },
         {
-          "id": 48,
+          "id": 49,
           "rotation": 0,
           "visible": true,
           "type": "exit",
@@ -18214,5 +18233,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 49
+  "nextobjectid": 50
 }

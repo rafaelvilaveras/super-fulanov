@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { PLAYER } from '../config';
 import { MAP_KEYS, START } from '../data/rooms';
+import { mkPowerup, WEAPON_PHASE } from '../data/campaign';
+import { MAX_WEAPON_LEVEL, type WeaponId } from '../data/weapons';
+import type { Arsenal } from '../combat/Arsenal';
 import type { RoomTarget } from './Rooms';
 import { decodeExplored, encodeExplored } from './Minimap';
 import { loadSave, writeSave, type LevelSave } from './Save';
@@ -70,3 +73,16 @@ export const getPowerups = (registry: Registry) => registry.get('powerups') as s
 export const hasPowerup = (registry: Registry, id: string) => getPowerups(registry).includes(id);
 export const addPowerup = (registry: Registry, id: string) =>
   registry.set('powerups', [...getPowerups(registry), id]);
+
+/** Nível de upgrade da arma: +1 pelo Mk II achado, +1 pelos 100% da fase dela (até Mk III) */
+export function weaponLevel(registry: Registry, id: WeaponId) {
+  const levels = (registry.get('levels') as Record<string, LevelSave> | undefined) ?? {};
+  const found = hasPowerup(registry, mkPowerup(id)) ? 1 : 0;
+  const complete = levels[WEAPON_PHASE[id]]?.complete ? 1 : 0;
+  return Math.min(MAX_WEAPON_LEVEL, found + complete);
+}
+
+/** Aplica no arsenal os níveis de todas as armas */
+export function applyWeaponLevels(registry: Registry, arsenal: Arsenal) {
+  for (const id of Object.keys(WEAPON_PHASE) as WeaponId[]) arsenal.setLevel(id, weaponLevel(registry, id));
+}

@@ -18673,7 +18673,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp5",
+          "name": "mk-lightning",
           "point": true,
           "x": 3184,
           "y": 256,
@@ -18683,7 +18683,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp5"
+              "value": "mk-lightning"
             }
           ]
         },
@@ -18850,7 +18850,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp6",
+          "name": "mk-rail",
           "point": true,
           "x": 4592,
           "y": 1152,
@@ -18860,12 +18860,31 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp6"
+              "value": "mk-rail"
             }
           ]
         },
         {
           "id": 47,
+          "rotation": 0,
+          "visible": true,
+          "type": "powerup",
+          "name": "hpUp2",
+          "point": true,
+          "x": 4496,
+          "y": 1152,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "hpUp2"
+            }
+          ]
+        },
+        {
+          "id": 48,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -18878,7 +18897,7 @@
           "properties": []
         },
         {
-          "id": 48,
+          "id": 49,
           "rotation": 0,
           "visible": true,
           "type": "exit",
@@ -18913,5 +18932,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 49
+  "nextobjectid": 50
 }

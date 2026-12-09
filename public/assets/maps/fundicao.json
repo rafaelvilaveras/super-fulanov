@@ -15774,7 +15774,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp9",
+          "name": "mk-plasma",
           "point": true,
           "x": 3312,
           "y": 288,
@@ -15784,7 +15784,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp9"
+              "value": "mk-plasma"
             }
           ]
         },
@@ -16128,7 +16128,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "hpUp10",
+          "name": "hpUp4",
           "point": true,
           "x": 4432,
           "y": 992,
@@ -16138,7 +16138,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "hpUp10"
+              "value": "hpUp4"
             }
           ]
         },

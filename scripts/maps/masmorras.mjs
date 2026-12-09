@@ -35,7 +35,7 @@ export default function masmorras() {
   m.cracked(12, 17, 2, 7);
   m.carve(6, 24, 3, 6); // buraco para o andar de baixo
   dress(m, 14, 92, 24, 17, 3);
-  m.carve(26, 14, 8, 2).beam(29, 16, 2).beam(30, 21, 4).beam(28, 18, 3).secret(26, 14, 8, 2).powerup('hpUp3', 30, 15); // câmara no teto, sobe pela viga
+  m.carve(26, 14, 8, 2).beam(29, 16, 2).beam(30, 21, 4).beam(28, 18, 3).secret(26, 14, 8, 2).powerup('mk-mg', 31, 15).powerup('hpUp1', 28, 15); // câmara no teto, sobe pela viga
 
   // Andar de baixo (piso na linha 38), para leste até a chave
   m.carve(1, 30, 92, 8);
@@ -50,7 +50,7 @@ export default function masmorras() {
   m.torch(85, 34);
   // Segredo atrás de uma rachadura no piso: câmara de 2 tiles de altura, para a saída (pulo de volta pelo
   // buraco) ficar a 3 tiles, dentro do pulo simples (o pulo duplo só vem na fase 3)
-  m.carve(2, 39, 10, 2).beam(9, 38, 2).secret(2, 39, 10, 2).powerup('hpUp4', 4, 40);
+  m.carve(2, 39, 10, 2).beam(9, 38, 2).secret(2, 39, 10, 2).powerup('mk-grenade', 4, 40);
 
   // Poço de atalho: grade na base, sobe até a viga que é o piso do andar de cima
   m.solid(93, 30, 1, 5).gate('poco', 93, 35, 3);
