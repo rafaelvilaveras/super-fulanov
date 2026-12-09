@@ -26,9 +26,11 @@ import { isTyping } from '../ui/typing';
 export const TOAST = 'toast';
 
 const BAR_W = 50;
-/** Faixa de armas: caixas de 18 px a cada 20 px, centralizada embaixo */
-const SLOT_W = 18;
-const SLOT_GAP = 20;
+/** Faixa de armas reduzida: um tracinho por arma, colado na borda de baixo (quase não ocupa tela) */
+const TICK_W = 4;
+const TICK_GAP = 6;
+/** Ao trocar de arma, a selecionada aparece em cima dos tracinhos por este tempo e some */
+const WEAPON_POP_MS = 1200;
 /** Minimapa no canto superior direito: janela de blocos em volta do jogador (1 px por bloco) */
 const MINI_W = 48;
 const MINI_H = 28;
@@ -56,8 +58,12 @@ export class UIScene extends Phaser.Scene {
   private armorText!: Phaser.GameObjects.Text;
   private weaponText!: Phaser.GameObjects.Text;
   private strip!: Phaser.GameObjects.Graphics;
-  private slotTexts: Phaser.GameObjects.Text[] = [];
-  private slotIcons: Phaser.GameObjects.Image[] = [];
+  /** Arma selecionada que aparece ao trocar (ícone + tecla, nome e munição) */
+  private pop!: Phaser.GameObjects.Container;
+  private popIcon!: Phaser.GameObjects.Image;
+  private popText!: Phaser.GameObjects.Text;
+  private popTimer?: Phaser.Time.TimerEvent;
+  private lastWeapon: WeaponId | null = null;
   private powersText!: Phaser.GameObjects.Text;
   private matchText!: Phaser.GameObjects.Text;
   private feedText!: Phaser.GameObjects.Text;
@@ -86,8 +92,8 @@ export class UIScene extends Phaser.Scene {
 
   create() {
     // A cena é reaproveitada entre partidas: os campos não voltam ao valor inicial sozinhos
-    this.slotTexts = [];
-    this.slotIcons = [];
+    this.lastWeapon = null;
+    this.popTimer = undefined;
     this.feed = [];
     this.mapKey = '';
     this.mapOpen = false;
@@ -108,11 +114,11 @@ export class UIScene extends Phaser.Scene {
       .setVisible(false);
     this.tab = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
     this.powersText = this.add.text(UI_WIDTH - 6, RIGHT_COL_Y, '', { ...small, align: 'right' }).setOrigin(1, 0);
-    for (const slot of SLOT_ORDER) {
-      const x = this.slotX(slot);
-      this.slotIcons.push(this.add.image(x + SLOT_W / 2, UI_HEIGHT - 11, 'pixel').setScale(0.5).setVisible(false));
-      this.slotTexts.push(this.add.text(x + 1, UI_HEIGHT - 16, String(slot), { ...small, fontSize: '5px', strokeThickness: 0 }));
-    }
+    // Arma selecionada (aparece só ao trocar): fundo, ícone e texto, logo acima dos tracinhos
+    const popBg = this.add.graphics().fillStyle(0x000000, 0.55).fillRoundedRect(-44, -9, 88, 13, 3);
+    this.popIcon = this.add.image(-30, -2.5, 'pixel');
+    this.popText = this.add.text(-16, -2.5, '', { ...small, fontSize: '6px', strokeThickness: 2 }).setOrigin(0, 0.5);
+    this.pop = this.add.container(UI_WIDTH / 2, UI_HEIGHT - 8, [popBg, this.popIcon, this.popText]).setAlpha(0);
 
     // Minimapa (a textura é desenhada pela cena do jogo)
     this.miniFrame = this.add.graphics();
@@ -294,8 +300,8 @@ export class UIScene extends Phaser.Scene {
     this.powersText.setText(powers.map((p) => `${POWERS[p.id].name} ${p.seconds}`).join('\n'));
   }
 
-  private slotX(slot: number) {
-    return UI_WIDTH / 2 - (SLOT_ORDER.length * SLOT_GAP) / 2 + (slotRank(slot) - 1) * SLOT_GAP;
+  private tickX(slot: number) {
+    return UI_WIDTH / 2 - (SLOT_ORDER.length * TICK_GAP) / 2 + (slotRank(slot) - 1) * TICK_GAP;
   }
 
   private drawVitals() {
@@ -326,28 +332,39 @@ export class UIScene extends Phaser.Scene {
     const ammo = !current || current.ammo === Infinity ? '' : `  ${current.ammo}`;
     this.weaponText.setText(`${WEAPONS[a.current].name}${ammo}`);
 
-    // Faixa de armas 1-9: só aparece quando há mais de uma arma
-    const show = a.weapons.length > 1;
-    this.slotTexts.forEach((t) => t.setVisible(show));
-    this.slotIcons.forEach((i) => i.setVisible(false));
-    if (!show) return;
-    for (const slot of SLOT_ORDER) {
-      const w = a.weapons.find((x) => WEAPONS[x.id].slot === slot);
-      const x = this.slotX(slot);
-      const y = UI_HEIGHT - 17;
-      g.fillStyle(0x000000, 0.6).fillRect(x, y, SLOT_W, 12);
-      if (w) this.showIcon(slot, w.id, w.ammo > 0);
-      if (w?.id === a.current) g.lineStyle(1, 0xffcd75).strokeRect(x - 0.5, y - 0.5, SLOT_W + 1, 13);
-      this.slotTexts[slotRank(slot) - 1].setColor(w ? '#f4f4f4' : '#566c86');
+    // Faixa reduzida: um tracinho por arma (dourado e mais alto = em mãos; apagado = sem munição; quase invisível = não tem)
+    if (a.weapons.length > 1) {
+      for (const slot of SLOT_ORDER) {
+        const w = a.weapons.find((x) => WEAPONS[x.id].slot === slot);
+        const x = this.tickX(slot);
+        if (w?.id === a.current) g.fillStyle(0xffcd75, 0.95).fillRect(x, UI_HEIGHT - 4, TICK_W, 3);
+        else if (w) g.fillStyle(w.ammo > 0 ? 0x94b0c2 : 0x566c86, 0.7).fillRect(x, UI_HEIGHT - 3, TICK_W, 2);
+        else g.fillStyle(0x333c57, 0.45).fillRect(x, UI_HEIGHT - 2, TICK_W, 1);
+      }
     }
+
+    // Trocou de arma: mostra a selecionada um instante (na primeira vez, ao entrar no mapa, não)
+    if (this.lastWeapon !== null && this.lastWeapon !== a.current) this.popWeapon(a.current, current?.ammo ?? 0);
+    else if (this.lastWeapon === a.current && this.pop.alpha > 0) this.popText.setText(this.popLabel(a.current, current?.ammo ?? 0));
+    this.lastWeapon = a.current;
   }
 
-  /** Ícone da arma na caixa */
-  private showIcon(slot: number, id: WeaponId, hasAmmo: boolean) {
-    const icon = this.slotIcons[slotRank(slot) - 1].setTexture(weaponTexture(id)).setVisible(true);
-    // Armas têm tamanhos diferentes: encolhe para caber na caixa
-    icon.setScale(Math.min(0.5, (SLOT_W - 2) / icon.width, 10 / icon.height));
-    icon.setAlpha(hasAmmo ? 1 : 0.3);
+  private popLabel(id: WeaponId, ammo: number) {
+    const def = WEAPONS[id];
+    return `${def.slot} ${def.name.toUpperCase()}${ammo === Infinity ? '' : `  ${ammo}`}`;
+  }
+
+  /** A arma selecionada aparece em cima dos tracinhos e some depois de WEAPON_POP_MS */
+  private popWeapon(id: WeaponId, ammo: number) {
+    this.popIcon.setTexture(weaponTexture(id));
+    this.popIcon.setScale(Math.min(0.5, 22 / this.popIcon.width, 10 / this.popIcon.height));
+    this.popText.setText(this.popLabel(id, ammo));
+    this.tweens.killTweensOf(this.pop);
+    this.pop.setAlpha(1);
+    this.popTimer?.remove();
+    this.popTimer = this.time.delayedCall(WEAPON_POP_MS, () => {
+      this.tweens.add({ targets: this.pop, alpha: 0, duration: 300 });
+    });
   }
 
   private showToast(title: string, hint: string) {
