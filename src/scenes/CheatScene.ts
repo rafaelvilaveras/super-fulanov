@@ -18,7 +18,15 @@ const MAX_INPUT = 40;
 const history: string[] = [];
 const log: string[] = ['CONSOLE: digite AJUDA para ver os comandos. ESC fecha.'];
 
-/** Console de cheats (Ctrl+C na campanha): faixa no alto da tela, com o jogo pausado por baixo. */
+/**
+ * Tecla que abre/fecha o console: aspas (' ou "). No ABNT2 ela fica ao lado do 1 (código Backquote)
+ * e pode ser tecla morta, então vale também o código físico.
+ */
+export function isCheatKey(e: KeyboardEvent): boolean {
+  return e.key === "'" || e.key === '"' || e.code === 'Backquote';
+}
+
+/** Console de cheats (tecla de aspas na campanha): faixa no alto da tela, com o jogo pausado por baixo. */
 export class CheatScene extends Phaser.Scene {
   private input$ = '';
   private historyAt = 0;
@@ -50,7 +58,7 @@ export class CheatScene extends Phaser.Scene {
 
   private onKey(e: KeyboardEvent) {
     e.preventDefault();
-    if (e.key === 'Escape' || (e.ctrlKey && e.code === 'KeyC')) return this.close();
+    if (e.key === 'Escape' || isCheatKey(e)) return this.close();
     if (e.key === 'Enter') return this.submit();
     if (e.key === 'Backspace') this.input$ = this.input$.slice(0, -1);
     else if (e.key === 'ArrowUp' && history.length) {

@@ -34,6 +34,7 @@ import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
 import type { WeaponId } from '../data/weapons';
 import { TOAST } from './UIScene';
+import { isCheatKey } from './CheatScene';
 
 /** Invencibilidade depois de levar tiro, só na campanha (no PvP não vale) */
 const HIT_GRACE_MS = 500;
@@ -188,9 +189,9 @@ export class GameScene extends Phaser.Scene {
 
     this.updateAim = setupMouseAim(this);
     setupPause(this, () => !this.transitioning && !this.player.dead);
-    // Console de cheats: Ctrl+C
-    this.input.keyboard!.on('keydown-C', (e: KeyboardEvent) => {
-      if (!e.ctrlKey || this.transitioning || this.revealing || this.scene.isActive('Pause')) return;
+    // Console de cheats: tecla de aspas
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+      if (!isCheatKey(e) || this.transitioning || this.revealing || this.scene.isActive('Pause')) return;
       e.preventDefault();
       this.scene.pause();
       this.scene.launch('Cheat', { target: this.scene.key, run: (command: string) => this.runCheat(command) });
@@ -320,7 +321,7 @@ export class GameScene extends Phaser.Scene {
     this.player.setNoclip(noclip);
   }
 
-  /** Comando digitado no console (Ctrl+C); devolve a resposta */
+  /** Comando digitado no console (tecla de aspas); devolve a resposta */
   private runCheat(command: string): string[] {
     const cheats = this.cheats;
     const on = (v: boolean) => (v ? 'LIGADO' : 'DESLIGADO');
