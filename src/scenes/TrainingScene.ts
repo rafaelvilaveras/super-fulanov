@@ -12,6 +12,8 @@ import { DARKNESS, Lighting } from '../systems/Lighting';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom } from '../systems/Rooms';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
+import { setupCheats } from '../systems/Cheats';
+import { WEAPON_IDS } from '../art/sprites';
 import { bindHud } from '../ui/hud';
 import { TOAST } from './UIScene';
 
@@ -64,6 +66,10 @@ export class TrainingScene extends Phaser.Scene {
 
     this.updateAim = setupMouseAim(this);
     setupPause(this, () => !this.player.dead);
+    // Console de cheats (tecla de aspas): MK2/MK3 para testar os upgrades das armas
+    setupCheats(this, this.player, () => true, () => {
+      for (const id of WEAPON_IDS) this.player.arsenal.setLevel(id, 0);
+    });
 
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     this.cameras.main

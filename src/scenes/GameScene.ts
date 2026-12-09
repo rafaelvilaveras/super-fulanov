@@ -15,6 +15,7 @@ import { setMusicIntensity, sfx, startMusic } from '../systems/Audio';
 import { Fx } from '../systems/Fx';
 import { wireJuice } from '../systems/Juice';
 import { Input } from '../systems/Input';
+import { setupCheats } from '../systems/Cheats';
 import { campaignArsenal, enemyId, Level } from '../systems/Level';
 import { DARKNESS, Lighting } from '../systems/Lighting';
 import { Minimap } from '../systems/Minimap';
@@ -35,14 +36,11 @@ import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
 import { WEAPON_LEVEL_MULT, weaponName, type WeaponId } from '../data/weapons';
 import { TOAST } from './UIScene';
-import { isCheatKey } from './CheatScene';
 
 /** Invencibilidade depois de levar tiro, só na campanha (no PvP não vale) */
 const HIT_GRACE_MS = 500;
 /** Câmera indo até o portão aberto por alavanca/runa (e voltando) */
 const PAN_MS = 650;
-/** Registry: cheats ligados pelo console */
-const CHEATS = 'cheats';
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -116,7 +114,8 @@ export class GameScene extends Phaser.Scene {
     this.player.vitals.on('change', () => setHp(this.registry, this.player.vitals.hp));
     this.combat.targets.add(this.player);
     bindHud(this, this.player);
-    this.applyCheats();
+    // Console de cheats (tecla de aspas)
+    setupCheats(this, this.player, () => !this.transitioning && !this.revealing, () => applyWeaponLevels(this.registry, this.player.arsenal));
     wireJuice(this, this.combat, this.fx, this.player);
     // Hitstop: o mundo congela um instante quando um monstro morre ou o jogador leva um golpe forte
     this.combat.on('hit', (target: Target, hit: Hit, died: boolean) => {
@@ -192,13 +191,6 @@ export class GameScene extends Phaser.Scene {
 
     this.updateAim = setupMouseAim(this);
     setupPause(this, () => !this.transitioning && !this.player.dead);
-    // Console de cheats: tecla de aspas
-    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
-      if (!isCheatKey(e) || this.transitioning || this.revealing || this.scene.isActive('Pause')) return;
-      e.preventDefault();
-      this.scene.pause();
-      this.scene.launch('Cheat', { target: this.scene.key, run: (command: string) => this.runCheat(command) });
-    });
 
     // F9: apaga o save e recomeça do zero
     this.input.keyboard!.on('keydown-F9', () => {
@@ -316,45 +308,8 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** Cheats ligados (ficam no registry: valem depois de morrer e em outras fases) */
-  private get cheats() {
-    let c = this.registry.get(CHEATS) as { god: boolean; noclip: boolean } | undefined;
-    if (!c) this.registry.set(CHEATS, (c = { god: false, noclip: false }));
-    return c;
-  }
 
-  private applyCheats() {
-    const { god, noclip } = this.cheats;
-    this.player.god = god;
-    this.player.arsenal.infinite = god;
-    this.player.setNoclip(noclip);
-  }
 
-  /** Comando digitado no console (tecla de aspas); devolve a resposta */
-  private runCheat(command: string): string[] {
-    const cheats = this.cheats;
-    const on = (v: boolean) => (v ? 'LIGADO' : 'DESLIGADO');
-    switch (command.toLowerCase()) {
-      case 'ajuda':
-      case 'help':
-        return ['GODMODE  imortal e munição infinita (liga/desliga)', 'NOCLIP   dois toques no pulo: voa sem colisão; W/espaço sobe, S desce (liga/desliga)', 'NOCHEAT  desliga todos os cheats'];
-      case 'godmode':
-        cheats.god = !cheats.god;
-        this.applyCheats();
-        return [`GODMODE ${on(cheats.god)}`];
-      case 'noclip':
-        cheats.noclip = !cheats.noclip;
-        this.applyCheats();
-        return [`NOCLIP ${on(cheats.noclip)}${cheats.noclip ? ': aperte pulo duas vezes para voar' : ''}`];
-      case 'nocheat':
-        cheats.god = false;
-        cheats.noclip = false;
-        this.applyCheats();
-        return ['CHEATS DESLIGADOS'];
-      default:
-        return [`comando desconhecido: ${command} (AJUDA lista os comandos)`];
-    }
-  }
 
   private hitstop(ms: number) {
     const world = this.physics.world;

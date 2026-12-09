@@ -84,5 +84,7 @@ export function weaponLevel(registry: Registry, id: WeaponId) {
 
 /** Aplica no arsenal os níveis de todas as armas */
 export function applyWeaponLevels(registry: Registry, arsenal: Arsenal) {
-  for (const id of Object.keys(WEAPON_PHASE) as WeaponId[]) arsenal.setLevel(id, weaponLevel(registry, id));
+  // Cheat MK2/MK3 (systems/Cheats.ts) manda em todas as armas enquanto estiver ligado
+  const forced = (registry.get('cheats') as { mk?: number } | undefined)?.mk ?? 0;
+  for (const id of Object.keys(WEAPON_PHASE) as WeaponId[]) arsenal.setLevel(id, forced || weaponLevel(registry, id));
 }
