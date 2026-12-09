@@ -4,17 +4,18 @@ import { ARENA_ZOOM } from '../config';
 import type { WeaponId } from '../data/weapons';
 import { Dummy } from '../entities/Dummy';
 import { Player } from '../entities/Player';
-import { sfx } from '../systems/Audio';
+import { sfx, startMusic } from '../systems/Audio';
 import { Fx } from '../systems/Fx';
 import { Input } from '../systems/Input';
 import { wireJuice } from '../systems/Juice';
+import { DARKNESS, Lighting } from '../systems/Lighting';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom } from '../systems/Rooms';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
 import { TOAST } from './UIScene';
 
-const ALL_WEAPONS: WeaponId[] = ['mg', 'saw', 'shotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'];
+const ALL_WEAPONS: WeaponId[] = ['mg', 'saw', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'];
 const RESPAWN_MS = 1000;
 
 /** Sala de treino: todas as armas, mira no mouse e alvos que mostram o dano. */
@@ -30,6 +31,7 @@ export class TrainingScene extends Phaser.Scene {
   }
 
   create() {
+    startMusic(0);
     const { map, ground, spawns, enemies } = buildRoom(this, 'training');
     const spawn = spawns.get('start')!;
     const fx = new Fx(this);
@@ -43,6 +45,7 @@ export class TrainingScene extends Phaser.Scene {
       doubleJump: true,
     });
     this.player.arsenal.unlimited();
+    new Lighting(this, DARKNESS.arena).followPlayer(this.player);
     this.combat.targets.add(this.player);
     bindHud(this, this.player);
     wireJuice(this, this.combat, fx, this.player);
@@ -57,7 +60,7 @@ export class TrainingScene extends Phaser.Scene {
     for (const e of enemies) {
       if (e.kind.startsWith('dummy')) this.combat.targets.add(new Dummy(this, e.x, e.y, e.kind === 'dummy-armor' ? 100 : 0));
     }
-    this.physics.add.collider(this.player, ground);
+    this.player.collideGround(ground);
 
     this.updateAim = setupMouseAim(this);
     setupPause(this, () => !this.player.dead);
@@ -67,7 +70,7 @@ export class TrainingScene extends Phaser.Scene {
       .setZoom(ARENA_ZOOM)
       .setBounds(0, 0, map.widthInPixels, map.heightInPixels)
       .startFollow(this.player, true, 0.15, 0.15)
-      .setDeadzone(24, 16);
+      .setDeadzone(48, 32);
     fadeInRoom(this);
     this.time.delayedCall(300, () =>
       this.game.events.emit(TOAST, 'TREINO', 'Alvos azuis têm armadura · munição infinita'),

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { UI_HEIGHT, UI_WIDTH } from '../config';
 import type { ScoreRow } from '../net/protocol';
 import { fixedCamera } from '../systems/View';
 import { Menu, TEXT_STYLE } from '../ui/Menu';
@@ -23,8 +23,8 @@ export class ScoreScene extends Phaser.Scene {
   create({ scores, me, host, rematch }: ScoreData) {
     fixedCamera(this);
     this.input.setDefaultCursor('default');
-    const cx = GAME_WIDTH / 2;
-    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.75).setOrigin(0);
+    const cx = UI_WIDTH / 2;
+    this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.75).setOrigin(0);
 
     const rows = [...scores].sort((a, b) => b.frags - a.frags);
     const winner = rows[0];

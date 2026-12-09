@@ -12,8 +12,10 @@ export type PlayerId = string;
 export interface LobbyPlayer {
   id: PlayerId;
   name: string;
-  /** Índice em SKINS */
+  /** Índice em SKINS (cor; não se repete na sala) */
   skin: number;
+  /** Índice em MODELS (pode repetir) */
+  model: number;
 }
 
 export const MAX_PLAYERS = 4;
@@ -99,13 +101,13 @@ export type NetEvent =
 export type ClientMsg =
   | { t: 'in'; s: PackedInput }
   /** Logo depois de entrar: nome e cor preferida */
-  | { t: 'hello'; name: string; skin: number };
+  | { t: 'hello'; name: string; skin: number; model: number };
 
 export type HostMsg =
   | { t: 'welcome'; id: PlayerId }
   | { t: 'reject'; reason: string }
   | { t: 'lobby'; players: LobbyPlayer[] }
-  | { t: 'start' }
+  | { t: 'start'; map: string }
   | { t: 'snap'; d: Snapshot }
   | { t: 'ev'; e: NetEvent[] }
   | { t: 'end'; scores: ScoreRow[] };

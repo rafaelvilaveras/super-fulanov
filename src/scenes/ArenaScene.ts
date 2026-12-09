@@ -1,13 +1,17 @@
 import Phaser from 'phaser';
-import { SKINS } from '../art/sprites';
+import { fighterKey, SKINS } from '../art/sprites';
+import { loadProfile } from '../systems/Profile';
 import { Combat } from '../combat/Combat';
 import type { Hit, Target } from '../combat/types';
 import { VisualRenderer, type Visual } from '../combat/visuals';
 import { ARENA_ZOOM } from '../config';
 import { ITEMS, POWERS } from '../data/items';
+import { arenaKey } from '../data/rooms';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import { Dummy } from '../entities/Dummy';
+import { addTorch, JumpPad } from '../entities/LevelProps';
 import type { Missile } from '../entities/Missile';
+import { ProjectileLook } from '../entities/projectileLook';
 import { applyItem, itemName, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { RemotePlayer } from '../entities/RemotePlayer';
@@ -30,30 +34,38 @@ import {
   type ScoreRow,
   type Snapshot,
 } from '../net/protocol';
-import { sfx } from '../systems/Audio';
+import { sfx, startMusic } from '../systems/Audio';
 import { Fx } from '../systems/Fx';
 import { Input, NO_INPUT, type InputState } from '../systems/Input';
 import { wireJuice } from '../systems/Juice';
+import { DARKNESS, Lighting } from '../systems/Lighting';
 import { Minimap, type MapDot } from '../systems/Minimap';
-import { buildRoom, fadeInRoom } from '../systems/Rooms';
+import { buildRoom, fadeInRoom, type Area } from '../systems/Rooms';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud, FEED, HUD_MATCH, type HudMatch } from '../ui/hud';
 import { backToTitle } from './PauseScene';
 import type { ScoreData } from './ScoreScene';
 import { TOAST } from './UIScene';
 
-/** Todo mundo nasce com a Metralhadora (100 balas) e o Blaster de reserva */
-const START_WEAPONS: WeaponId[] = ['mg', 'blaster'];
+/** Todo mundo nasce com a Metralhadora (100 balas, na mão) e a Serra de reserva */
+const START_WEAPONS: WeaponId[] = ['mg', 'saw'];
 /** Nasce com 125 de vida, que cai até 100 */
 const SPAWN_HP = 125;
 const RESPAWN_MS = 2000;
+
+/** Modo solo: só eu, com o modelo e a cor do perfil */
+function soloRoster(): LobbyPlayer[] {
+  const { skin, model } = loadProfile();
+  return [{ id: 'h', name: 'Você', skin, model }];
+}
 /** Proteção ao renascer (acaba antes se atirar) */
 const PROTECT_MS = 1500;
 /** Modo solo: alvos parados espalhados pelos pontos de nascimento */
 const SOLO_DUMMIES = 4;
+const FALL_CREDIT_MS = 4000;
 /** Cliente: erro da previsão (px) acima do qual corrige de uma vez / aos poucos (abaixo disso ignora) */
-const SNAP_DIST = 48;
-const NUDGE_DIST = 2;
+const SNAP_DIST = 96;
+const NUDGE_DIST = 4;
 /** Fração do erro corrigida a cada snapshot (suave: a câmera não sacode) */
 const NUDGE = 0.3;
 const HISTORY = 240;
@@ -104,22 +116,31 @@ export class ArenaScene extends Phaser.Scene {
   private outbox: NetEvent[] = [];
   private ended = false;
   /** cliente: projéteis desenhados a partir do snapshot */
-  private ghostMissiles: { img: Phaser.GameObjects.Image; vx: number; vy: number; gravity: boolean }[] = [];
+  private ghostMissiles: { img: Phaser.GameObjects.Sprite; look: ProjectileLook; vx: number; vy: number; gravity: boolean }[] = [];
   private cleanup: (() => void)[] = [];
+  /** Arena desta partida (chave do mapa) */
+  private mapKey: string = arenaKey(null);
+  private pads: JumpPad[] = [];
+  private hazards: Phaser.GameObjects.Zone[] = [];
+  /** Último a acertar cada jogador: queda no abismo dá o frag a ele (até FALL_CREDIT_MS depois) */
+  private lastHit = new Map<Player, { by: Target | null; t: number }>();
 
   constructor() {
     super('Arena');
   }
 
-  create(data: { mode?: Mode }) {
+  create(data: { mode?: Mode; map?: string }) {
+    startMusic(1);
     // A cena é reaproveitada entre partidas: zera tudo
     this.mode = data.mode ?? 'solo';
+    this.mapKey = arenaKey(data.map);
+    this.lastHit = new Map();
     const net = this.mode === 'solo' ? null : getNet();
     if (this.mode !== 'solo' && !net) return backToTitle(this);
     this.host = net?.role === 'host' ? net : null;
     this.client = net?.role === 'client' ? net : null;
     this.myId = net?.myId ?? 'h';
-    this.roster = net ? [...net.players] : [{ id: 'h', name: 'Você', skin: 0 }];
+    this.roster = net ? [...net.players] : soloRoster();
     this.players = new Map();
     this.remotes = new Map();
     this.inputs = new Map();
@@ -136,19 +157,29 @@ export class ArenaScene extends Phaser.Scene {
     this.cleanup = [];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup.forEach((fn) => fn()));
 
-    const room = buildRoom(this, 'arena-01');
+    const room = buildRoom(this, this.mapKey);
+    // Antes de tudo que acende luz (tochas)
+    const lighting = new Lighting(this, DARKNESS.arena);
+    for (const t of room.level.torches) addTorch(this, t.x, t.y);
+    this.pads = room.level.jumppads.map((p) => new JumpPad(this, p, p.vx, p.vy));
+    this.hazards = room.level.hazards.map((h: Area) => {
+      const zone = this.add.zone(h.x + h.w / 2, h.y + h.h / 2, h.w, h.h);
+      this.physics.add.existing(zone, true);
+      return zone;
+    });
     const { map, ground } = room;
     this.ground = ground;
     this.spawnPoints = [...room.spawns].filter(([name]) => name.startsWith('dm')).map(([, p]) => p);
     this.fx = new Fx(this);
-    this.visuals = new VisualRenderer(this, this.fx);
+    this.visuals = new VisualRenderer(this, this.fx, this.ground);
     this.controls = new Input(this);
     this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id));
-    this.minimap = new Minimap(this, 'arena-01');
+    this.minimap = new Minimap(this, this.mapKey);
 
     if (this.mode === 'client') this.setupClient();
     else this.setupSim();
 
+    lighting.followPlayer(this.me);
     bindHud(this, this.me);
     wireJuice(this, this.combat, this.fx, this.me);
     this.registry.set(HUD_MATCH, null);
@@ -162,7 +193,7 @@ export class ArenaScene extends Phaser.Scene {
       .setZoom(ARENA_ZOOM)
       .setBounds(0, 0, map.widthInPixels, map.heightInPixels)
       .startFollow(this.me, true, 0.15, 0.15)
-      .setDeadzone(24, 16);
+      .setDeadzone(48, 32);
     fadeInRoom(this);
     const hint =
       this.mode === 'solo'
@@ -231,18 +262,43 @@ export class ArenaScene extends Phaser.Scene {
       hp: SPAWN_HP,
       weapons: START_WEAPONS,
       doubleJump: true,
-      skin: SKINS[lp.skin]?.key,
+      skin: fighterKey(lp.model, lp.skin),
     });
     player.netId = lp.id;
     this.players.set(lp.id, player);
     this.combat!.targets.add(player);
-    this.physics.add.collider(player, this.ground);
+    player.collideGround(this.ground);
     this.physics.add.overlap(player, this.pickups, (_p, item) => this.tryPickup(player, item as Pickup));
     player.on('died', (hit: Hit) => this.onDied(player, hit));
+    this.wireLevel(player, true);
     // Cliente: avisa o dano (som/tremida) e o empurrão, que a previsão dele não tem como saber
     player.on('hurt', (hit?: Hit) => {
+      if (hit?.attacker) this.lastHit.set(player, { by: hit.attacker, t: this.time.now });
       if (this.host && lp.id !== this.myId) this.outbox.push({ k: 'hurt', to: lp.id, kx: r(hit?.kx ?? 0), ky: r(hit?.ky ?? 0) });
     });
+  }
+
+  /**
+   * Jump pads (host e previsão do cliente) e abismo (só quem simula: no cliente a morte vem do host).
+   * Morrer no abismo dá o frag a quem acertou a vítima nos últimos FALL_CREDIT_MS.
+   */
+  private wireLevel(player: Player, sim: boolean) {
+    for (const pad of this.pads) {
+      this.physics.add.overlap(player, pad, () => {
+        if (player.dead || !pad.ready(this.time.now)) return;
+        player.launch(pad.vx, pad.vy);
+        if (player === this.me) sfx.jumppad();
+      });
+    }
+    if (!sim) return;
+    for (const zone of this.hazards) {
+      this.physics.add.overlap(player, zone, () => {
+        if (player.dead) return;
+        const last = this.lastHit.get(player);
+        const credit = last && this.time.now - last.t <= FALL_CREDIT_MS && last.by !== player ? last.by : null;
+        player.fallDeath(credit);
+      });
+    }
   }
 
   private removePlayer(id: PlayerId) {
@@ -321,7 +377,7 @@ export class ArenaScene extends Phaser.Scene {
       this.game.events.emit(TOAST, POWERS[def.power].name, POWERS[def.power].hint);
     } else {
       sfx.item();
-      this.fx.popText(item.x, item.y - 8, itemName(def));
+      this.fx.popText(item.x, item.y - 16, itemName(def));
     }
   }
 
@@ -413,12 +469,13 @@ export class ArenaScene extends Phaser.Scene {
       hp: SPAWN_HP,
       weapons: START_WEAPONS,
       doubleJump: true,
-      skin: SKINS[mine?.skin ?? 0]?.key,
+      skin: fighterKey(mine?.model ?? 0, mine?.skin ?? 0),
       authority: false,
     });
     this.me.netId = this.myId;
     this.players.set(this.myId, this.me);
-    this.physics.add.collider(this.me, this.ground);
+    this.me.collideGround(this.ground);
+    this.wireLevel(this.me, false);
 
     const onMsg = (msg: HostMsg) => this.onHostMsg(msg);
     const onClosed = (reason: string) => {
@@ -450,6 +507,7 @@ export class ArenaScene extends Phaser.Scene {
       if (g.gravity) g.vy += this.physics.world.gravity.y * dt;
       g.img.x += g.vx * dt;
       g.img.y += g.vy * dt;
+      g.look.update(delta, g.vx);
     }
   }
 
@@ -465,7 +523,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'start':
         // Revanche
         this.scene.stop('Score');
-        this.scene.restart({ mode: 'client' });
+        this.scene.restart({ mode: 'client', map: msg.map });
         return;
     }
   }
@@ -483,7 +541,8 @@ export class ArenaScene extends Phaser.Scene {
       }
       let remote = this.remotes.get(id);
       if (!remote) {
-        const skin = SKINS[this.roster.find((p) => p.id === id)?.skin ?? 0].key;
+        const lp = this.roster.find((p) => p.id === id);
+        const skin = fighterKey(lp?.model ?? 0, lp?.skin ?? 0);
         remote = new RemotePlayer(this, skin);
         this.remotes.set(id, remote);
       }
@@ -516,17 +575,22 @@ export class ArenaScene extends Phaser.Scene {
     snap.m.forEach(([w, x, y, vx, vy], i) => {
       let g = this.ghostMissiles[i];
       if (!g) {
-        g = { img: this.add.image(0, 0, 'bolt'), vx: 0, vy: 0, gravity: false };
+        const img = this.add.sprite(0, 0, 'bolt');
+        g = { img, look: new ProjectileLook(img), vx: 0, vy: 0, gravity: false };
         this.ghostMissiles.push(g);
       }
       const def = WEAPONS[WEAPON_IDS[w]];
-      g.img.setTexture(def.texture ?? 'bolt').setPosition(x, y).setVisible(true);
+      g.img.setPosition(x, y).setVisible(true);
+      g.look.start(def.texture ?? 'bolt', def.color);
       g.img.setRotation(def.gravity ? g.img.rotation + 0.3 : Math.atan2(vy, vx));
       g.vx = vx;
       g.vy = vy;
       g.gravity = !!def.gravity;
     });
-    for (let i = snap.m.length; i < this.ghostMissiles.length; i++) this.ghostMissiles[i].img.setVisible(false);
+    for (let i = snap.m.length; i < this.ghostMissiles.length; i++) {
+      this.ghostMissiles[i].img.setVisible(false);
+      this.ghostMissiles[i].look.stop();
+    }
 
     // Itens
     snap.i.forEach((v, i) => {
@@ -649,11 +713,14 @@ export class ArenaScene extends Phaser.Scene {
 
   private announceKill(killer: PlayerId | null, victim: PlayerId, weapon: string) {
     if (this.mode === 'solo') return;
-    const w = weapon in WEAPONS ? WEAPONS[weapon as WeaponId].name : '';
-    const text = killer ? `${this.nameOf(killer)} > ${this.nameOf(victim)} (${w})` : `${this.nameOf(victim)} se explodiu`;
+    const fall = weapon === 'fall';
+    const w = fall ? 'queda' : weapon in WEAPONS ? WEAPONS[weapon as WeaponId].name : '';
+    const text = killer
+      ? `${this.nameOf(killer)} > ${this.nameOf(victim)} (${w})`
+      : `${this.nameOf(victim)} ${fall ? 'caiu no abismo' : 'se explodiu'}`;
     this.game.events.emit(FEED, text);
     if (victim === this.myId) {
-      const by = killer ? `${this.nameOf(killer)} · ${w}` : 'Sua própria explosão';
+      const by = killer ? `${this.nameOf(killer)} · ${w}` : fall ? 'Caiu no abismo' : 'Sua própria explosão';
       this.game.events.emit(TOAST, 'VOCÊ MORREU', `${by} · renasce em ${RESPAWN_MS / 1000} s`);
     } else if (killer === this.myId) {
       this.game.events.emit(TOAST, `VOCÊ ELIMINOU ${this.nameOf(victim).toUpperCase()}`, `${w}`);
@@ -679,9 +746,9 @@ export class ArenaScene extends Phaser.Scene {
       host: !!host,
       rematch: host
         ? () => {
-            host.broadcast({ t: 'start' });
+            host.broadcast({ t: 'start', map: this.mapKey });
             this.scene.stop('Score');
-            this.scene.restart({ mode: 'host' });
+            this.scene.restart({ mode: 'host', map: this.mapKey });
           }
         : undefined,
     };

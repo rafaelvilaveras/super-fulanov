@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { WEAPON_PIVOT, weaponTexture } from '../art/sprites';
+import { fighterAnim } from '../art/anims';
 import { PLAYER } from '../config';
+import { ArmRig } from './ArmRig';
 import type { WeaponId } from '../data/weapons';
 
 /** Desenha os outros jogadores este tanto no passado, para sempre ter dois snapshots entre os quais interpolar */
@@ -32,7 +33,8 @@ export interface RemoteState {
 
 /** Outro jogador visto pelo cliente: só imagem, movida pelos snapshots do host (sem física). */
 export class RemotePlayer extends Phaser.GameObjects.Sprite {
-  private gun: Phaser.GameObjects.Image;
+  /** Braços e arma (mesmo rig do jogador local) */
+  private rig: ArmRig;
   private samples: Sample[] = [];
   private net?: RemoteState;
 
@@ -43,8 +45,9 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     super(scene, 0, 0, skin, 0);
     scene.add.existing(this);
     this.setOrigin(0.5, 1).setVisible(false);
-    this.gun = scene.add.image(0, 0, weaponTexture('mg')).setVisible(false);
-    this.once(Phaser.GameObjects.Events.DESTROY, () => this.gun.destroy());
+    this.rig = new ArmRig(scene, skin);
+    this.rig.setVisible(false);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => this.rig.destroy());
   }
 
   /** Aparece no minimapa (vivo e não invisível) */
@@ -81,23 +84,13 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
 
     const alpha = s.invisible ? 0.15 : s.protect && Math.floor(now / 120) % 2 ? 0.55 : 1;
     this.setPosition(x, y).setVisible(s.alive).setAlpha(alpha).setFlipX(!s.facingRight);
-    let anim = 'idle';
-    if (s.crouch) anim = 'crouch';
-    else if (!s.ground) anim = s.vy < 0 ? 'jump' : 'fall';
-    else if (Math.abs(s.vx) > 10) anim = 'run';
+    const anim = fighterAnim({ hurt: false, crouch: s.crouch, ground: s.ground, landing: false, vx: s.vx, vy: s.vy });
     this.play(`${this.skin}-${anim}`, true);
 
-    const tex = weaponTexture(s.weapon);
-    if (this.gun.texture.key !== tex) {
-      this.gun.setTexture(tex);
-      this.gun.setOrigin(WEAPON_PIVOT.x / this.gun.width, WEAPON_PIVOT.y / this.gun.height);
-    }
+    this.rig.setWeapon(s.weapon);
     const muzzle = s.crouch ? PLAYER.crouchMuzzleHeight : PLAYER.muzzleHeight;
-    this.gun
-      .setPosition(x + (s.facingRight ? 1 : -1), y - muzzle)
-      .setRotation(aim)
-      .setFlipY(!s.facingRight)
-      .setAlpha(alpha)
-      .setVisible(s.alive);
+    this.rig.setDepth(this.depth);
+    this.rig.setVisible(s.alive);
+    this.rig.update(x, y - muzzle, s.facingRight ? 1 : -1, aim, alpha);
   }
 }
