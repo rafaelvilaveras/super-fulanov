@@ -8,7 +8,7 @@ import { optionsItems } from '../ui/options';
 import { initState } from '../systems/State';
 import { codeFromUrl } from '../net/Peer';
 import { CONTROLS } from '../ui/controls';
-import { Menu, TEXT_STYLE, type MenuItem } from '../ui/Menu';
+import { addVersionLabel, Menu, TEXT_STYLE, type MenuItem } from '../ui/Menu';
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -40,6 +40,7 @@ export class TitleScene extends Phaser.Scene {
       this.tweens.add({ targets: star, alpha: 0.1, duration: Phaser.Math.Between(600, 1800), yoyo: true, repeat: -1 });
     }
 
+    addVersionLabel(this, UI_WIDTH - 3, 3, 1, 0);
     this.add.text(cx, 34, 'SUPER', { ...TEXT_STYLE, fontSize: '10px', color: '#73eff7' }).setOrigin(0.5);
     const title = this.add
       .text(cx, 52, 'FULANOV', { ...TEXT_STYLE, fontSize: '24px', color: '#ffcd75', strokeThickness: 4 })

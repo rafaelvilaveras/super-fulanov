@@ -3,7 +3,7 @@ import { UI_HEIGHT, UI_WIDTH } from '../config';
 import { fixedCamera } from '../systems/View';
 import { setNet } from '../net/Peer';
 import { CONTROLS } from '../ui/controls';
-import { Menu, TEXT_STYLE } from '../ui/Menu';
+import { addVersionLabel, Menu, TEXT_STYLE } from '../ui/Menu';
 import { optionsItems } from '../ui/options';
 
 /** Menu de pausa por cima do jogo (a cena Game fica pausada por baixo). */
@@ -18,6 +18,7 @@ export class PauseScene extends Phaser.Scene {
     fixedCamera(this);
     const cx = UI_WIDTH / 2;
     this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.6).setOrigin(0);
+    addVersionLabel(this, UI_WIDTH - 3, UI_HEIGHT - 3, 1, 1);
     this.add.text(cx, 44, 'PAUSA', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
 
     const resume = () => {

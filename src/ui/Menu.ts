@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { UI_SCALE, ZOOM } from '../config';
 import { sfx } from '../systems/Audio';
+import { VERSION_LABEL } from '../version';
 
 export interface MenuItem {
   label: string;
@@ -21,6 +22,14 @@ function textWidth(text: string) {
   if (!measurer) return text.length * 6;
   measurer.font = '10px monospace';
   return measurer.measureText(text).width;
+}
+
+/** Versão do jogo num canto da tela (título e pausa) */
+export function addVersionLabel(scene: Phaser.Scene, x: number, y: number, originX: number, originY: number) {
+  return scene.add
+    .text(x, y, VERSION_LABEL, { ...TEXT_STYLE, fontSize: '5px', color: '#566c86', strokeThickness: 2 })
+    .setOrigin(originX, originY)
+    .setDepth(10);
 }
 
 export const TEXT_STYLE = {
