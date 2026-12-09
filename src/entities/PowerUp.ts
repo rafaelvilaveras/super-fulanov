@@ -12,12 +12,11 @@ export class PowerUp extends Phaser.Physics.Arcade.Sprite {
     readonly id: string,
     readonly def: PowerUpDef,
   ) {
-    super(scene, x, y - 8, 'powerup');
+    super(scene, x, y - 16, def.texture);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.body.setAllowGravity(false);
-    this.setTint(def.color);
-    scene.tweens.add({ targets: this, y: this.y - 3, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    scene.tweens.add({ targets: this, y: this.y - 6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   }
 
   collect() {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { UI_HEIGHT, UI_WIDTH } from '../config';
 import { fixedCamera } from '../systems/View';
 import { initState } from '../systems/State';
 import { Menu, TEXT_STYLE } from '../ui/Menu';
@@ -13,8 +13,8 @@ export class GameOverScene extends Phaser.Scene {
 
   create() {
     fixedCamera(this);
-    const cx = GAME_WIDTH / 2;
-    const shade = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.75).setOrigin(0).setAlpha(0);
+    const cx = UI_WIDTH / 2;
+    const shade = this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.75).setOrigin(0).setAlpha(0);
     const title = this.add
       .text(cx, 62, 'GAME OVER', { ...TEXT_STYLE, fontSize: '20px', color: '#b13e53', strokeThickness: 4 })
       .setOrigin(0.5)

@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { PLAYER } from '../config';
-import { START } from '../data/rooms';
+import { MAP_KEYS, START } from '../data/rooms';
 import type { RoomTarget } from './Rooms';
 import { decodeExplored, encodeExplored } from './Minimap';
-import { loadSave, writeSave } from './Save';
+import { loadSave, writeSave, type LevelSave } from './Save';
 
 // Estado que sobrevive à troca de sala, guardado no registry global do jogo.
 // Mudanças disparam o evento `changedata-<chave>` em `registry.events` (o HUD escuta).
@@ -18,7 +18,12 @@ export function initState(registry: Registry): RoomTarget {
   registry.set('powerups', [...(save?.powerups ?? [])]);
   registry.set('explored', new Map<string, Uint8Array>());
   registry.set('exploredSaved', { ...(save?.explored ?? {}) });
-  return save ? { room: save.room, spawn: 'save' } : START;
+  // Armas e o estado de cada fase voltam ao que estava no save (morrer desfaz o que veio depois)
+  registry.set('arsenal', { ...(save?.arsenal ?? {}) });
+  registry.set('levels', structuredClone(save?.levels ?? {}) as Record<string, LevelSave>);
+  // Save de um mapa que não existe mais (salas da campanha antiga): começa do início
+  const usable = save && (MAP_KEYS as readonly string[]).includes(save.room);
+  return usable ? { room: save.room, spawn: save.spawn } : START;
 }
 
 /** Saves antigos guardavam a vida em "corações" (5 + 1 por tanque); hoje é escala 100. */
@@ -26,11 +31,19 @@ function migrateMaxHp(maxHp: number) {
   return maxHp < 20 ? PLAYER.maxHp + (maxHp - 5) * PLAYER.hpUpAmount : maxHp;
 }
 
-/** Grava o progresso atual com o jogador na estação de save da sala. */
-export function saveGame(registry: Registry, room: string) {
+/** Grava o progresso atual: o jogador volta no spawn indicado da sala (checkpoint, ou 'start' de uma fase nova). */
+export function saveGame(registry: Registry, room: string, spawn: string) {
   const explored: Record<string, string> = { ...(registry.get('exploredSaved') as Record<string, string>) };
   for (const [key, bits] of exploredMap(registry)) explored[key] = encodeExplored(bits);
-  writeSave({ room, maxHp: getMaxHp(registry), powerups: getPowerups(registry), explored });
+  writeSave({
+    room,
+    spawn,
+    maxHp: getMaxHp(registry),
+    powerups: getPowerups(registry),
+    arsenal: { ...((registry.get('arsenal') as Record<string, number> | undefined) ?? {}) },
+    levels: structuredClone((registry.get('levels') as Record<string, LevelSave> | undefined) ?? {}),
+    explored,
+  });
 }
 
 const exploredMap = (registry: Registry) => registry.get('explored') as Map<string, Uint8Array>;

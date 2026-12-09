@@ -7,14 +7,20 @@ export class SaveStation extends Phaser.GameObjects.Zone {
   used = false;
   private glow: Phaser.GameObjects.Image;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    /** Spawn onde o jogador volta ao carregar este save */
+    readonly spawn = 'save',
+  ) {
     // Zona de toque: 1 tile de largura, 2 de altura, apoiada no chão
     super(scene, x, y - TILE_SIZE, TILE_SIZE, TILE_SIZE * 2);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
 
     scene.add.image(x, y, 'save-pad').setOrigin(0.5, 1);
-    this.glow = scene.add.image(x, y - 4, 'save-glow').setOrigin(0.5, 1).setAlpha(0.35);
+    this.glow = scene.add.image(x, y - 8, 'save-glow').setOrigin(0.5, 1).setAlpha(0.35);
     scene.tweens.add({ targets: this.glow, alpha: 0.7, duration: 900, yoyo: true, repeat: -1 });
   }
 

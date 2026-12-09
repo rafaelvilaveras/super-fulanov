@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { TILE } from '../data/tiles';
 
 const FADE_MS = 150;
 
@@ -11,6 +12,33 @@ export interface Door extends RoomTarget {
   zone: Phaser.GameObjects.Zone;
 }
 
+/** Retângulo em px do mundo */
+export interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Mecânicas de nível vindas do Tiled (posições em px; pontos com os pés no fundo da célula) */
+export interface LevelObjects {
+  torches: { x: number; y: number }[];
+  keys: { color: string; x: number; y: number }[];
+  /** boss: papel na luta com o chefe ('entry' ou 'exit') */
+  gates: (Area & { id: string; key: string; boss: string })[];
+  levers: { target: string; x: number; y: number }[];
+  runes: { target: string; x: number; y: number }[];
+  jumppads: (Area & { vx: number; vy: number })[];
+  hazards: (Area & { kind: string })[];
+  exits: (Area & { to: string })[];
+  /** Arena do chefe: entrar nela começa a luta */
+  bossArenas: Area[];
+  /** Áreas secretas (contam na tela de fim de fase) */
+  secrets: Area[];
+  /** Armas da campanha (dão a arma e munição) */
+  weapons: { id: string; x: number; y: number }[];
+}
+
 export interface Room {
   map: Phaser.Tilemaps.Tilemap;
   ground: Phaser.Tilemaps.TilemapLayer;
@@ -18,9 +46,11 @@ export interface Room {
   doors: Door[];
   enemies: { kind: string; x: number; y: number }[];
   powerups: { id: string; x: number; y: number }[];
-  saves: Phaser.Math.Vector2[];
+  /** Checkpoints: posição e o spawn onde o jogador volta */
+  saves: { x: number; y: number; spawn: string }[];
   /** Itens da arena (id em src/data/items.ts) */
   items: { id: string; x: number; y: number }[];
+  level: LevelObjects;
 }
 
 type TiledProps = { name: string; value: unknown }[] | undefined;
@@ -28,14 +58,21 @@ type TiledProps = { name: string; value: unknown }[] | undefined;
 function prop(obj: Phaser.Types.Tilemaps.TiledObject, name: string) {
   return String((obj.properties as TiledProps)?.find((p) => p.name === name)?.value ?? '');
 }
+const numProp = (obj: Phaser.Types.Tilemaps.TiledObject, name: string) => Number(prop(obj, name)) || 0;
 
-/** Monta uma sala do Tiled: camadas, colisão, spawns e portas. */
+/** Monta uma sala do Tiled: camadas, colisão, spawns, portas e mecânicas de nível. */
 export function buildRoom(scene: Phaser.Scene, key: string): Room {
   const map = scene.make.tilemap({ key });
   const tileset = map.addTilesetImage('tileset', 'tileset')!;
-  map.createLayer('background', tileset);
-  const ground = map.createLayer('ground', tileset) as Phaser.Tilemaps.TilemapLayer;
-  ground.setCollisionByExclusion([-1]);
+  // Camadas atrás de tudo (as manchas de sangue ficam entre o chão e os personagens: Gore.DECAL_DEPTH)
+  map.createLayer('background', tileset)?.setDepth(-30);
+  if (map.getLayer('decor')) map.createLayer('decor', tileset)?.setDepth(-20);
+  const ground = (map.createLayer('ground', tileset) as Phaser.Tilemaps.TilemapLayer).setDepth(-10);
+  // Espinhos não seguram o corpo (machucam); vigas só seguram por cima (sobe-se por baixo)
+  ground.setCollisionByExclusion([-1, TILE.SPIKES]);
+  ground.forEachTile((t) => {
+    if (t.index === TILE.BEAM) t.setCollision(false, false, true, false);
+  });
 
   const spawns = new Map<string, Phaser.Math.Vector2>();
   const doors: Door[] = [];
@@ -43,30 +80,71 @@ export function buildRoom(scene: Phaser.Scene, key: string): Room {
   const powerups: Room['powerups'] = [];
   const saves: Room['saves'] = [];
   const items: Room['items'] = [];
+  const level: LevelObjects = { torches: [], keys: [], gates: [], levers: [], runes: [], jumppads: [], hazards: [], exits: [], bossArenas: [], secrets: [], weapons: [] };
 
   for (const obj of map.getObjectLayer('objects')?.objects ?? []) {
     const x = obj.x ?? 0;
     const y = obj.y ?? 0;
-    if (obj.type === 'spawn') {
-      spawns.set(obj.name, new Phaser.Math.Vector2(x, y));
-    } else if (obj.type === 'door') {
-      const w = obj.width ?? 0;
-      const h = obj.height ?? 0;
-      const zone = scene.add.zone(x + w / 2, y + h / 2, w, h);
-      scene.physics.add.existing(zone, true);
-      doors.push({ zone, room: prop(obj, 'to'), spawn: prop(obj, 'spawn') });
-    } else if (obj.type === 'enemy') {
-      enemies.push({ kind: prop(obj, 'kind'), x, y });
-    } else if (obj.type === 'powerup') {
-      powerups.push({ id: prop(obj, 'id'), x, y });
-    } else if (obj.type === 'item') {
-      items.push({ id: prop(obj, 'id'), x, y });
-    } else if (obj.type === 'save') {
-      saves.push(new Phaser.Math.Vector2(x, y));
+    const area = { x, y, w: obj.width ?? 0, h: obj.height ?? 0 };
+    switch (obj.type) {
+      case 'spawn':
+        spawns.set(obj.name, new Phaser.Math.Vector2(x, y));
+        break;
+      case 'door': {
+        const zone = scene.add.zone(x + area.w / 2, y + area.h / 2, area.w, area.h);
+        scene.physics.add.existing(zone, true);
+        doors.push({ zone, room: prop(obj, 'to'), spawn: prop(obj, 'spawn') });
+        break;
+      }
+      case 'enemy':
+        enemies.push({ kind: prop(obj, 'kind'), x, y });
+        break;
+      case 'powerup':
+        powerups.push({ id: prop(obj, 'id'), x, y });
+        break;
+      case 'item':
+        items.push({ id: prop(obj, 'id'), x, y });
+        break;
+      case 'save':
+        saves.push({ x, y, spawn: prop(obj, 'spawn') || 'save' });
+        break;
+      case 'torch':
+        level.torches.push({ x, y });
+        break;
+      case 'key':
+        level.keys.push({ color: prop(obj, 'color'), x, y });
+        break;
+      case 'gate':
+        level.gates.push({ ...area, id: prop(obj, 'id'), key: prop(obj, 'key'), boss: prop(obj, 'boss') });
+        break;
+      case 'lever':
+        level.levers.push({ target: prop(obj, 'target'), x, y });
+        break;
+      case 'rune':
+        level.runes.push({ target: prop(obj, 'target'), x, y });
+        break;
+      case 'jumppad':
+        level.jumppads.push({ ...area, vx: numProp(obj, 'vx'), vy: numProp(obj, 'vy') });
+        break;
+      case 'hazard':
+        level.hazards.push({ ...area, kind: prop(obj, 'kind') });
+        break;
+      case 'exit':
+        level.exits.push({ ...area, to: prop(obj, 'to') });
+        break;
+      case 'secret':
+        level.secrets.push(area);
+        break;
+      case 'boss':
+        level.bossArenas.push(area);
+        break;
+      case 'weapon':
+        level.weapons.push({ id: prop(obj, 'id'), x, y });
+        break;
     }
   }
 
-  return { map, ground, spawns, doors, enemies, powerups, saves, items };
+  return { map, ground, spawns, doors, enemies, powerups, saves, items, level };
 }
 
 /** Escurece a tela e reinicia a cena do jogo na sala de destino. */
