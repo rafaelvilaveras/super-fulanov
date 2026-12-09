@@ -27,6 +27,9 @@ export const NO_INPUT: InputState = {
 
 type Action = 'left' | 'right' | 'down' | 'jump' | 'shoot';
 
+/** Evento global (game.events) emitido ao clicar num botão do HUD: o clique não vira tiro */
+export const UI_CLICK = 'ui-click';
+
 /** Quem está mirando: posição de onde sai o tiro. */
 export interface Aimer {
   x: number;
@@ -64,6 +67,9 @@ export class Input {
       else if (e.code === 'KeyE') this.cycle = 1;
     });
     scene.events.on(Phaser.Scenes.Events.RESUME, () => (this.mouseHeldOff = true));
+    const onUiClick = () => (this.mouseHeldOff = true);
+    scene.game.events.on(UI_CLICK, onUiClick);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.game.events.off(UI_CLICK, onUiClick));
     scene.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => (this.cycle = Math.sign(dy)));
   }
 

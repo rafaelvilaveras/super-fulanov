@@ -8,7 +8,8 @@ export interface Hit {
   kx: number;
   ky: number;
   attacker: Target | null;
-  weapon: WeaponId | 'contact';
+  /** 'fall': abismo/lava */
+  weapon: WeaponId | 'contact' | 'fall';
   /** Dano de explosão (o Escudo anula) */
   splash?: boolean;
   /** Acertou a cabeça (dano dobrado) */
@@ -25,9 +26,16 @@ export interface Target {
   readonly hasHead?: boolean;
   /** Cor dos estilhaços quando morre */
   readonly fxColor?: number;
+  /** Cor do sangue (sem: não sangra, ex.: alvos de treino, alavancas) */
+  readonly blood?: number;
+  /** Time: tiros e explosões não ferem alvos do mesmo time (ex.: monstros entre si) */
+  readonly team?: string;
   /** Aplica o golpe. Retorna true se isso matou o alvo. */
   takeHit(hit: Hit): boolean;
 }
+
+/** Mesmo time (e com time definido): um não fere o outro */
+export const sameTeam = (a: Target | null | undefined, b: Target) => !!a?.team && a.team === b.team;
 
 /** Dano na cabeça */
 export const HEAD_MULT = 2;

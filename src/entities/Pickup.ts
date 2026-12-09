@@ -12,7 +12,7 @@ export type ResolvedItem = Exclude<ItemDef, { kind: 'weapon' }> | { kind: 'weapo
 export function applyItem(def: ResolvedItem, player: Player): boolean {
   switch (def.kind) {
     case 'health':
-      return player.vitals.heal(def.amount, def.cap);
+      return player.vitals.heal(def.amount, Math.round((def.cap * player.vitals.maxHp) / 100));
     case 'armor':
       return player.vitals.addArmor(def.amount, def.cap);
     case 'weapon': {
@@ -49,8 +49,8 @@ export function itemName(def: ResolvedItem) {
 function look(def: ResolvedItem): { texture: string; color: number; scale: number; label?: string } {
   switch (def.kind) {
     case 'health':
-      if (def.amount >= 100) return { texture: powerTexture('mega'), color: 0xffffff, scale: 1.2 };
-      return { texture: def.amount <= 5 ? 'item-vial' : 'item-health', color: 0xffffff, scale: def.amount >= 50 ? 1.3 : 1 };
+      if (def.amount >= 100) return { texture: powerTexture('mega'), color: 0xffffff, scale: 1 };
+      return { texture: def.amount <= 5 ? 'item-vial' : def.amount >= 50 ? 'item-health-50' : 'item-health', color: 0xffffff, scale: 1 };
     case 'armor':
       return { texture: armorTexture(def.amount), color: 0xffffff, scale: 1 };
     case 'weapon':
@@ -58,7 +58,7 @@ function look(def: ResolvedItem): { texture: string; color: number; scale: numbe
     case 'ammo':
       return { texture: 'item-ammo', color: WEAPONS[def.weapon].color, scale: 1, label: String(WEAPONS[def.weapon].slot) };
     case 'power':
-      return { texture: powerTexture(def.power), color: 0xffffff, scale: 1.2 };
+      return { texture: powerTexture(def.power), color: 0xffffff, scale: 1 };
   }
 }
 
@@ -78,20 +78,20 @@ export class Pickup extends Phaser.GameObjects.Image {
     readonly id: string,
   ) {
     // Apoiado no ponto do mapa (pés no fundo da célula), flutuando um pouco
-    super(scene, x, y - 7, 'pixel');
+    super(scene, x, y - 14, 'pixel');
     this.base = ITEMS[id];
     if (this.isRandom) this.rolled = randomWeapon();
     const { label } = look(this.def);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
-    this.body.setSize(12, 12);
+    this.body.setSize(24, 24);
     this.applyLook();
     if (label) {
       this.label = scene.add
-        .text(x, y - 1, label, { fontFamily: 'monospace', fontSize: '6px', color: '#f4f4f4', resolution: ZOOM })
+        .text(x, y - 2, label, { fontFamily: 'monospace', fontSize: '12px', color: '#f4f4f4', resolution: ZOOM })
         .setOrigin(0.5);
     }
-    scene.tweens.add({ targets: this, y: this.y - 2, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    scene.tweens.add({ targets: this, y: this.y - 4, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     // Power-ups e Mega pulsam para chamar atenção
     if (this.base.kind === 'power' || (this.base.kind === 'health' && this.base.amount >= 100)) {
       scene.tweens.add({ targets: this, scale: this.scale * 1.15, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.inOut' });

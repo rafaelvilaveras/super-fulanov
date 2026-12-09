@@ -22,6 +22,7 @@ export const POWERS: Record<PowerId, PowerDef> = {
 };
 
 export type ItemDef =
+  /** `cap` da vida em % da vida máxima (100 = até cheia; 200 = passa do máximo). Com tanques de vida a máxima cresce. */
   | { kind: 'health'; amount: number; cap: number; respawn: number }
   | { kind: 'armor'; amount: number; cap: number; respawn: number }
   /** `random`: sorteia a arma toda vez que o item aparece (ver randomWeapon) */
@@ -31,8 +32,11 @@ export type ItemDef =
 
 /** Munição que cada caixa dá */
 const AMMO_BOX: Partial<Record<WeaponId, number>> = {
-  mg: 50, shotgun: 10, grenade: 5, rocket: 5, lightning: 60, rail: 10, plasma: 30,
+  mg: 50, shotgun: 15, dshotgun: 10, grenade: 5, rocket: 5, lightning: 60, rail: 10, plasma: 30,
 };
+
+/** Munição que os mortos armados derrubam (campanha; não volta) */
+const AMMO_DROP: Partial<Record<WeaponId, number>> = { shotgun: 5, mg: 20, rocket: 2, plasma: 15 };
 
 const HEALTH_RESPAWN = 35_000;
 const ARMOR_RESPAWN = 25_000;
@@ -56,9 +60,10 @@ export const ITEMS: Record<string, ItemDef> = {
   'w-random': { kind: 'weapon', weapon: 'random', respawn: RANDOM_WEAPON_RESPAWN },
   // w-<arma>: a arma com a munição inicial; a-<arma>: caixa de munição
   ...Object.fromEntries(
-    (Object.keys(WEAPONS) as WeaponId[])
-      .filter((w) => w !== 'blaster')
-      .map((weapon) => [`w-${weapon}`, { kind: 'weapon', weapon, respawn: WEAPON_RESPAWN }]),
+    (Object.keys(WEAPONS) as WeaponId[]).map((weapon) => [`w-${weapon}`, { kind: 'weapon', weapon, respawn: WEAPON_RESPAWN }]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(AMMO_DROP).map(([weapon, amount]) => [`d-${weapon}`, { kind: 'ammo', weapon: weapon as WeaponId, amount, respawn: Infinity }]),
   ),
   ...Object.fromEntries(
     Object.entries(AMMO_BOX).map(([weapon, amount]) => [

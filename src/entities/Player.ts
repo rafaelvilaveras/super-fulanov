@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
-import { SPRITES, WEAPON_PIVOT, weaponTexture } from '../art/sprites';
+import { fighterAnim } from '../art/anims';
+import { SPRITES } from '../art/sprites';
+import { ArmRig } from './ArmRig';
 import { Arsenal } from '../combat/Arsenal';
 import type { Combat } from '../combat/Combat';
 import type { Hit, Target } from '../combat/types';
 import { Vitals } from '../combat/Vitals';
 import { PLAYER } from '../config';
+import { TILE } from '../data/tiles';
 import { type PowerId } from '../data/items';
 import type { WeaponId } from '../data/weapons';
 import type { InputState } from '../systems/Input';
@@ -21,11 +24,23 @@ export interface PlayerOptions {
   hp?: number;
   weapons?: WeaponId[];
   doubleJump?: boolean;
+  /** Invencível por este tempo (ms) depois de levar tiro (campanha; no PvP fica 0) */
+  hitGraceMs?: number;
 }
 
 /** Empurrões maiores que isto tiram o controle por um instante (senão o atrito anula o empurrão) */
-const STUN_KNOCK = 150;
+const STUN_KNOCK = 300;
 const WEAPON_STUN_MS = 120;
+/** Descer da viga: quanto tempo ela deixa passar e o empurrão inicial para baixo */
+const DROP_MS = 200;
+const DROP_SPEED = 120;
+/** Noclip: intervalo máximo entre os dois toques no pulo; velocidade do voo */
+const DOUBLE_TAP_MS = 300;
+/** Preso dentro da parede ou fora do mapa: depois de WALL_DELAY_MS, perde WALL_DAMAGE da vida máxima a cada WALL_TICK_MS */
+const WALL_DELAY_MS = 300;
+const WALL_TICK_MS = 500;
+const WALL_DAMAGE = 0.1;
+const GHOST_SPEED = 360;
 /** Velocidade: corre e atira 30% mais rápido */
 const HASTE = 1.3;
 /** Regeneração: +15/s até 100, depois +5/s até 200 */
@@ -50,13 +65,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Id do jogador na partida (multiplayer) */
   netId = '';
   readonly hasHead = true;
+  readonly blood = 0x8a1018;
   /** Proteção ao renascer (ms): não leva dano; acaba antes se atirar */
   protectTimer = 0;
+  /** Descendo de uma viga (baixo + pulo): enquanto > 0, as vigas não seguram o jogador */
+  private dropTimer = 0;
+  /** Cheat godmode: não leva dano nem morre */
+  god = false;
+  /** Cheat noclip: dois toques no pulo ligam/desligam o voo sem colisão */
+  noclip = false;
+  /** Voando sem colisão (noclip) */
+  private ghost = false;
+  private lastJumpTap = -Infinity;
+  private wallTimer = WALL_DELAY_MS;
+  /** Invencibilidade curta depois de levar tiro (só onde hitGraceMs > 0) */
+  private graceTimer = 0;
+  private readonly hitGraceMs: number;
+  /** Lançado por jump pad: voa em arco livre (sem freio do ar) até tocar o chão */
+  private flying = false;
+  private groundLayer?: Phaser.Tilemaps.TilemapLayer;
   /** Power-ups ativos → ms restantes */
   readonly powers = new Map<PowerId, number>();
   private regenTimer = 0;
   /** Arma na mão, girando com a mira */
-  private gun: Phaser.GameObjects.Image;
+  /** Braços e arma: a arma gira com a mira, as mãos seguem o cabo e a telha */
+  private rig: ArmRig;
+  private landTimer = 0;
   private airJumpsLeft = 0;
   private coyoteTimer = 0;
   private jumpBufferTimer = 0;
@@ -81,14 +115,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.vitals = new Vitals(opts.maxHp, opts.hp);
     this.arsenal = new Arsenal(opts.weapons);
     this.canDoubleJump = opts.doubleJump ?? false;
-    this.gun = scene.add.image(x, y, weaponTexture(this.arsenal.current));
+    this.hitGraceMs = opts.hitGraceMs ?? 0;
+    const sheet = opts.skin ?? SPRITES.fulanov.key;
+    this.rig = new ArmRig(scene, sheet);
     this.arsenal.on('change', () => this.equipGun());
-    this.once(Phaser.GameObjects.Events.DESTROY, () => this.gun.destroy());
+    this.once(Phaser.GameObjects.Events.DESTROY, () => this.rig.destroy());
     this.equipGun();
 
     this.setOrigin(0.5, 1);
     this.fitBody(PLAYER.height);
-    this.body.setMaxVelocityY(PLAYER.maxFallSpeed);
     this.setCollideWorldBounds(true);
   }
 
@@ -138,10 +173,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   }
 
   update(input: InputState, delta: number) {
+    // Limite só da queda (setMaxVelocityY limitaria também a subida e travaria jump pads e rocket jumps)
+    if (this.body.velocity.y > PLAYER.maxFallSpeed) this.body.velocity.y = PLAYER.maxFallSpeed;
     if (this.dead) return;
     this.hurtTimer -= delta;
     this.invincibleTimer -= delta;
     this.protectTimer -= delta;
+    this.graceTimer -= delta;
+    // Preso na parede ou fora do mapa: vai perdendo vida até morrer (godmode e voo do noclip escapam)
+    if (this.authority && !this.ghost && this.insideWall()) {
+      this.wallTimer -= delta;
+      if (this.wallTimer <= 0) {
+        this.wallTimer = WALL_TICK_MS;
+        this.takeHit({ damage: Math.ceil(this.vitals.maxHp * WALL_DAMAGE), kx: 0, ky: 0, attacker: null, weapon: 'fall' });
+        if (this.dead) return;
+      }
+    } else this.wallTimer = WALL_DELAY_MS;
     if (this.authority) {
       this.vitals.update(delta);
       this.arsenal.update(delta);
@@ -154,6 +201,25 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (Math.abs(cos) > 0.05) this.facing = cos > 0 ? 1 : -1;
     this.setFlipX(this.facing < 0);
 
+    // Noclip: dois toques rápidos no pulo ligam/desligam o voo
+    if (this.noclip && input.jumpPressed) {
+      const now = this.scene.time.now;
+      if (now - this.lastJumpTap < DOUBLE_TAP_MS) {
+        this.setGhost(!this.ghost);
+        this.lastJumpTap = -Infinity;
+      } else this.lastJumpTap = now;
+    }
+    if (this.ghost) {
+      // Voo livre: A/D andam, pulo sobe, S desce; atravessa tudo
+      const vy = input.jump ? -GHOST_SPEED : input.down ? GHOST_SPEED : 0;
+      this.body.setVelocity(input.moveX * GHOST_SPEED, vy);
+      if (this.authority) this.updateWeapons(input);
+      this.updateAnim();
+      this.setAlpha(0.6);
+      this.placeGun();
+      return;
+    }
+
     // Agachar: só no chão; parado, mas ainda mira
     this.setCrouch(input.down && this.onGround && this.hurtTimer <= 0);
 
@@ -164,13 +230,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
     // Pouso de uma queda: poeira e som
     const grounded = this.onGround;
-    if (grounded && !this.wasGrounded && this.prevVy > 150) this.emit('land', this.x, this.y);
+    if (grounded && !this.wasGrounded && this.prevVy > 300) {
+      this.emit('land', this.x, this.y);
+      this.landTimer = 110;
+    }
+    this.landTimer -= delta;
     this.wasGrounded = grounded;
     this.prevVy = this.body.velocity.y;
 
     this.updateAnim();
     // Pisca enquanto está invencível; invisível fica quase transparente
-    const blink = this.invincibleTimer > 0 && Math.floor(this.invincibleTimer / 80) % 2;
+    const blinkTimer = Math.max(this.invincibleTimer, this.graceTimer);
+    const blink = blinkTimer > 0 && Math.floor(blinkTimer / 80) % 2;
     const protect = this.protectTimer > 0 && Math.floor(this.scene.time.now / 120) % 2;
     this.setAlpha(blink ? 0.25 : this.hasPower('invis') ? 0.15 : protect ? 0.55 : 1);
     this.placeGun();
@@ -178,24 +249,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Troca o sprite da arma; gira em volta da empunhadura. */
   private equipGun() {
-    const tex = weaponTexture(this.arsenal.current);
-    if (this.gun.texture.key === tex) return;
-    this.gun.setTexture(tex);
-    this.gun.setOrigin(WEAPON_PIVOT.x / this.gun.width, WEAPON_PIVOT.y / this.gun.height);
+    this.rig.setWeapon(this.arsenal.current);
   }
 
-  /** Arma no ombro, apontando para a mira (de ponta-cabeça não: espelha quando mira para a esquerda). */
+  /** Braços e arma no ombro, apontando para a mira (o corpo fica entre o braço de longe e o de perto) */
   private placeGun() {
-    this.gun
-      .setPosition(this.x + this.facing, this.muzzleY)
-      .setRotation(this.aim)
-      .setFlipY(this.facing < 0)
-      .setAlpha(this.alpha)
-      .setVisible(true);
+    this.rig.setDepth(this.depth);
+    this.rig.setVisible(true);
+    this.rig.update(this.x, this.muzzleY, this.facing, this.aim, this.alpha);
   }
 
   takeHit(hit: Hit) {
-    if (this.dead || this.protectTimer > 0) return false;
+    if (this.dead || this.god || this.ghost || this.protectTimer > 0 || this.graceTimer > 0) return false;
     const contact = hit.weapon === 'contact';
     if (contact && this.invincibleTimer > 0) return false;
 
@@ -204,8 +269,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (!this.vitals.alive) {
       this.dead = true;
       this.body.setVelocity(0, 0);
-      this.anims.stop();
-      this.gun.setVisible(false);
+      this.play(`${this.texture.key}-death`);
+      this.rig.setVisible(false);
       this.emit('died', hit);
       return true;
     }
@@ -217,6 +282,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       this.invincibleTimer = PLAYER.invincibleTime;
       this.isJumping = false;
     } else {
+      this.graceTimer = this.hitGraceMs;
       this.body.velocity.x += hit.kx;
       this.body.velocity.y += hit.ky;
       if (Math.hypot(hit.kx, hit.ky) > STUN_KNOCK) {
@@ -226,6 +292,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     }
     this.emit('hurt', hit);
     return false;
+  }
+
+  /** Jump pad: lança com (vx, vy); vx 0 mantém a velocidade horizontal. Soltar o pulo não corta o impulso. */
+  launch(vx: number, vy: number) {
+    if (this.dead) return;
+    this.setCrouch(false);
+    this.body.setVelocity(vx || this.body.velocity.x, vy);
+    this.isJumping = false;
+    this.flying = vx !== 0;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.airJumpsLeft = this.canDoubleJump ? 1 : 0;
+    this.emit('launch');
+  }
+
+  /** Pisou em espinhos: dano e um pulo para cima (com a invencibilidade normal de contato) */
+  spikeHit(damage: number) {
+    return this.takeHit({ damage, kx: this.body.velocity.x * 0.3, ky: -PLAYER.knockbackY * 1.3, attacker: null, weapon: 'contact' });
+  }
+
+  /** Caiu no abismo (ou na lava): morre na hora, mesmo invencível */
+  fallDeath(attacker: Target | null = null) {
+    if (this.dead) return false;
+    this.protectTimer = 0;
+    this.invincibleTimer = 0;
+    return this.takeHit({ damage: 0, instakill: true, kx: 0, ky: 0, attacker, weapon: 'fall' });
   }
 
   /** Encostou num inimigo em `sourceX`. */
@@ -282,10 +374,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   }
 
   private updateAnim() {
-    let anim = 'idle';
-    if (this.crouching) anim = 'crouch';
-    else if (!this.onGround) anim = this.body.velocity.y < 0 ? 'jump' : 'fall';
-    else if (Math.abs(this.body.velocity.x) > 10) anim = 'run';
+    const anim = fighterAnim({
+      hurt: this.hurtTimer > 0,
+      crouch: this.crouching,
+      ground: this.onGround,
+      landing: this.landTimer > 0,
+      vx: this.body.velocity.x,
+      vy: this.body.velocity.y,
+    });
     this.play(`${this.texture.key}-${anim}`, true);
   }
 
@@ -293,6 +389,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     const ground = this.onGround;
     const vx = this.body.velocity.x;
     const decel = (ground ? PLAYER.groundDecel : PLAYER.airDecel) * dt;
+    // Lançado por jump pad: mantém o impulso; só apertar para o lado contrário freia
+    if (this.flying && !ground && (dir === 0 || dir === Math.sign(vx))) return;
 
     if (dir !== 0 && Math.abs(vx) > this.maxSpeed && Math.sign(vx) === dir) {
       // Mais rápido que o normal na mesma direção (empurrão de explosão): só freia aos poucos
@@ -314,7 +412,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (this.onGround) {
       this.coyoteTimer = PLAYER.coyoteTime;
       this.airJumpsLeft = this.canDoubleJump ? 1 : 0;
-      if (this.body.velocity.y >= 0) this.isJumping = false;
+      if (this.body.velocity.y >= 0) {
+        this.isJumping = false;
+        this.flying = false;
+      }
     } else {
       this.coyoteTimer -= delta;
     }
@@ -323,7 +424,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (input.jumpPressed) this.jumpBufferTimer = PLAYER.jumpBuffer;
     else this.jumpBufferTimer -= delta;
 
+    this.dropTimer -= delta;
     if (this.hurtTimer > 0) return;
+
+    // Baixo + pulo em cima de viga: desce por ela em vez de pular
+    if (input.down && input.jumpPressed && this.onGround && this.standingOnBeam()) {
+      this.dropTimer = DROP_MS;
+      this.jumpBufferTimer = 0;
+      this.coyoteTimer = 0;
+      this.setCrouch(false);
+      this.body.setVelocityY(DROP_SPEED);
+      return;
+    }
 
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       this.jump(PLAYER.jumpVelocity);
@@ -340,6 +452,65 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       this.body.setVelocityY(this.body.velocity.y * PLAYER.jumpCutFactor);
       this.isJumping = false;
     }
+  }
+
+  /**
+   * Colisão com o chão do mapa. Use no lugar de `physics.add.collider(player, layer)`: deixa o
+   * jogador atravessar as vigas enquanto desce por elas (baixo + pulo).
+   */
+  collideGround(layer: Phaser.Tilemaps.TilemapLayer) {
+    this.groundLayer = layer;
+    return this.scene.physics.add.collider(this, layer, undefined, (_p, t) =>
+      !this.ghost && !(this.dropTimer > 0 && (t as Phaser.Tilemaps.Tile).index === TILE.BEAM),
+    );
+  }
+
+  /** Liga/desliga o cheat noclip (desligar também tira do voo) */
+  setNoclip(on: boolean) {
+    this.noclip = on;
+    if (!on) this.setGhost(false);
+  }
+
+  private setGhost(on: boolean) {
+    if (this.ghost === on) return;
+    this.ghost = on;
+    this.body.setAllowGravity(!on);
+    this.body.checkCollision.none = on;
+    this.setCrouch(false);
+    this.flying = false;
+    if (on) this.body.setVelocity(0, 0);
+  }
+
+  /** Corpo dentro de bloco sólido (pontos no meio do corpo, longe das bordas) ou abaixo do mapa */
+  private insideWall() {
+    const layer = this.groundLayer;
+    if (!layer) return false;
+    const b = this.body;
+    if (this.y > layer.tilemap.heightInPixels + 8) return true;
+    for (const y of [b.top + 6, b.center.y, b.bottom - 6]) {
+      const t = layer.getTileAtWorldXY(b.center.x, y);
+      if (t?.collides && t.index !== TILE.BEAM) return true;
+    }
+    return false;
+  }
+
+  /** Apoiado só em viga (nenhum bloco sólido embaixo dos pés) */
+  private standingOnBeam() {
+    const layer = this.groundLayer;
+    if (!layer) return false;
+    const b = this.body;
+    // Os pés (origem do sprite): o body.bottom atrasa um quadro quando o agachar muda a altura do corpo
+    const y = this.y + 1;
+    let beam = false;
+    for (const x of [b.left + 1, b.center.x, b.right - 1]) {
+      const t = layer.getTileAtWorldXY(x, y);
+      if (!t?.collides) continue;
+      if (t.index !== TILE.BEAM) return false;
+      // Bloco logo embaixo da viga: descer enfiaria o corpo na parede (e ele atravessaria o mapa)
+      if (layer.getTileAtWorldXY(x, y + layer.tilemap.tileHeight)?.collides) return false;
+      beam = true;
+    }
+    return beam;
   }
 
   private jump(velocity: number) {

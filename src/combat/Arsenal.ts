@@ -1,20 +1,36 @@
 import Phaser from 'phaser';
-import { WEAPON_ORDER, WEAPONS, type WeaponDef, type WeaponId } from '../data/weapons';
+import { slotRank, WEAPON_ORDER, WEAPONS, type WeaponDef, type WeaponId } from '../data/weapons';
 
 /** Armas que o jogador tem, munição de cada uma e a arma em mãos. Dispara `change`. */
 export class Arsenal extends Phaser.Events.EventEmitter {
   private ammo = new Map<WeaponId, number>();
   private cooldown = 0;
-  current: WeaponId = 'blaster';
+  current: WeaponId = 'saw';
+  /** Cheat (godmode): atirar não gasta munição */
+  infinite = false;
+  /** Definições trocadas (campanha: data/campaign.ts) */
+  private overrides: Partial<Record<WeaponId, WeaponDef>> = {};
 
-  constructor(start: WeaponId[] = ['blaster']) {
+  /** Sem lista: só a Serra (arma básica de todo mundo) */
+  constructor(start: WeaponId[] = ['saw']) {
     super();
     for (const id of start) this.ammo.set(id, WEAPONS[id].startAmmo);
-    this.current = start[0] ?? 'blaster';
+    this.current = start[0] ?? 'saw';
   }
 
   get def(): WeaponDef {
-    return WEAPONS[this.current];
+    return this.defOf(this.current);
+  }
+
+  defOf(id: WeaponId): WeaponDef {
+    return this.overrides[id] ?? WEAPONS[id];
+  }
+
+  /** Usa definições próprias para algumas armas (data/campaign.ts) */
+  useDefs(defs: Partial<Record<WeaponId, WeaponDef>>) {
+    this.overrides = defs;
+    for (const [id, def] of Object.entries(defs) as [WeaponId, WeaponDef][]) if (this.ammo.has(id)) this.ammo.set(id, def.startAmmo);
+    this.emit('change');
   }
 
   has(id: WeaponId) {
@@ -29,12 +45,12 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   list() {
     return [...this.ammo.entries()]
       .map(([id, ammo]) => ({ id, ammo }))
-      .sort((a, b) => WEAPONS[a.id].slot - WEAPONS[b.id].slot);
+      .sort((a, b) => slotRank(this.defOf(a.id).slot) - slotRank(this.defOf(b.id).slot));
   }
 
   /** Dá a arma (ou só munição, se já tiver). Retorna se pegou algo. */
-  give(id: WeaponId, amount = WEAPONS[id].startAmmo) {
-    const def = WEAPONS[id];
+  give(id: WeaponId, amount = this.defOf(id).startAmmo) {
+    const def = this.defOf(id);
     const had = this.ammo.get(id);
     if (had !== undefined && had >= def.maxAmmo) return false;
     this.ammo.set(id, Math.min(def.maxAmmo, (had ?? 0) + amount));
@@ -101,7 +117,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   /** Disparou: gasta munição (se `spend`) e inicia o tempo de recarga da arma (vezes `rate`). */
   fired(spend: boolean, rate = 1) {
     this.cooldown = this.def.cooldown * rate;
-    if (!spend) return;
+    if (!spend || this.infinite) return;
     const left = this.ammoOf(this.current) - 1;
     if (this.def.singleUse && left <= 0) this.ammo.delete(this.current);
     else this.ammo.set(this.current, left);
@@ -110,7 +126,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   }
 
   private switchToBest() {
-    const best = WEAPON_ORDER.find((id) => this.ammoOf(id) > 0 && !WEAPONS[id].singleUse);
+    const best = WEAPON_ORDER.find((id) => this.ammoOf(id) > 0 && !this.defOf(id).singleUse);
     if (best) this.current = best;
   }
 }
