@@ -1,13 +1,13 @@
 // Fase 4 — Fosso do Abismo. Armas: Escopeta Dupla, Lança-foguetes.
-// Caverna larga com abismos (cair = morrer) e pilares. O portão de sangue (Z) fecha o fundo do fosso.
+// Caverna larga com fossos (saem-se com pulo duplo) e pilares. O portão de sangue (Z) fecha o fundo do fosso.
 // Jump pads em dois estágios sobem até a ponte alta (X); a chave de sangue fica no fim dela (Y),
 // e de lá se despenca direto ao lado do portão.
 import { dress } from './dress.mjs';
 import { createMap } from './lib.mjs';
 
-/** Abismo: buraco no piso até o fundo do mapa, com a zona de morte embaixo */
+/** Fosso: buraco no piso; raso o bastante para sair com pulo duplo (onde não dá, espinhos no fundo) */
 function pit(m, x, w) {
-  m.carve(x, 30, w, 5).hazard('pit', x, 33, w, 2);
+  m.carve(x, 30, w, 5);
 }
 
 export default function fosso() {
@@ -23,12 +23,13 @@ export default function fosso() {
   m.beam(20, 27, 2);
   m.enemy('brute', 34, 29);
   m.item('health25', 28, 29);
-  // Segredo: fresta no piso leva a uma câmara embaixo
-  m.carve(36, 30, 1, 1).carve(32, 31, 8, 2).secret(32, 31, 8, 2).powerup('hpUp7', 35, 32);
+  // Segredo: viga no piso (agachar + pulo) leva a uma câmara embaixo
+  m.beam(36, 30, 1).carve(32, 31, 8, 2).secret(32, 31, 8, 2).powerup('hpUp7', 35, 32);
 
   // Abismo largo com dois pilares
   pit(m, 42, 14);
   m.solid(46, 26, 3, 9).solid(51, 24, 3, 11);
+  m.spikes(49, 34, 2); // vão entre os pilares: fundo sem saída, os espinhos impedem de ficar preso
   // Enxame sobre o abismo
   m.enemy('carcass', 49, 18, { air: true }).enemy('carcass', 54, 16, { air: true }).enemy('carcass', 45, 14, { air: true }).enemy('carcass', 52, 12, { air: true });
   m.checkpoint(60, 29);
@@ -51,7 +52,8 @@ export default function fosso() {
   m.solid(74, 12, 40, 1);
   m.enemy('ghoul', 82, 11).enemy('herald', 96, 11).enemy('carcass', 104, 7, { air: true }).enemy('carcass', 92, 6, { air: true });
   m.item('health25', 90, 11);
-  m.secret(98, 8, 4, 4).powerup('hpUp8', 100, 10);
+  // Câmara pendurada sob a ponte: viga no piso da ponte (agachar + pulo)
+  m.solid(96, 13, 8, 3).carve(97, 13, 6, 2).beam(99, 12, 2).secret(97, 13, 6, 2).powerup('hpUp8', 100, 14);
   m.key('sangue', 112, 11);
   m.torch(108, 8).chain(86, 3, 3).chain(102, 3, 3);
 

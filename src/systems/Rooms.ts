@@ -35,6 +35,8 @@ export interface LevelObjects {
   bossArenas: Area[];
   /** Áreas secretas (contam na tela de fim de fase) */
   secrets: Area[];
+  /** Paredes falsas: parecem sólidas, mas se atravessam (entradas de segredos) */
+  fakeWalls: Area[];
   /** Armas da campanha (dão a arma e munição) */
   weapons: { id: string; x: number; y: number }[];
 }
@@ -80,7 +82,7 @@ export function buildRoom(scene: Phaser.Scene, key: string): Room {
   const powerups: Room['powerups'] = [];
   const saves: Room['saves'] = [];
   const items: Room['items'] = [];
-  const level: LevelObjects = { torches: [], keys: [], gates: [], levers: [], runes: [], jumppads: [], hazards: [], exits: [], bossArenas: [], secrets: [], weapons: [] };
+  const level: LevelObjects = { torches: [], keys: [], gates: [], levers: [], runes: [], jumppads: [], hazards: [], exits: [], bossArenas: [], secrets: [], fakeWalls: [], weapons: [] };
 
   for (const obj of map.getObjectLayer('objects')?.objects ?? []) {
     const x = obj.x ?? 0;
@@ -134,6 +136,9 @@ export function buildRoom(scene: Phaser.Scene, key: string): Room {
         break;
       case 'secret':
         level.secrets.push(area);
+        break;
+      case 'fakewall':
+        level.fakeWalls.push(area);
         break;
       case 'boss':
         level.bossArenas.push(area);

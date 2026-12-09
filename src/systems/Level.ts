@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
-import { TILE } from '../data/tiles';
+import { TILE, tileFrame } from '../data/tiles';
+import { TILE_SIZE as TS } from '../config';
 import { WEAPONS, type WeaponId } from '../data/weapons';
-import { addLava, addTorch, Gate, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
+import { addCrackedGlow, addLava, addSecretHint, addSecretVeil, addTorch, FAKE_WALL_DEPTH, Gate, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
 import { TOAST } from '../scenes/UIScene';
 import { sfx } from './Audio';
@@ -21,6 +22,8 @@ export interface LevelHooks {
 }
 
 const SPIKE_DAMAGE = 25;
+/** Transparência das paredes falsas depois que o segredo é achado */
+const FAKE_FOUND_ALPHA = 0.45;
 const CRACKED_COLOR = 0x6e3a28;
 
 /**
@@ -56,6 +59,8 @@ export const campaignArsenal = (registry: Phaser.Data.DataManager) =>
 /** Monta e opera as mecânicas de nível de uma sala (campanha). */
 export class Level {
   private gates = new Map<string, Gate>();
+  /** Pulso vermelho de cada bloco de parede rachada ainda de pé ("x,y" do tile) */
+  private crackedGlows = new Map<string, Phaser.GameObjects.Rectangle>();
   private state: LevelSave;
 
   constructor(
@@ -78,6 +83,11 @@ export class Level {
       const [tx, ty] = cell.split(',').map(Number);
       ground.removeTileAt(tx, ty);
     }
+    // As que ainda estão de pé pulsam em vermelho (quebram com explosão)
+    ground.forEachTile((t) => {
+      if (t.index !== TILE.CRACKED) return;
+      this.crackedGlows.set(`${t.x},${t.y}`, addCrackedGlow(scene, t.getCenterX(), t.getCenterY(), t.width));
+    });
 
     // Portões: bloqueiam até abrir; com chave, abrem ao encostar com ela
     for (const g of level.gates) {
@@ -96,10 +106,8 @@ export class Level {
       ...level.runes.map((r) => new Rune(scene, r.x, r.y, r.target)),
     ];
     for (const t of triggers) {
-      if (st.opened.includes(t.target)) {
-        t.used = true;
-        t.setFrame(1);
-      } else {
+      if (st.opened.includes(t.target)) t.markUsed();
+      else {
         combat.targets.add(t);
         t.once('activate', (target: string) => {
           combat.targets.delete(t);
@@ -193,15 +201,40 @@ export class Level {
       });
     }
 
-    // Segredos: áreas escondidas que contam na tela de fim de fase
+    // Paredes falsas: o tile sai da camada (sem colisão) e é redesenhado na frente dos personagens
+    const fakes: { image: Phaser.GameObjects.Image; tx: number; ty: number }[] = [];
+    for (const f of level.fakeWalls)
+      for (let ty = Math.floor(f.y / TS); ty < Math.ceil((f.y + f.h) / TS); ty++)
+        for (let tx = Math.floor(f.x / TS); tx < Math.ceil((f.x + f.w) / TS); tx++) {
+          const t = ground.getTileAt(tx, ty);
+          if (!t) continue;
+          const image = scene.add.image(t.getCenterX(), t.getCenterY(), 'tiles', tileFrame(t.index)).setDepth(FAKE_WALL_DEPTH);
+          fakes.push({ image, tx, ty });
+          ground.removeTileAt(tx, ty);
+        }
+
+    // Segredos: câmaras no breu, com só um fio de poeira na entrada; contam na tela de fim de fase
     for (const sec of level.secrets) {
       const id = `${sec.x},${sec.y}`;
-      if (st.secrets.includes(id)) continue;
+      const x0 = Math.floor(sec.x / TS), y0 = Math.floor(sec.y / TS);
+      const x1 = Math.ceil((sec.x + sec.w) / TS) - 1, y1 = Math.ceil((sec.y + sec.h) / TS) - 1;
+      // Paredes falsas encostadas na câmara ficam translúcidas depois de achada
+      const near = fakes.filter((f) => f.tx >= x0 - 1 && f.tx <= x1 + 1 && f.ty >= y0 - 1 && f.ty <= y1 + 1);
+      const reveal = () => near.forEach((f) => scene.tweens.add({ targets: f.image, alpha: FAKE_FOUND_ALPHA, duration: 500 }));
+      if (st.secrets.includes(id)) {
+        near.forEach((f) => f.image.setAlpha(FAKE_FOUND_ALPHA));
+        continue;
+      }
+      const veil = addSecretVeil(scene, sec, TS);
+      const hint = this.secretHint(x0, y0, x1, y1);
       const zone = scene.add.zone(sec.x + sec.w / 2, sec.y + sec.h / 2, sec.w, sec.h);
       physics.add.existing(zone, true);
       physics.add.overlap(player, zone, () => {
         if (st.secrets.includes(id)) return;
         st.secrets.push(id);
+        liftSecretVeil(scene, veil);
+        hint?.stop();
+        reveal();
         sfx.rune();
         scene.game.events.emit(TOAST, 'SEGREDO ENCONTRADO', `${st.secrets.length} de ${level.secrets.length}`);
       });
@@ -211,6 +244,28 @@ export class Level {
     const onExplode = (x: number, y: number, radius: number) => this.breakCracked(x, y, radius);
     combat.on('explode', onExplode);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => combat.off('explode', onExplode));
+  }
+
+  /** Poeira na entrada da câmara (x0..x1, y0..y1 em tiles): células vizinhas livres ou de viga */
+  private secretHint(x0: number, y0: number, x1: number, y1: number) {
+    const ground = this.room.ground;
+    const open = (tx: number, ty: number) => {
+      const t = ground.getTileAt(tx, ty);
+      return !t || !t.collides || t.index === TILE.BEAM;
+    };
+    const cells: { tx: number; ty: number; dx: number; dy: number }[] = [];
+    for (let tx = x0; tx <= x1; tx++) {
+      if (open(tx, y0 - 1)) cells.push({ tx, ty: y0 - 1, dx: 0, dy: -1 });
+      if (open(tx, y1 + 1)) cells.push({ tx, ty: y1 + 1, dx: 0, dy: 1 });
+    }
+    for (let ty = y0; ty <= y1; ty++) {
+      if (open(x0 - 1, ty)) cells.push({ tx: x0 - 1, ty, dx: -1, dy: 0 });
+      if (open(x1 + 1, ty)) cells.push({ tx: x1 + 1, ty, dx: 1, dy: 0 });
+    }
+    if (!cells.length) return null;
+    const avg = (f: (c: (typeof cells)[0]) => number) => cells.reduce((s, c) => s + f(c), 0) / cells.length;
+    const x = (avg((c) => c.tx) + 0.5) * TS, y = (avg((c) => c.ty) + 0.5) * TS;
+    return addSecretHint(this.scene, x, y, cells[0].dx, cells[0].dy);
   }
 
   /** Inimigos (e outros grupos) também esbarram nos portões fechados */
@@ -242,10 +297,13 @@ export class Level {
     const y = b.bottom - 4;
     for (const x of [b.left + 2, b.center.x, b.right - 2]) {
       if (this.room.ground.getTileAtWorldXY(x, y)?.index === TILE.SPIKES) {
-        p.spikeHit(SPIKE_DAMAGE);
+        // No godmode os espinhos não machucam: volta ao último chão seguro (senão ficaria preso num poço sem saída)
+        if (p.god) p.returnToSafeSpot();
+        else p.spikeHit(SPIKE_DAMAGE);
         return;
       }
     }
+    if (p.onGround && !this.room.level.hazards.some((h) => b.right > h.x && b.left < h.x + h.w && b.bottom + 2 > h.y && b.top < h.y + h.h)) p.markSafeSpot();
   }
 
   /** O chefe desta fase já foi vencido (não volta ao morrer/recarregar) */
@@ -273,6 +331,7 @@ export class Level {
     for (const t of tiles) {
       ground.removeTileAt(t.x, t.y);
       this.state.broken.push(`${t.x},${t.y}`);
+      this.crackedGlows.get(`${t.x},${t.y}`)?.destroy();
       this.fx.burst(t.getCenterX(), t.getCenterY(), CRACKED_COLOR);
     }
     sfx.crumble();

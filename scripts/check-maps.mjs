@@ -55,6 +55,10 @@ function world(map, st) {
     else if (t === CRACKED && st.broken) grid[i] = 0;
     else grid[i] = 1;
   }
+  // paredes falsas se atravessam
+  for (const f of map.objs.filter((o) => o.type === 'fakewall'))
+    for (let cy = Math.floor(f.y / T); cy < Math.ceil((f.y + f.h) / T); cy++)
+      for (let cx = Math.floor(f.x / T); cx < Math.ceil((f.x + f.w) / T); cx++) grid[cy * W + cx] = 0;
   for (const g of map.objs.filter((o) => o.type === 'gate')) {
     if (st.open.has(g.id)) continue;
     for (let cy = Math.floor(g.y / T); cy < Math.ceil((g.y + g.h) / T); cy++)
@@ -226,6 +230,20 @@ function explore(map, wd, starts) {
   return { nodes, cellsAll, voids };
 }
 
+/** Células (x,linha) dos nós de onde não se chega a nenhum nó-meta pelas arestas */
+function stuckIn(res, isGoal) {
+  const rev = new Map();
+  const good = new Set();
+  for (const [k, n] of res.nodes) {
+    for (const o of n.out) { if (!rev.has(o)) rev.set(o, []); rev.get(o).push(k); }
+    if (isGoal(n)) good.add(k);
+  }
+  if (!good.size) return [];
+  const q = [...good];
+  while (q.length) { const k = q.pop(); for (const p of rev.get(k) ?? []) if (!good.has(p)) { good.add(p); q.push(p); } }
+  return [...new Set([...res.nodes.entries()].filter(([k]) => !good.has(k)).map(([, n]) => `${Math.floor(n.x / T)},${n.y / T - 1}`))];
+}
+
 const objCell = (o) => Math.floor((o.y - 1) / T) * 10000 + Math.floor(o.x / T);
 const areaHit = (a, cells) => {
   for (let cy = Math.floor(a.y / T); cy < Math.ceil((a.y + a.h) / T); cy++)
@@ -255,11 +273,29 @@ function check(map, carry) {
   const starts = map.objs.filter((o) => o.type === 'spawn' && (o.name === 'start' || !map.objs.some((s) => s.name === 'start'))).map((o) => [o.x, o.y]);
   let res;
   const log = [];
+  const stuckSeen = new Map();
   for (let iter = 0; iter < 20; iter++) {
     const wd = world(map, st);
     wd.rawGround = map.ground;
     res = explore(map, wd, starts);
     const cells = res.cellsAll;
+    // presos nesta etapa: nós de onde não se chega nem à saída nem a algo que faça a progressão andar
+    {
+      const near = (n, o) => Math.abs(n.x - o.x) < 28 && n.y >= o.y - 8 && n.y - 44 <= o.y + 8;
+      const gatesShut = gates.filter((g) => !st.open.has(g.id));
+      const goals = map.objs.filter((o) =>
+        (o.type === 'key' && !st.keys.has(o.color)) || (o.type === 'weapon' && !st.weapons.has(o.id)) ||
+        (o.type === 'powerup' && o.id === 'doubleJump' && !st.dj) ||
+        ((o.type === 'lever' || o.type === 'rune') && gatesShut.some((g) => g.id === o.target)));
+      const arena = gatesShut.some((g) => g.boss === 'exit') && map.objs.find((o) => o.type === 'bossArena' || o.type === 'boss');
+      const exitsHere = map.objs.filter((o) => o.type === 'exit');
+      // em cima de espinhos: morre aos poucos (não fica preso)
+      const onSpikes = (n) => [n.x - 6, n.x, n.x + 6].some((x) => map.ground[(n.y / T - 1) * map.W + Math.floor(x / T)] === SPIKES);
+      const isGoal = (n) => onSpikes(n) || goals.some((o) => near(n, o) || (o.type === 'rune' && los(wd, n.x, n.y - 32, o.x, o.y - 16))) ||
+        (arena && overlap(arena, n.x - 7, n.y - 44, n.x + 7, n.y)) ||
+        exitsHere.some((e) => overlap(e, n.x - 7, n.y - 44, n.x + 7, n.y + 1) || (Math.abs(n.x - (e.x + e.w / 2)) < e.w / 2 + 40 && n.y > e.y && n.y <= e.y + e.h + 4));
+      for (const c of stuckIn(res, isGoal)) if (!stuckSeen.has(c)) stuckSeen.set(c, log.length ? log[log.length - 1] : 'início');
+    }
     let changed = false;
     for (const o of map.objs) {
       if (o.type === 'key' && cells.has(objCell(o)) && !st.keys.has(o.color)) { st.keys.add(o.color); changed = true; log.push(`chave ${o.color}`); }
@@ -294,23 +330,11 @@ function check(map, carry) {
     if (o.type === 'secret' && !areaHit(o, cells)) out.push(`segredo inalcançável em ${at}`);
     if (o.type === 'gate' && !st.open.has(o.id)) out.push(`portão ${o.id} nunca abre (${at})`);
   }
-  // presos: nós de onde não se chega à saída (estado final)
-  if (exits.length) {
-    const wd = world(map, st);
-    const exitNodes = new Set();
-    const rev = new Map();
-    for (const [k, n] of res.nodes) {
-      for (const o of n.out) { if (!rev.has(o)) rev.set(o, []); rev.get(o).push(k); }
-      if (exits.some((e) => overlap(e, n.x - 7, n.y - 44, n.x + 7, n.y + 1) || Math.abs(n.x - (e.x + e.w / 2)) < e.w / 2 + 40 && n.y > e.y && n.y <= e.y + e.h + 4)) exitNodes.add(k);
-    }
-    // nós que tocam a saída numa simulação: aproximar com proximidade
-    const good = new Set(exitNodes);
-    const q = [...exitNodes];
-    while (q.length) { const k = q.pop(); for (const p of rev.get(k) ?? []) if (!good.has(p)) { good.add(p); q.push(p); } }
-    const stuck = [...res.nodes.entries()].filter(([k]) => !good.has(k)).map(([, n]) => `${Math.floor(n.x / T)},${n.y / T - 1}`);
-    const uniq = [...new Set(stuck)];
-    if (good.size && uniq.length) out.push(`PRESO (sem caminho até a saída) em ${uniq.length} células: ${uniq.slice(0, 12).join(' ')}`);
-    if (!good.size) out.push('nenhum nó perto da saída (checar heurística)');
+  // presos em qualquer etapa da progressão
+  if (exits.length && stuckSeen.size) {
+    const byStage = new Map();
+    for (const [c, stage] of stuckSeen) { if (!byStage.has(stage)) byStage.set(stage, []); byStage.get(stage).push(c); }
+    for (const [stage, cs] of byStage) out.push(`PRESO (sem saída nem progresso; etapa: depois de ${stage}) em ${cs.length} células: ${cs.slice(0, 14).join(' ')}`);
   }
   if (res.voids.size) out.push(`CAI PARA FORA DO MAPA saindo de: ${[...res.voids].slice(0, 10).join(' ')}`);
   return { out, st, log, nodes: res.nodes.size };

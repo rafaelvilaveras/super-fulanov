@@ -41,7 +41,7 @@ export default function claustro() {
   m.torch(105, 25);
   dress(m, 1, 94, 29, 20, 2);
   // Segredo: fresta no piso
-  m.carve(30, 29, 1, 1).carve(26, 30, 10, 2).secret(26, 30, 10, 2).powerup('hpUp12', 28, 31);
+  m.beam(30, 29, 1).carve(26, 30, 10, 2).secret(26, 30, 10, 2).powerup('hpUp12', 28, 31);
 
   // Poço até o portão: grade na base (alavanca), viga no topo (piso do salão)
   m.solid(111, 20, 1, 6).gate('subida', 111, 26, 3);

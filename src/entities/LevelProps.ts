@@ -16,6 +16,68 @@ export const KEY_COLORS: Record<string, { tint: number; name: string }> = {
   sangue: { tint: 0xd02a30, name: 'CHAVE DE SANGUE' },
 };
 
+/** Destaque de "atire/acione aqui" (alavancas, olhos rúnicos, paredes rachadas): vermelho que pulsa por cima da escuridão */
+export const TARGET_RED = 0xff2a2a;
+const TARGET_PULSE_MS = 450;
+
+/** Brilho vermelho pulsante centrado em (x, y); `scale` = tamanho do brilho (textura 'glow' de 128 px) */
+export function addTargetGlow(scene: Phaser.Scene, x: number, y: number, scale: number) {
+  const glow = scene.add
+    .image(x, y, 'glow')
+    .setTint(TARGET_RED)
+    .setAlpha(0.75)
+    .setScale(scale)
+    .setDepth(GLOW_DEPTH)
+    .setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: glow, alpha: 0.25, scale: scale * 0.7, duration: TARGET_PULSE_MS, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+  return glow;
+}
+
+/** Pulso vermelho sobre as paredes rachadas (um retângulo por bloco; todos pulsam juntos) */
+export function addCrackedGlow(scene: Phaser.Scene, x: number, y: number, size: number) {
+  const veil = scene.add.rectangle(x, y, size, size, TARGET_RED, 1).setAlpha(0.32).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: veil, alpha: 0.08, duration: TARGET_PULSE_MS, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+  return veil;
+}
+
+/** Paredes falsas: na frente dos personagens (quem entra some atrás), mas embaixo da escuridão */
+export const FAKE_WALL_DEPTH = 15;
+/** O véu dos segredos é parede pintada por cima da câmara (a escuridão escurece como o resto da rocha) */
+const SECRET_VEIL_DEPTH = FAKE_WALL_DEPTH + 1;
+/** A poeira da dica fica por cima da escuridão: some no claro, aparece de leve no breu */
+const SECRET_HINT_DEPTH = GLOW_DEPTH + 5;
+const VEIL_FADE_MS = 700;
+
+/** Câmara secreta tapada com rocha igual à do mapa até ser descoberta */
+export function addSecretVeil(scene: Phaser.Scene, area: Area, tile: number) {
+  const veil = scene.add.container(0, 0).setDepth(SECRET_VEIL_DEPTH);
+  for (let y = area.y; y < area.y + area.h; y += tile)
+    for (let x = area.x; x < area.x + area.w; x += tile) veil.add(scene.add.image(x + tile / 2, y + tile / 2, 'tiles', tileFrame(TILE.SOLID)));
+  return veil;
+}
+
+export function liftSecretVeil(scene: Phaser.Scene, veil: Phaser.GameObjects.Container) {
+  scene.tweens.add({ targets: veil, alpha: 0, duration: VEIL_FADE_MS, ease: 'Sine.out', onComplete: () => veil.destroy() });
+}
+
+/** Dica discreta na entrada do segredo: um fio de poeira que escapa devagar (`dx`,`dy` = para onde sai) */
+export function addSecretHint(scene: Phaser.Scene, x: number, y: number, dx: number, dy: number) {
+  const angle = Phaser.Math.RadToDeg(Math.atan2(dy, dx));
+  return scene.add
+    .particles(x, y, 'pixel', {
+      frequency: 420,
+      lifespan: 2200,
+      speed: { min: 6, max: 16 },
+      angle: { min: angle - 35, max: angle + 35 },
+      gravityY: -4,
+      scale: { min: 1, max: 2 },
+      alpha: { start: 0.45, end: 0 },
+      tint: 0xb8ab94,
+      emitZone: { type: 'random', source: new Phaser.Geom.Rectangle(-12, -12, 24, 24), quantity: 1 },
+    })
+    .setDepth(SECRET_HINT_DEPTH);
+}
+
 /** Portão de grade: bloqueia até abrir (chave, alavanca ou runa); abre recolhendo para cima. */
 export class Gate extends Phaser.GameObjects.TileSprite {
   declare body: Phaser.Physics.Arcade.StaticBody;
@@ -81,13 +143,28 @@ export class Gate extends Phaser.GameObjects.TileSprite {
 abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
   declare body: Phaser.Physics.Arcade.Body;
   used = false;
+  /** Brilho vermelho pulsante enquanto não foi acionado */
+  private aura: Phaser.GameObjects.Image;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, readonly target: string) {
+  /** `glowY`: centro do brilho em relação ao ponto do objeto */
+  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, readonly target: string, glowY: number) {
     super(scene, x, y, texture, 0);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.body.setAllowGravity(false).setImmovable(true);
     this.body.moves = false;
+    this.aura = addTargetGlow(scene, x, y + glowY, 0.55);
+    // Por cima da escuridão (e da grade da frente) até ser acionado: fica visível de longe
+    this.setDepth(GLOW_DEPTH + 1);
+  }
+
+  /** Já acionado (agora ou num save): apaga o destaque e volta à luz normal do mapa */
+  markUsed() {
+    this.used = true;
+    this.setFrame(1);
+    this.setDepth(0);
+    this.scene.tweens.killTweensOf(this.aura);
+    this.aura.setTint(0x73eff7).setAlpha(0.18).setScale(0.35);
   }
 
   get alive() {
@@ -102,8 +179,7 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Aciona uma vez só; quem montou o nível escuta 'activate' */
   activate() {
     if (this.used) return;
-    this.used = true;
-    this.setFrame(1);
+    this.markUsed();
     this.emit('activate', this.target);
   }
 }
@@ -111,7 +187,7 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
 /** Alavanca: aciona ao encostar ou atirar */
 export class Lever extends Trigger {
   constructor(scene: Phaser.Scene, x: number, y: number, target: string) {
-    super(scene, x, y, 'lever', target);
+    super(scene, x, y, 'lever', target, -12);
     this.setOrigin(0.5, 1);
     this.body.setSize(20, 24);
   }
@@ -125,18 +201,13 @@ export class Lever extends Trigger {
 
 /** Olho rúnico: só aciona com tiro (costuma ficar atrás de grade, fora do alcance da mão) */
 export class Rune extends Trigger {
-  private aura: Phaser.GameObjects.Image;
-
   constructor(scene: Phaser.Scene, x: number, y: number, target: string) {
-    super(scene, x, y - 16, 'rune', target);
-    this.aura = scene.add.image(this.x, this.y, 'glow').setTint(0xb13e53).setAlpha(0.35).setScale(0.5).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: this.aura, alpha: 0.15, duration: 700, yoyo: true, repeat: -1 });
+    super(scene, x, y - 16, 'rune', target, 0);
   }
 
   override activate() {
     if (this.used) return;
     sfx.rune();
-    this.aura.setTint(0x73eff7);
     super.activate();
   }
 }

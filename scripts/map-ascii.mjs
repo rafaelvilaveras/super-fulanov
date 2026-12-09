@@ -1,5 +1,5 @@
 // Mostra um mapa gerado (ou um trecho) em texto: pnpm map:ascii <mapa> [x0 x1 y0 y1]
-// # sólido  = viga  | grade  x rachada  ^ espinhos  . vazio; objetos: S spawn E inimigo I item P powerup W arma C checkpoint J jumppad K chave L alavanca R runa H perigo
+// # sólido  = viga  | grade  x rachada  ^ espinhos  % parede falsa  . vazio; objetos: S spawn E inimigo I item P powerup W arma C checkpoint J jumppad K chave L alavanca R runa H perigo
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -18,8 +18,9 @@ const ch = { [GID.SOLID]: '#', [GID.TOP]: '#', [GID.BEAM]: '=', [GID.GRATE]: '|'
 const grid = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => ch[ground[y * W + x]] ?? '.'));
 const letter = { spawn: 'S', enemy: 'E', item: 'I', powerup: 'P', weapon: 'W', checkpoint: 'C', jumppad: 'J', key: 'K', lever: 'L', rune: 'R' };
 for (const o of json.layers.find((l) => l.name === 'objects').objects) {
-  if (o.type === 'hazard') {
-    for (let y = o.y / T; y < (o.y + o.height) / T; y++) for (let x = o.x / T; x < (o.x + o.width) / T; x++) grid[y][x] = 'H';
+  if (o.type === 'hazard' || o.type === 'fakewall') {
+    const c = o.type === 'hazard' ? 'H' : '%';
+    for (let y = o.y / T; y < (o.y + o.height) / T; y++) for (let x = o.x / T; x < (o.x + o.width) / T; x++) grid[y][x] = c;
     continue;
   }
   const l = letter[o.type];

@@ -38,7 +38,7 @@ export default function cripta() {
   m.key('ferro', 8, 28);
   dress(m, 4, 93, 29, 22, 3);
   // Segredo: fresta no piso leva a uma cripta escondida com um tanque de vida
-  m.carve(31, 29, 1, 1).carve(26, 30, 11, 2);
+  m.beam(31, 29, 1).carve(26, 30, 11, 2); // viga no piso: agachar + pulo desce
   m.secret(26, 30, 11, 2).powerup('hpUp1', 34, 31);
 
   // Poço de atalho (oeste): alavanca embaixo, grade no topo dando no salão. O jump pad lança direto

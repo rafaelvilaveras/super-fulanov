@@ -163,6 +163,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (!this.vitals.heal(15, 100)) this.vitals.heal(5, 200);
   }
 
+  /** Último ponto em que esteve em chão seguro (marcado pelo Level; para voltar de um abismo no godmode) */
+  private safeSpot: { x: number; y: number } | null = null;
+
+  markSafeSpot() {
+    this.safeSpot = { x: this.x, y: this.y };
+  }
+
+  returnToSafeSpot() {
+    if (!this.safeSpot || this.ghost) return;
+    this.body.reset(this.safeSpot.x, this.safeSpot.y - 1);
+    this.body.setVelocity(0, 0);
+  }
+
   get onGround() {
     return this.body.blocked.down || this.body.touching.down;
   }
@@ -315,6 +328,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Caiu no abismo (ou na lava): morre na hora, mesmo invencível */
   fallDeath(attacker: Target | null = null) {
     if (this.dead) return false;
+    // Quem não pode morrer (godmode) volta ao último chão firme em vez de ficar preso no fundo do abismo
+    if (this.god || this.ghost) {
+      if (!this.ghost) this.returnToSafeSpot();
+      return false;
+    }
     this.protectTimer = 0;
     this.invincibleTimer = 0;
     return this.takeHit({ damage: 0, instakill: true, kx: 0, ky: 0, attacker, weapon: 'fall' });

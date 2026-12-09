@@ -143,6 +143,8 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
     },
     /** Área secreta: entrar nela conta um segredo encontrado */
     secret(x, y, cw, ch) { rect('secret', 'secret', x, y, cw, ch); return m; },
+    /** Parede falsa: desenhada como parede, mas atravessável (entrada de segredo) */
+    fakewall(x, y, cw, ch) { fill(x, y, cw, ch, SOLID); rect('fakewall', 'fakewall', x, y, cw, ch); return m; },
     /** Chave: abre portões que pedem esta cor */
     key(color, x, y) { needs(`chave ${color}`, x, y, false); point('key', color, x, y, [str('color', color)]); return m; },
     /**

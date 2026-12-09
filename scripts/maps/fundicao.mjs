@@ -31,10 +31,11 @@ export default function fundicao() {
 
   // Jump pad para a plataforma suspensa (X), que vai até perto da parede do portão
   m.jumppad(66, 25, 2, { vy: -1250 });
-  m.solid(70, 14, 45, 1);
+  m.solid(70, 14, 48, 1); // vai até perto da grade: o olho rúnico fica bem à vista
   m.enemy('gunner', 80, 13).enemy('herald', 96, 13).enemy('fallen', 108, 13);
   m.item('a-plasma', 90, 13).item('health25', 112, 13);
-  m.secret(100, 10, 6, 4).powerup('hpUp9', 103, 13);
+  // Câmara no teto da galeria: viga no teto, alcançada com pulo duplo da plataforma
+  m.carve(100, 7, 6, 2).beam(102, 9, 2, { high: true }).secret(100, 7, 6, 2).powerup('hpUp9', 103, 8);
 
   // Embaixo da plataforma: lava larga, atravessada por um jump pad que lança para a frente
   m.jumppad(74, 25, 2, { vx: 520, vy: -900 });
@@ -47,6 +48,8 @@ export default function fundicao() {
   // Cela fechada (linhas 12..14); embaixo dela passa o caminho depois do portão
   m.solid(121, 10, 3, 2).solid(121, 15, 3, 8).solid(124, 10, 1, 13).rune('forja', 122, 13);
   m.torch(117, 20);
+  // Quem veio por baixo antes de acertar o olho volta à plataforma por aqui (senão ficaria preso diante do portão)
+  m.jumppad(118, 25, 2, { vy: -1250 });
   dress(m, 1, 119, 26, 10, 3);
 
   // Depois do portão
@@ -55,7 +58,7 @@ export default function fundicao() {
   m.enemy('brute', 136, 25).enemy('spitter', 144, 25).enemy('wraith', 140, 16, { air: true });
   lava(m, 131, 3);
   m.item('health25', 140, 25);
-  m.carve(136, 29, 8, 2).carve(141, 26, 1, 3).secret(136, 29, 8, 2).powerup('hpUp10', 138, 30);
+  m.carve(136, 29, 8, 2).beam(141, 26, 1, { high: true }).carve(141, 27, 1, 2).secret(136, 29, 8, 2).powerup('hpUp10', 138, 30);
   m.torch(146, 22).exit(148, 23, 1, 3, { to: 'claustro' });
   return m.write();
 }
