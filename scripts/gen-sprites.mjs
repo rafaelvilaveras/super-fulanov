@@ -7,7 +7,7 @@ import { ITEM_SHEETS } from './art/items.mjs';
 import { MONSTER_SHEETS } from './art/monsters.mjs';
 import { PROJECTILE_SHEETS } from './art/projectiles.mjs';
 import { colorSheetPng } from './art/volume.mjs';
-import { WEAPON_ART } from './art/weapons.mjs';
+import { WEAPON_ART, WEAPON_TIERS } from './art/weapons.mjs';
 
 const OUT = new URL('../public/assets/sprites/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
@@ -22,6 +22,8 @@ const holds = {};
 for (const [id, { grid, pivot, forend }] of Object.entries(WEAPON_ART)) {
   write(`weapon-${id}.png`, colorSheetPng([grid]));
   holds[id] = { pivot, forend, width: grid[0].length, height: grid.length };
+  // Upgrades Mk II e Mk III (mesmo tamanho: usam o mesmo cabo e telha)
+  WEAPON_TIERS[id].forEach((tier, i) => write(`weapon-${id}-mk${i + 2}.png`, colorSheetPng([tier])));
 }
 write('weapons.json', JSON.stringify(holds, null, 2));
 

@@ -156,6 +156,44 @@ function rock() {
 
 const DRAW = { bolt, rocket, grenade, plasma, glob, acid, shock, rock };
 
+// ---------- Upgrades das armas (estilo "Brasa", como os desenhos Mk II / Mk III das armas) ----------
+/** Escala de brasa pela luminância: carvão → laranja → amarelo quase branco */
+const EMBER_RAMP = [[0, 0x3a2a22], [0.35, 0xc0401a], [0.7, 0xff8a30], [1, 0xfff0c0]];
+const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+function emberTone(l) {
+  for (let i = 1; i < EMBER_RAMP.length; i++) {
+    const [l1, c1] = EMBER_RAMP[i];
+    const [l0, c0] = EMBER_RAMP[i - 1];
+    if (l <= l1) {
+      const t = (l - l0) / (l1 - l0);
+      const a = rgb(c0), b = rgb(c1);
+      return a.map((v, k) => v + (b[k] - v) * t);
+    }
+  }
+  return rgb(0xfff0c0);
+}
+const emberHash = (x, y, f) => ((((x * 73856093) ^ (y * 19349663) ^ (f * 83492791)) >>> 0) % 1000) / 1000;
+/** Mk II: cores puxadas para a brasa; Mk III: brasa inteira e faíscas */
+function emberize(im, level, f) {
+  const amount = level === 1 ? 0.55 : 1;
+  for (let i = 0; i < im.w * im.h; i++) {
+    const o = i * 4;
+    if (im.a[o + 3] <= 0) continue;
+    const l = (0.3 * im.a[o] + 0.59 * im.a[o + 1] + 0.11 * im.a[o + 2]) / 255;
+    const t = emberTone(Math.min(1, l * 1.1));
+    for (let k = 0; k < 3; k++) im.a[o + k] += (t[k] - im.a[o + k]) * amount;
+    if (level === 2 && im.a[o + 3] > 0.6) {
+      const h = emberHash(i % im.w, Math.floor(i / im.w), f);
+      if (h < 0.06) [im.a[o], im.a[o + 1], im.a[o + 2]] = rgb(0xffd060);
+    }
+  }
+  return im;
+}
+/** Projéteis das armas do jogador que ganham versão Mk II / Mk III */
+const UPGRADED = ['grenade', 'rocket', 'plasma', 'glob'];
+for (const key of UPGRADED)
+  for (const level of [1, 2]) DRAW[`${key}-mk${level + 1}`] = (f) => emberize(DRAW[key](f), level, f);
+
 /** Folha PNG de cada projétil (2 quadros lado a lado). Tamanhos em src/art/sprites.ts (PROJECTILE_FRAMES). */
 export const PROJECTILE_SHEETS = Object.fromEntries(
   Object.entries(DRAW).map(([key, fn]) => {

@@ -2,9 +2,9 @@
 // Cada arma é desenhada em coordenadas locais com origem no CABO (onde fica a mão de perto),
 // x ao longo do cano e y para baixo. `forend` é onde a mão de apoio segura (telha, cabo da frente).
 // O gerador recorta cada desenho e grava o PNG + a posição do cabo e da telha (weapons.json).
-import { canvas, ramp } from './volume.mjs';
+import { canvas, mix, ramp } from './volume.mjs';
 
-const MATS = {
+export const MATS = {
   metal: ramp(0x5a5f68, { spread: 1.1 }),
   steel: ramp(0x8a909a, { spread: 1.1 }),
   wood: ramp(0x6a4a30, { sat: 0.7 }),
@@ -20,8 +20,14 @@ const MATS = {
 const DARK = 0x16141a;
 const C = 24; // origem dentro da tela de trabalho (recortada depois)
 
-/** Desenha numa tela grande com a origem em (C, C); `forend` em coordenadas locais */
-const weapon = (forend, paint) => {
+/** Desenho de uma arma: `forend` em coordenadas locais; `paint` desenha com o pincel */
+const weapon = (forend, paint) => ({ forend, paint });
+
+/**
+ * Desenha numa tela grande com a origem em (C, C). `mats` troca os materiais (níveis de upgrade);
+ * `post(grid, C)` retoca a grade de cores já pronta (antes do recorte).
+ */
+export function renderWeapon({ forend, paint }, mats = MATS, post) {
   const c = canvas(64, 48);
   const p = {
     limb: (a, b, r, m) => c.limb([a[0] + C, a[1] + C], [b[0] + C, b[1] + C], r, m),
@@ -31,13 +37,15 @@ const weapon = (forend, paint) => {
     line: (a, b, col) => c.line([a[0] + C, a[1] + C], [b[0] + C, b[1] + C], col),
   };
   paint(p);
-  return { grid: c.finish(MATS), forend };
-};
+  const grid = c.finish(mats);
+  post?.(grid, C);
+  return crop({ grid, forend });
+}
 
 /** Cabo inclinado (mão de perto) */
 const grip = (p, m = 'wood') => p.limb([0.3, -0.6], [-0.5, 2.8], 1.15, m);
 
-const ART = {
+export const ART = {
   // Motosserra (~25 px): mão de perto no cabo de trás, de apoio na alça de cima
   saw: weapon([3, -4.6], (p) => {
     p.limb([0, 0], [-0.6, 3], 1.1, 'metal');
@@ -176,4 +184,46 @@ function crop({ grid, forend }) {
 }
 
 /** id → { grid, pivot, forend } */
-export const WEAPON_ART = Object.fromEntries(Object.entries(ART).map(([id, w]) => [id, crop(w)]));
+export const WEAPON_ART = Object.fromEntries(Object.entries(ART).map(([id, w]) => [id, renderWeapon(w)]));
+
+// ---------- Upgrades (estilo "Brasa", escolha do usuário entre 3) ----------
+// Mk II: o cano esquenta em direção à boca. Mk III: casco carbonizado com rachaduras em brasa e o cano em chamas.
+const EMBER = 0xff6a20;
+const pixelHash = (x, y) => ((((x * 73856093) ^ (y * 19349663) ^ 583) >>> 0) % 1000) / 1000;
+/** Pixel de dentro do desenho (não é contorno) */
+const inside = (g, x, y) => g[y]?.[x] != null && g[y - 1]?.[x] != null && g[y + 1]?.[x] != null;
+const span = (g) => {
+  let x0 = Infinity;
+  let x1 = -1;
+  g.forEach((r) => r.forEach((v, x) => { if (v != null) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }));
+  return [x0, x1];
+};
+/** Mistura para laranja da metade do desenho até a boca do cano */
+const heat = (amount) => (g) => {
+  const [x0, x1] = span(g);
+  const from = x0 + (x1 - x0) * 0.55;
+  g.forEach((r) => r.forEach((v, x) => {
+    if (v == null || x < from) return;
+    r[x] = mix(v, EMBER, ((x - from) / (x1 - from)) * amount);
+  }));
+};
+const embers = (g) =>
+  g.forEach((r, y) => r.forEach((v, x) => {
+    if (!inside(g, x, y)) return;
+    const h = pixelHash(x, y);
+    if (h < 0.07) r[x] = 0xff8a30;
+    else if (h < 0.1) r[x] = 0xffd060;
+  }));
+
+const TIERS = [
+  { mats: MATS, post: heat(0.55) },
+  {
+    mats: { ...MATS, metal: ramp(0x2e2a26, { spread: 1.1 }), steel: ramp(0x4a4440, { spread: 1.1 }), wood: ramp(0x2a1a14, { sat: 0.7 }) },
+    post: (g) => { embers(g); heat(0.8)(g); },
+  },
+];
+
+/** id → [Mk II, Mk III] (mesma geometria da arma normal: o cabo e a telha não mudam) */
+export const WEAPON_TIERS = Object.fromEntries(
+  Object.entries(ART).map(([id, w]) => [id, TIERS.map((t) => renderWeapon(w, t.mats, t.post).grid)]),
+);
