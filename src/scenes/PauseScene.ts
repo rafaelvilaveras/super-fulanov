@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { UI_HEIGHT, UI_WIDTH } from '../config';
 import { fixedCamera } from '../systems/View';
 import { setNet } from '../net/Peer';
 import { CONTROLS } from '../ui/controls';
 import { Menu, TEXT_STYLE } from '../ui/Menu';
+import { optionsItems } from '../ui/options';
 
 /** Menu de pausa por cima do jogo (a cena Game fica pausada por baixo). */
 export class PauseScene extends Phaser.Scene {
@@ -15,8 +16,8 @@ export class PauseScene extends Phaser.Scene {
   create(data: { target?: string }) {
     const target = data.target ?? 'Game';
     fixedCamera(this);
-    const cx = GAME_WIDTH / 2;
-    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.6).setOrigin(0);
+    const cx = UI_WIDTH / 2;
+    this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.6).setOrigin(0);
     this.add.text(cx, 44, 'PAUSA', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
 
     const resume = () => {
@@ -25,22 +26,38 @@ export class PauseScene extends Phaser.Scene {
       else this.scene.get(target).input.setDefaultCursor('none');
       this.scene.stop();
     };
-    this.add
+    const help = this.add
       .text(cx, 116, CONTROLS.join('\n'), { ...TEXT_STYLE, fontSize: '7px', color: '#94b0c2', align: 'center', lineSpacing: 3 })
       .setOrigin(0.5, 0);
     const online = target === 'Arena' && !this.scene.isPaused(target);
     const quitLabel = online ? 'SAIR DA PARTIDA' : 'SAIR PARA O TÍTULO';
     let menu: Menu;
     let warning: Phaser.GameObjects.Text | undefined;
-    const main = () => {
+    let inOptions = false;
+    const main = (selected = 0) => {
       menu?.destroy();
       warning?.destroy();
       warning = undefined;
-      menu = new Menu(this, cx, 72, [
-        { label: 'CONTINUAR', action: resume },
-        // Campanha: confirma, porque o progresso desde o último save se perde
-        { label: quitLabel, action: target === 'Game' ? confirm : () => backToTitle(this) },
-      ]);
+      inOptions = false;
+      help.setVisible(true);
+      menu = new Menu(
+        this,
+        cx,
+        68,
+        [
+          { label: 'CONTINUAR', action: resume },
+          { label: 'OPÇÕES', action: () => options() },
+          // Campanha: confirma, porque o progresso desde o último save se perde
+          { label: quitLabel, action: target === 'Game' ? confirm : () => backToTitle(this) },
+        ],
+        selected,
+      );
+    };
+    const options = () => {
+      menu.destroy();
+      inOptions = true;
+      help.setVisible(false);
+      menu = new Menu(this, cx, 62, optionsItems(() => main(1)));
     };
     const confirm = () => {
       menu.destroy();
@@ -53,7 +70,7 @@ export class PauseScene extends Phaser.Scene {
       ]);
     };
     main();
-    this.input.keyboard!.on('keydown-ESC', () => (warning ? main() : resume()));
+    this.input.keyboard!.on('keydown-ESC', () => (warning ? main() : inOptions ? main(1) : resume()));
   }
 }
 

@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { PLAYER, UI_HEIGHT, UI_WIDTH } from '../config';
+import { ArmRig } from '../entities/ArmRig';
 import { fixedCamera } from '../systems/View';
 import { startMusic, stopMusic } from '../systems/Audio';
-import { clearSave, loadSave } from '../systems/Save';
+import { clearSave, loadSave, takeDiscardNotice } from '../systems/Save';
+import { optionsItems } from '../ui/options';
 import { initState } from '../systems/State';
 import { codeFromUrl } from '../net/Peer';
 import { CONTROLS } from '../ui/controls';
@@ -22,14 +24,14 @@ export class TitleScene extends Phaser.Scene {
       this.scene.start('Lobby', { code });
       return;
     }
-    const cx = GAME_WIDTH / 2;
+    const cx = UI_WIDTH / 2;
     startMusic();
 
     // Estrelas ao fundo
     for (let i = 0; i < 40; i++) {
       const star = this.add.rectangle(
-        Phaser.Math.Between(0, GAME_WIDTH),
-        Phaser.Math.Between(0, GAME_HEIGHT),
+        Phaser.Math.Between(0, UI_WIDTH),
+        Phaser.Math.Between(0, UI_HEIGHT),
         1,
         1,
         0xf4f4f4,
@@ -44,12 +46,22 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.tweens.add({ targets: title, y: 55, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
 
-    this.add.sprite(cx - 100, 142, 'fulanov', 0).setScale(2).setOrigin(0.5, 1).play('fulanov-idle');
+    // Fulanov com a escopeta de prontidão (braços e arma montados como no jogo)
+    this.add.sprite(cx - 100, 142, 'fulanov', 0).setOrigin(0.5, 1).setDepth(1).play('fulanov-idle');
+    const rig = new ArmRig(this, 'fulanov');
+    rig.setDepth(1).setWeapon('shotgun');
+    rig.update(cx - 100, 142 - PLAYER.muzzleHeight, 1, 0.35);
 
     const start = () => {
       this.scene.start('Game', initState(this.registry));
       this.scene.launch('UI');
     };
+    // Save de uma versão antiga do jogo: não dá para continuar dele (avisa uma vez)
+    if (takeDiscardNotice()) {
+      this.add
+        .text(cx, 72, 'Save de uma versão antiga foi descartado', { ...TEXT_STYLE, fontSize: '6px', color: '#ef7d57' })
+        .setOrigin(0.5);
+    }
     const items: MenuItem[] = [];
     if (loadSave()) items.push({ label: 'CONTINUAR', action: start });
     items.push({
@@ -70,11 +82,23 @@ export class TitleScene extends Phaser.Scene {
         this.scene.launch('UI');
       },
     });
+    const optionsIndex = items.length;
+    items.push({ label: 'OPÇÕES', action: () => options() });
     items.push({ label: 'SAIR', action: () => this.quit() });
-    new Menu(this, cx, 84, items);
+    // Com muitos itens o menu sobe um pouco, para não encostar no texto de controles
+    const menuY = items.length > 5 ? 76 : 84;
+    let menu = new Menu(this, cx, menuY, items);
+    const main = () => {
+      menu.destroy();
+      menu = new Menu(this, cx, menuY, items, optionsIndex);
+    };
+    const options = () => {
+      menu.destroy();
+      menu = new Menu(this, cx, 76, optionsItems(main));
+    };
 
     this.add
-      .text(cx, GAME_HEIGHT - 3, CONTROLS.join('\n'), {
+      .text(cx, UI_HEIGHT - 3, CONTROLS.join('\n'), {
         ...TEXT_STYLE,
         fontSize: '5px',
         color: '#94b0c2',
@@ -91,7 +115,7 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.killAll();
     this.children.removeAll(true);
     this.input.keyboard!.removeAllListeners();
-    const cx = GAME_WIDTH / 2;
+    const cx = UI_WIDTH / 2;
     this.add.text(cx, 76, 'ATÉ A PRÓXIMA!', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
     this.add.text(cx, 98, 'Já pode fechar esta aba', { ...TEXT_STYLE, fontSize: '8px', color: '#94b0c2' }).setOrigin(0.5);
     this.add

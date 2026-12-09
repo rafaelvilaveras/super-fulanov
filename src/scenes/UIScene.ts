@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
-import { COLORS, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { COLORS, UI_HEIGHT, UI_WIDTH } from '../config';
 import { POWERS } from '../data/items';
 import { weaponTexture } from '../art/sprites';
-import { WEAPONS, type WeaponId } from '../data/weapons';
+import { SLOT_ORDER, slotRank, WEAPONS, type WeaponId } from '../data/weapons';
+import { UI_CLICK } from '../systems/Input';
+import { HUD_BOSS, type HudBoss } from '../entities/enemies/Abomination';
 import { getMinimap } from '../systems/Minimap';
+import { getSetting, MINIMAP_MODES, setSetting, type MinimapMode } from '../systems/Settings';
 import { fixedCamera } from '../systems/View';
 import {
   FEED,
@@ -17,6 +20,7 @@ import {
   type HudVitals,
 } from '../ui/hud';
 import { TEXT_STYLE } from '../ui/Menu';
+import { isTyping } from '../ui/typing';
 
 /** Evento global para mostrar uma mensagem no HUD: `game.events.emit(TOAST, título, dica?)` */
 export const TOAST = 'toast';
@@ -25,11 +29,19 @@ const BAR_W = 50;
 /** Faixa de armas: caixas de 18 px a cada 20 px, centralizada embaixo */
 const SLOT_W = 18;
 const SLOT_GAP = 20;
-/** Minimapa no canto inferior direito: janela de blocos em volta do jogador (1 px por bloco) */
+/** Minimapa no canto superior direito: janela de blocos em volta do jogador (1 px por bloco) */
 const MINI_W = 48;
 const MINI_H = 28;
-const MINI_X = GAME_WIDTH - 6 - MINI_W;
-const MINI_Y = GAME_HEIGHT - 6 - MINI_H;
+const MINI_X = UI_WIDTH - 6 - MINI_W;
+const MINI_Y = 6;
+/** Botão à esquerda do minimapa: alterna visível → parcial → invisível */
+const BTN = 8;
+const BTN_X = MINI_X - BTN - 3;
+const BTN_Y = MINI_Y;
+/** Transparência do minimapa no modo parcial */
+const PARTIAL_ALPHA = 0.35;
+/** Poderes ativos e lista de abates ficam abaixo do minimapa */
+const RIGHT_COL_Y = MINI_Y + MINI_H + 5;
 /** Mapa inteiro (M): área máxima na tela */
 const FULL_W = 280;
 const FULL_H = 140;
@@ -38,6 +50,9 @@ const FULL_H = 140;
 export class UIScene extends Phaser.Scene {
   private bars!: Phaser.GameObjects.Graphics;
   private hpText!: Phaser.GameObjects.Text;
+  /** Contador de quadros por segundo (canto de baixo, à direita) */
+  private fpsText!: Phaser.GameObjects.Text;
+  private fpsTimer = 0;
   private armorText!: Phaser.GameObjects.Text;
   private weaponText!: Phaser.GameObjects.Text;
   private strip!: Phaser.GameObjects.Graphics;
@@ -52,11 +67,16 @@ export class UIScene extends Phaser.Scene {
   private toastTitle!: Phaser.GameObjects.Text;
   private toastHint!: Phaser.GameObjects.Text;
   private toastTimer?: Phaser.Time.TimerEvent;
+  private bossBar!: Phaser.GameObjects.Graphics;
+  private bossName!: Phaser.GameObjects.Text;
   private miniFrame!: Phaser.GameObjects.Graphics;
   private mini!: Phaser.GameObjects.Image;
   private full!: Phaser.GameObjects.Container;
   private fullMap!: Phaser.GameObjects.Image;
   private fullFrame!: Phaser.GameObjects.Graphics;
+  private miniBtn!: Phaser.GameObjects.Graphics;
+  private miniBtnZone!: Phaser.GameObjects.Zone;
+  private miniMode: MinimapMode = getSetting('minimap');
   private mapKey = '';
   private mapOpen = false;
 
@@ -65,6 +85,12 @@ export class UIScene extends Phaser.Scene {
   }
 
   create() {
+    // A cena é reaproveitada entre partidas: os campos não voltam ao valor inicial sozinhos
+    this.slotTexts = [];
+    this.slotIcons = [];
+    this.feed = [];
+    this.mapKey = '';
+    this.mapOpen = false;
     fixedCamera(this);
     const small = { ...TEXT_STYLE, fontSize: '8px' };
 
@@ -73,53 +99,67 @@ export class UIScene extends Phaser.Scene {
     this.armorText = this.add.text(8 + BAR_W + 4, 13, '', { ...small, color: '#73eff7' });
     this.weaponText = this.add.text(8, 22, '', small);
     this.strip = this.add.graphics();
-    this.matchText = this.add.text(GAME_WIDTH / 2, 4, '', { ...small, align: 'center' }).setOrigin(0.5, 0);
-    this.feedText = this.add.text(GAME_WIDTH - 6, 40, '', { ...small, fontSize: '7px', align: 'right' }).setOrigin(1, 0);
+    this.matchText = this.add.text(UI_WIDTH / 2, 4, '', { ...small, align: 'center' }).setOrigin(0.5, 0);
+    this.fpsText = this.add.text(UI_WIDTH - 3, UI_HEIGHT - 2, '', { ...small, fontSize: '6px', strokeThickness: 2 }).setOrigin(1, 1);
+    this.feedText = this.add.text(UI_WIDTH - 6, RIGHT_COL_Y + 48, '', { ...small, fontSize: '7px', align: 'right' }).setOrigin(1, 0);
     this.board = this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, '', { ...small, align: 'left', backgroundColor: '#1a1c2ccc', padding: { x: 8, y: 6 } })
+      .text(UI_WIDTH / 2, UI_HEIGHT / 2, '', { ...small, align: 'left', backgroundColor: '#1a1c2ccc', padding: { x: 8, y: 6 } })
       .setOrigin(0.5)
       .setVisible(false);
     this.tab = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
-    this.powersText = this.add.text(GAME_WIDTH - 6, 4, '', { ...small, align: 'right' }).setOrigin(1, 0);
-    for (let slot = 1; slot <= 9; slot++) {
+    this.powersText = this.add.text(UI_WIDTH - 6, RIGHT_COL_Y, '', { ...small, align: 'right' }).setOrigin(1, 0);
+    for (const slot of SLOT_ORDER) {
       const x = this.slotX(slot);
-      this.slotIcons.push(this.add.image(x + SLOT_W / 2, GAME_HEIGHT - 11, 'pixel').setVisible(false));
-      this.slotTexts.push(this.add.text(x + 1, GAME_HEIGHT - 16, String(slot), { ...small, fontSize: '5px', strokeThickness: 0 }));
+      this.slotIcons.push(this.add.image(x + SLOT_W / 2, UI_HEIGHT - 11, 'pixel').setScale(0.5).setVisible(false));
+      this.slotTexts.push(this.add.text(x + 1, UI_HEIGHT - 16, String(slot), { ...small, fontSize: '5px', strokeThickness: 0 }));
     }
 
     // Minimapa (a textura é desenhada pela cena do jogo)
     this.miniFrame = this.add.graphics();
     this.mini = this.add.image(MINI_X, MINI_Y, 'pixel').setOrigin(0).setVisible(false);
+    this.miniBtn = this.add.graphics();
+    this.miniBtnZone = this.add
+      .zone(BTN_X - 1, BTN_Y - 1, BTN + 2, BTN + 2)
+      .setOrigin(0)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        this.game.events.emit(UI_CLICK); // o clique não vira tiro
+        this.miniMode = MINIMAP_MODES[(MINIMAP_MODES.indexOf(this.miniMode) + 1) % MINIMAP_MODES.length];
+        setSetting('minimap', this.miniMode);
+      });
     this.fullFrame = this.add.graphics();
     this.fullMap = this.add.image(0, 0, 'pixel').setOrigin(0);
     this.full = this.add
       .container(0, 0, [
-        this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.7).setOrigin(0),
+        this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.7).setOrigin(0),
         this.fullFrame,
         this.fullMap,
-        this.add.text(GAME_WIDTH / 2, 8, 'MAPA', { ...TEXT_STYLE, fontSize: '10px', color: '#ffcd75' }).setOrigin(0.5, 0),
-        this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 8, 'M fecha', { ...small, fontSize: '6px', color: '#94b0c2' }).setOrigin(0.5, 1),
+        this.add.text(UI_WIDTH / 2, 8, 'MAPA', { ...TEXT_STYLE, fontSize: '10px', color: '#ffcd75' }).setOrigin(0.5, 0),
+        this.add.text(UI_WIDTH / 2, UI_HEIGHT - 8, 'M fecha', { ...small, fontSize: '6px', color: '#94b0c2' }).setOrigin(0.5, 1),
       ])
       .setVisible(false);
     this.input.keyboard!.on('keydown-M', () => {
+      if (isTyping()) return;
       this.mapOpen = !this.mapOpen && !!getMinimap();
     });
 
     this.toastTitle = this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 30, '', { ...TEXT_STYLE, fontSize: '12px', color: '#ffcd75' })
+      .text(UI_WIDTH / 2, UI_HEIGHT / 2 - 30, '', { ...TEXT_STYLE, fontSize: '12px', color: '#ffcd75' })
       .setOrigin(0.5);
-    this.toastHint = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 16, '', small).setOrigin(0.5);
+    this.toastHint = this.add.text(UI_WIDTH / 2, UI_HEIGHT / 2 - 16, '', small).setOrigin(0.5);
 
     const onVitals = () => this.drawVitals();
     const onArsenal = () => this.drawArsenal();
     const onPowers = () => this.drawPowers();
     const onMatch = () => this.drawMatch();
+    const onBoss = () => this.drawBoss();
     const onFeed = (text: string) => this.feed.push({ text, until: this.time.now + 5000 });
     const onToast = (title: string, hint = '') => this.showToast(title, hint);
     this.registry.events.on(`changedata-${HUD_VITALS}`, onVitals);
     this.registry.events.on(`changedata-${HUD_ARSENAL}`, onArsenal);
     this.registry.events.on(`changedata-${HUD_POWERS}`, onPowers);
     this.registry.events.on(`changedata-${HUD_MATCH}`, onMatch);
+    this.registry.events.on(`changedata-${HUD_BOSS}`, onBoss);
     this.game.events.on(FEED, onFeed);
     this.game.events.on(TOAST, onToast);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -127,16 +167,45 @@ export class UIScene extends Phaser.Scene {
       this.registry.events.off(`changedata-${HUD_ARSENAL}`, onArsenal);
       this.registry.events.off(`changedata-${HUD_POWERS}`, onPowers);
       this.registry.events.off(`changedata-${HUD_MATCH}`, onMatch);
+      this.registry.events.off(`changedata-${HUD_BOSS}`, onBoss);
       this.game.events.off(FEED, onFeed);
       this.game.events.off(TOAST, onToast);
     });
+    // Barra do chefe: topo, no meio
+    this.bossBar = this.add.graphics();
+    this.bossName = this.add.text(UI_WIDTH / 2, 16, '', { ...small, color: '#e0646a' }).setOrigin(0.5, 0);
     this.drawVitals();
     this.drawArsenal();
     this.drawPowers();
     this.drawMatch();
+    this.drawBoss();
   }
 
-  update() {
+  private drawBoss() {
+    const b = this.registry.get(HUD_BOSS) as HudBoss | null | undefined;
+    const g = this.bossBar.clear();
+    this.bossName.setVisible(!!b);
+    if (!b) return;
+    this.bossName.setText(b.name);
+    const w = 160;
+    const x = (UI_WIDTH - w) / 2;
+    const y = 27;
+    g.fillStyle(0x000000, 0.7).fillRect(x - 1, y - 1, w + 2, 6);
+    g.fillStyle(COLORS.barEmpty).fillRect(x, y, w, 4);
+    g.fillStyle(0xa8323a).fillRect(x, y, (w * b.hp) / b.max, 4);
+    g.fillStyle(0xe0646a).fillRect(x, y, (w * b.hp) / b.max, 1);
+    // marcas das fases (2/3 e 1/3)
+    g.fillStyle(0x000000, 0.8).fillRect(x + w / 3, y, 1, 4).fillRect(x + (2 * w) / 3, y, 1, 4);
+  }
+
+  update(_time: number, delta: number) {
+    // FPS: atualiza 4 vezes por segundo (verde ≥ 55, amarelo ≥ 30, vermelho abaixo)
+    this.fpsTimer -= delta;
+    if (this.fpsTimer <= 0) {
+      this.fpsTimer = 250;
+      const fps = Math.round(this.game.loop.actualFps);
+      this.fpsText.setText(`${fps} FPS`).setColor(fps >= 55 ? '#38b764' : fps >= 30 ? '#ffcd75' : '#b13e53');
+    }
     // Lista de abates: some cada linha depois de 5 s (no máximo 4 na tela)
     const now = this.time.now;
     this.feed = this.feed.filter((f) => f.until > now).slice(-4);
@@ -152,9 +221,13 @@ export class UIScene extends Phaser.Scene {
       this.mapOpen = false;
       this.mini.setVisible(false);
       this.miniFrame.clear();
+      this.miniBtn.clear();
+      this.miniBtnZone.setVisible(false).disableInteractive();
       this.full.setVisible(false);
       return;
     }
+    this.miniBtnZone.setVisible(true).setInteractive({ useHandCursor: true });
+    this.drawMiniButton();
     if (mm.key !== this.mapKey) {
       this.mapKey = mm.key;
       this.mini.setTexture(mm.key);
@@ -162,8 +235,8 @@ export class UIScene extends Phaser.Scene {
       // Mapa inteiro (na campanha, o mundo todo): maior escala inteira que cabe, centralizado
       const { fullW: w, fullH: h } = mm;
       const scale = Math.max(1, Math.floor(Math.min(FULL_W / w, FULL_H / h)));
-      const x = Math.round((GAME_WIDTH - w * scale) / 2);
-      const y = Math.round((GAME_HEIGHT - h * scale) / 2);
+      const x = Math.round((UI_WIDTH - w * scale) / 2);
+      const y = Math.round((UI_HEIGHT - h * scale) / 2);
       this.fullMap.setScale(scale).setPosition(x, y);
       this.fullFrame.clear().lineStyle(1, 0x94b0c2).strokeRect(x - 1.5, y - 1.5, w * scale + 3, h * scale + 3);
     }
@@ -176,15 +249,28 @@ export class UIScene extends Phaser.Scene {
     const cy = Phaser.Math.Clamp(Math.round(mm.focusY - ch / 2), 0, mm.h - ch);
     const ox = MINI_X + Math.floor((MINI_W - cw) / 2);
     const oy = MINI_Y + Math.floor((MINI_H - ch) / 2);
-    this.mini.setCrop(cx, cy, cw, ch).setPosition(ox - cx, oy - cy).setVisible(!this.mapOpen);
+    const show = !this.mapOpen && this.miniMode !== 'hidden';
+    const alpha = this.miniMode === 'partial' ? PARTIAL_ALPHA : 1;
+    this.mini.setCrop(cx, cy, cw, ch).setPosition(ox - cx, oy - cy).setVisible(show).setAlpha(alpha);
     this.miniFrame
       .clear()
       .fillStyle(0x000000, 0.5)
       .fillRect(MINI_X, MINI_Y, MINI_W, MINI_H)
       .lineStyle(1, 0x94b0c2, 0.8)
       .strokeRect(MINI_X - 0.5, MINI_Y - 0.5, MINI_W + 1, MINI_H + 1)
-      .setVisible(!this.mapOpen);
+      .setVisible(show)
+      .setAlpha(alpha);
     this.full.setVisible(this.mapOpen);
+  }
+
+  /** Ícone do botão do minimapa: quadrado cheio (visível), metade (parcial) ou só a borda (invisível) */
+  private drawMiniButton() {
+    const g = this.miniBtn.clear().setVisible(!this.mapOpen);
+    g.fillStyle(0x000000, 0.6).fillRect(BTN_X, BTN_Y, BTN, BTN);
+    g.lineStyle(1, 0x94b0c2, 0.9).strokeRect(BTN_X + 0.5, BTN_Y + 0.5, BTN - 1, BTN - 1);
+    const inner = BTN - 4;
+    if (this.miniMode === 'visible') g.fillStyle(0x94b0c2).fillRect(BTN_X + 2, BTN_Y + 2, inner, inner);
+    else if (this.miniMode === 'partial') g.fillStyle(0x94b0c2, 0.45).fillRect(BTN_X + 2, BTN_Y + 2, inner, inner);
   }
 
   private drawMatch() {
@@ -209,7 +295,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private slotX(slot: number) {
-    return GAME_WIDTH / 2 - (9 * SLOT_GAP) / 2 + (slot - 1) * SLOT_GAP;
+    return UI_WIDTH / 2 - (SLOT_ORDER.length * SLOT_GAP) / 2 + (slotRank(slot) - 1) * SLOT_GAP;
   }
 
   private drawVitals() {
@@ -245,20 +331,22 @@ export class UIScene extends Phaser.Scene {
     this.slotTexts.forEach((t) => t.setVisible(show));
     this.slotIcons.forEach((i) => i.setVisible(false));
     if (!show) return;
-    for (let slot = 1; slot <= 9; slot++) {
+    for (const slot of SLOT_ORDER) {
       const w = a.weapons.find((x) => WEAPONS[x.id].slot === slot);
       const x = this.slotX(slot);
-      const y = GAME_HEIGHT - 17;
+      const y = UI_HEIGHT - 17;
       g.fillStyle(0x000000, 0.6).fillRect(x, y, SLOT_W, 12);
       if (w) this.showIcon(slot, w.id, w.ammo > 0);
       if (w?.id === a.current) g.lineStyle(1, 0xffcd75).strokeRect(x - 0.5, y - 0.5, SLOT_W + 1, 13);
-      this.slotTexts[slot - 1].setColor(w ? '#f4f4f4' : '#566c86');
+      this.slotTexts[slotRank(slot) - 1].setColor(w ? '#f4f4f4' : '#566c86');
     }
   }
 
   /** Ícone da arma na caixa */
   private showIcon(slot: number, id: WeaponId, hasAmmo: boolean) {
-    const icon = this.slotIcons[slot - 1].setTexture(weaponTexture(id)).setVisible(true);
+    const icon = this.slotIcons[slotRank(slot) - 1].setTexture(weaponTexture(id)).setVisible(true);
+    // Armas têm tamanhos diferentes: encolhe para caber na caixa
+    icon.setScale(Math.min(0.5, (SLOT_W - 2) / icon.width, 10 / icon.height));
     icon.setAlpha(hasAmmo ? 1 : 0.3);
   }
 
