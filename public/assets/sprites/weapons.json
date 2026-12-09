@@ -1,0 +1,122 @@
+{
+  "saw": {
+    "pivot": [
+      2,
+      6
+    ],
+    "forend": [
+      5,
+      1.4
+    ],
+    "width": 26,
+    "height": 12
+  },
+  "mg": {
+    "pivot": [
+      10,
+      6
+    ],
+    "forend": [
+      19,
+      5.4
+    ],
+    "width": 33,
+    "height": 13
+  },
+  "shotgun": {
+    "pivot": [
+      9,
+      3
+    ],
+    "forend": [
+      18,
+      3.8
+    ],
+    "width": 33,
+    "height": 8
+  },
+  "dshotgun": {
+    "pivot": [
+      10,
+      4
+    ],
+    "forend": [
+      17,
+      5
+    ],
+    "width": 30,
+    "height": 9
+  },
+  "grenade": {
+    "pivot": [
+      8,
+      6
+    ],
+    "forend": [
+      17.5,
+      8.6
+    ],
+    "width": 26,
+    "height": 12
+  },
+  "rocket": {
+    "pivot": [
+      14,
+      8
+    ],
+    "forend": [
+      22.3,
+      10.6
+    ],
+    "width": 41,
+    "height": 13
+  },
+  "lightning": {
+    "pivot": [
+      4,
+      5
+    ],
+    "forend": [
+      10,
+      5.4
+    ],
+    "width": 25,
+    "height": 10
+  },
+  "rail": {
+    "pivot": [
+      9,
+      7
+    ],
+    "forend": [
+      20,
+      7.8
+    ],
+    "width": 35,
+    "height": 12
+  },
+  "plasma": {
+    "pivot": [
+      4,
+      7
+    ],
+    "forend": [
+      11,
+      7.8
+    ],
+    "width": 21,
+    "height": 12
+  },
+  "disintegrator": {
+    "pivot": [
+      6,
+      7
+    ],
+    "forend": [
+      12,
+      8.6
+    ],
+    "width": 27,
+    "height": 14
+  }
+}

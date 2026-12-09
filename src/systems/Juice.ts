@@ -28,6 +28,6 @@ export function wireJuice(scene: Phaser.Scene, combat: Combat | null, fx: Fx, pl
     if (target === player || hit.attacker !== player) return;
     if (!died) return hit.head ? sfx.headshot() : sfx.enemyHit();
     sfx.enemyDie();
-    if (target.fxColor !== undefined) fx.burst(target.body.center.x, target.body.center.y, target.fxColor);
+    if (target.fxColor !== undefined && target.blood === undefined) fx.burst(target.body.center.x, target.body.center.y, target.fxColor);
   });
 }
