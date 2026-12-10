@@ -16203,6 +16203,63 @@
               "value": "claustro"
             }
           ]
+        },
+        {
+          "id": 49,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 3280,
+          "y": 288,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 50,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 3472,
+          "y": 928,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 51,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 4400,
+          "y": 992,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
         }
       ]
     }
@@ -16222,5 +16279,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 49
+  "nextobjectid": 52
 }

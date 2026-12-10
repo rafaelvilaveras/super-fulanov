@@ -337,7 +337,8 @@ export class UIScene extends Phaser.Scene {
     // Faixa reduzida: um tracinho por arma (dourado e mais alto = em mãos; apagado = sem munição; quase invisível = não tem)
     if (a.weapons.length > 1) {
       for (const slot of SLOT_ORDER) {
-        const w = a.weapons.find((x) => WEAPONS[x.id].slot === slot);
+        // Tecla com duas armas (Pistola e Serra): mostra a que está em mãos
+        const w = a.weapons.find((x) => WEAPONS[x.id].slot === slot && x.id === a.current) ?? a.weapons.find((x) => WEAPONS[x.id].slot === slot);
         const x = this.tickX(slot);
         if (w?.id === a.current) g.fillStyle(0xffcd75, 0.95).fillRect(x, UI_HEIGHT - 4, TICK_W, 3);
         else if (w) g.fillStyle(w.ammo > 0 ? 0x94b0c2 : 0x566c86, 0.7).fillRect(x, UI_HEIGHT - 3, TICK_W, 2);

@@ -18913,6 +18913,44 @@
               "value": "fosso"
             }
           ]
+        },
+        {
+          "id": 50,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 3152,
+          "y": 256,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 51,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 4560,
+          "y": 1152,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
         }
       ]
     }
@@ -18932,5 +18970,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 50
+  "nextobjectid": 52
 }

@@ -43,6 +43,8 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
   const highOk = new Set();
   /** Células dos portões: ficam vazias no mapa (quem bloqueia é o portão, que some ao abrir) */
   const gateCells = [];
+  /** Água no nível mais alto que alcança [x, y, w, h] (tiles): para o alcance das vigas */
+  const waterRects = [];
 
   const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
   const fill = (x, y, cw, ch, v) => {
@@ -73,6 +75,8 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
         let x1 = x;
         while (grid[y][x1 + 1] === BEAM) x1++;
         if (highOk.has(`${x},${y}`)) continue;
+        // Viga sobre a água (em qualquer nível que ela chegue), até 2 tiles acima: sobe-se saltando da superfície
+        if (waterRects.some(([wx, wy, ww, wh]) => x1 >= wx && x <= wx + ww - 1 && y + 2 >= wy && y < wy + wh)) continue;
         let best = Infinity;
         const side = doubleJump ? 5 : 3;
         for (let i = x - side; i <= x1 + side; i++) {
@@ -145,6 +149,27 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
     secret(x, y, cw, ch) { rect('secret', 'secret', x, y, cw, ch); return m; },
     /** Parede falsa: desenhada como parede, mas atravessável (entrada de segredo) */
     fakewall(x, y, cw, ch) { fill(x, y, cw, ch, SOLID); rect('fakewall', 'fakewall', x, y, cw, ch); return m; },
+    // ---------- Ato 2 (Cidade afogada) ----------
+    /** Parede de coral: bloco sólido que só a investida quebra (bloqueio de vai e volta do Ato 2) */
+    coral(x, y, cw, ch) { fill(x, y, cw, ch, SOLID); rect('coral', 'coral', x, y, cw, ch); return m; },
+    /**
+     * Água: dentro dela a queda é lenta e dá para nadar (pulos seguidos); com a cabeça embaixo, gasta o fôlego.
+     * `y` = superfície no começo; o fundo fica em y + ch. Com `id` e `to` (linha), a superfície vai para `to`:
+     * por alavanca/runa com esse id (comporta: fica assim) ou, com `rise` (tiles/s), por gatilho (maré que sobe
+     * atrás do jogador; volta ao começo quando ele morre).
+     */
+    water(x, y, cw, ch, { id = '', to = y, rise = 0 } = {}) {
+      if (id && to === y) throw new Error(`${key}: água ${id} sem nível novo (to)`);
+      waterRects.push([x, Math.min(y, to), cw, y + ch - Math.min(y, to)]);
+      rect('water', id || 'water', x, y, cw, ch, id ? [str('id', id), num('to', to * T), num('rise', rise * T)] : []);
+      return m;
+    },
+    /** Gatilho: entrar no retângulo aciona `target` (a maré com esse id começa a subir) */
+    trigger(target, x, y, cw, ch) { rect('trigger', target, x, y, cw, ch, [str('target', target)]); return m; },
+    /** Respiradouro: coluna de bolhas que enche o fôlego de quem passa nela */
+    vent(x, y) { needs('respiradouro', x, y); point('vent', 'vent', x, y); return m; },
+    /** Corrente forte (px/s): empurra o jogador; só a investida atravessa contra ela */
+    current(x, y, cw, ch, { vx = 0, vy = 0 } = {}) { rect('current', 'current', x, y, cw, ch, [num('vx', vx), num('vy', vy)]); return m; },
     /** Chave: abre portões que pedem esta cor */
     key(color, x, y) { needs(`chave ${color}`, x, y, false); point('key', color, x, y, [str('color', color)]); return m; },
     /**
@@ -179,6 +204,23 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
     build() {
       // Parede desenhada no lugar do portão (antes ou depois dele) seguraria o jogador com o portão aberto
       for (const [x, y, ch] of gateCells) fill(x, y, 1, ch, EMPTY);
+      // Pacote de munição geral em toda sala secreta: no chão livre mais perto do prêmio (sem espaço, fica sem)
+      for (const s of objects.filter((o) => o.type === 'secret')) {
+        const [sx, sy, sw, sh] = s.cell;
+        const inRect = (o) => o.point && o.cell[0] >= sx && o.cell[0] < sx + sw && o.cell[1] >= sy && o.cell[1] < sy + sh;
+        if (objects.some((o) => inRect(o) && o.name === 'ammoPack')) continue; // build() chamado de novo
+        const used = new Set(objects.filter((o) => o.point).map((o) => `${o.cell[0]},${o.cell[1]}`));
+        const prize = objects.find((o) => inRect(o) && o.type === 'powerup');
+        const spots = [];
+        for (let y = sy; y < sy + sh; y++)
+          for (let x = sx; x < sx + sw; x++)
+            if (!STANDABLE.has(at(x, y)) && STANDABLE.has(at(x, y + 1)) && !used.has(`${x},${y}`)) spots.push([x, y]);
+        if (!spots.length) continue;
+        const d = ([x, y]) => (prize ? Math.abs(x - prize.cell[0]) + Math.abs(y - prize.cell[1]) : 0);
+        spots.sort((a, b) => d(a) - d(b));
+        const [x, y] = spots[0];
+        point('item', 'ammoPack', x, y, [str('id', 'ammoPack')]);
+      }
       checks.forEach((c) => c());
       const has = (type, fn) => objects.some((o) => o.type === type && fn(o));
       const prop = (o, name) => o.properties.find((p) => p.name === name)?.value;
@@ -191,7 +233,11 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
       }
       for (const o of objects.filter((o) => o.type === 'lever' || o.type === 'rune')) {
         const target = prop(o, 'target');
-        if (!has('gate', (g) => prop(g, 'id') === target)) throw new Error(`${key}: ${o.type} aponta para o portão ${target}, que não existe`);
+        if (!has('gate', (g) => prop(g, 'id') === target) && !has('water', (g) => prop(g, 'id') === target)) throw new Error(`${key}: ${o.type} aponta para ${target}, que não existe (portão ou água)`);
+      }
+      for (const o of objects.filter((o) => o.type === 'trigger')) {
+        const target = prop(o, 'target');
+        if (!has('water', (g) => prop(g, 'id') === target && prop(g, 'rise') > 0)) throw new Error(`${key}: gatilho aponta para a maré ${target}, que não existe`);
       }
       if (!objects.some((o) => o.type === 'spawn')) throw new Error(`${key}: sem spawn`);
       const bossGates = objects.some((o) => o.type === 'gate' && prop(o, 'boss'));

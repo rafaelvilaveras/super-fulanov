@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { weaponTexture } from '../art/sprites';
 import type { Hit, Target } from '../combat/types';
-import { TILE, tileFrame } from '../data/tiles';
+import { TILE, tileFrame, tileSheet, torchAnim } from '../data/tiles';
 import type { WeaponId } from '../data/weapons';
 import { sfx } from '../systems/Audio';
 import { GLOW_DEPTH, lightingOf } from '../systems/Lighting';
@@ -14,6 +14,8 @@ export const KEY_COLORS: Record<string, { tint: number; name: string }> = {
   ferro: { tint: 0xb0b8c4, name: 'CHAVE DE FERRO' },
   osso: { tint: 0xe8e0c8, name: 'CHAVE DE OSSO' },
   sangue: { tint: 0xd02a30, name: 'CHAVE DE SANGUE' },
+  coral: { tint: 0xff7a5c, name: 'CHAVE DE CORAL' },
+  perola: { tint: 0xd8f4f0, name: 'CHAVE DE PÉROLA' },
 };
 
 /** Destaque de "atire/acione aqui" (alavancas, olhos rúnicos, paredes rachadas): vermelho que pulsa por cima da escuridão */
@@ -52,7 +54,7 @@ const VEIL_FADE_MS = 700;
 export function addSecretVeil(scene: Phaser.Scene, area: Area, tile: number) {
   const veil = scene.add.container(0, 0).setDepth(SECRET_VEIL_DEPTH);
   for (let y = area.y; y < area.y + area.h; y += tile)
-    for (let x = area.x; x < area.x + area.w; x += tile) veil.add(scene.add.image(x + tile / 2, y + tile / 2, 'tiles', tileFrame(TILE.SOLID)));
+    for (let x = area.x; x < area.x + area.w; x += tile) veil.add(scene.add.image(x + tile / 2, y + tile / 2, tileSheet(), tileFrame(TILE.SOLID)));
   return veil;
 }
 
@@ -92,7 +94,7 @@ export class Gate extends Phaser.GameObjects.TileSprite {
     /** Papel na luta com o chefe: 'entry' começa aberto e fecha na luta; 'exit' abre quando o chefe morre */
     readonly boss = '',
   ) {
-    super(scene, area.x + area.w / 2, area.y, area.w, area.h, 'tiles', tileFrame(TILE.GRATE));
+    super(scene, area.x + area.w / 2, area.y, area.w, area.h, tileSheet(), tileFrame(TILE.GRATE));
     this.setOrigin(0.5, 0);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
@@ -262,7 +264,7 @@ const TORCH_LIGHT_R = 150;
 const TORCH_GLOW_R = 90;
 
 export function addTorch(scene: Phaser.Scene, x: number, y: number) {
-  scene.add.sprite(x, y, 'tiles', tileFrame(TILE.TORCH)).setOrigin(0.5, 1).play('torch-burn');
+  scene.add.sprite(x, y, tileSheet(), tileFrame(TILE.TORCH)).setOrigin(0.5, 1).play(torchAnim());
   // Brilho quente por cima da escuridão; o buraco de luz em si vem do Lighting
   const glow = scene.add
     .image(x, y - 22, 'glow')

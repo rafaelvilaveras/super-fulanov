@@ -4,6 +4,7 @@ import { ArenaScene } from './scenes/ArenaScene';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { LevelEndScene } from './scenes/LevelEndScene';
+import { ActIntroScene } from './scenes/ActIntroScene';
 import { CheatScene } from './scenes/CheatScene';
 import { GameScene } from './scenes/GameScene';
 import { LobbyScene } from './scenes/LobbyScene';
@@ -35,5 +36,5 @@ new Phaser.Game({
     default: 'arcade',
     arcade: { gravity: { x: 0, y: GRAVITY }, debug: false },
   },
-  scene: [BootScene, PreloadScene, TitleScene, GameScene, LobbyScene, TrainingScene, ArenaScene, UIScene, PauseScene, GameOverScene, LevelEndScene, ScoreScene, CheatScene],
+  scene: [BootScene, PreloadScene, TitleScene, GameScene, LobbyScene, TrainingScene, ArenaScene, UIScene, PauseScene, GameOverScene, LevelEndScene, ScoreScene, CheatScene, ActIntroScene],
 });

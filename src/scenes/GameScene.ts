@@ -5,8 +5,8 @@ import { PLAYER, ZOOM } from '../config';
 import { CAMPAIGN_WEAPONS } from '../data/campaign';
 import { ITEMS } from '../data/items';
 import { POWERUPS } from '../data/powerups';
-import { START } from '../data/rooms';
-import { Abomination, createEnemy, HUD_BOSS, type Enemy, type EnemyContext } from '../entities/enemies';
+import { actOf, START } from '../data/rooms';
+import { Abomination, createEnemy, HUD_BOSS, TideMother, Enemy, type EnemyContext } from '../entities/enemies';
 import { applyItem, itemName, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { PowerUp } from '../entities/PowerUp';
@@ -25,18 +25,25 @@ import {
   addPowerup,
   applyWeaponLevels,
   armorLevel,
+  enterRoomAct,
   getHp,
   resetUpgrades,
+  grantAllUpgrades,
   getMaxHp,
   hasPowerup,
   getExplored,
   saveGame,
+  markGameCleared,
+  ngDamageMult,
+  ngEnemyHpMult,
+  ngPlus,
   setHp,
   setMaxHp,
 } from '../systems/State';
+import { WEAPON_IDS } from '../art/sprites';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
-import { WEAPON_LEVEL_MULT, weaponName, type WeaponId } from '../data/weapons';
+import { inAct, MAGIC, setWeaponAct, WEAPON_LEVEL_MULT, weaponName, type WeaponId } from '../data/weapons';
 import { TOAST } from './UIScene';
 
 /** Invencibilidade depois de levar tiro, só na campanha (no PvP não vale) */
@@ -67,6 +74,12 @@ export class GameScene extends Phaser.Scene {
 
   create(data: Partial<RoomTarget>) {
     const target: RoomTarget = data.room ? (data as RoomTarget) : START;
+    // Primeira entrada no Ato 2: perde armas e upgrades (antes de criar o jogador) e mostra o texto da queda
+    const actStart = enterRoomAct(this.registry, target.room);
+    // Ato 2: as armas viram magias (nomes, desenhos e números); fora da campanha volta tudo ao Ato 1
+    const act = actOf(target.room);
+    setWeaponAct(act);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setWeaponAct(1));
     const room = buildRoom(this, target.room);
     // Antes do Level: as tochas registram a luz na criação
     const lighting = new Lighting(this, DARKNESS.campaign);
@@ -95,20 +108,30 @@ export class GameScene extends Phaser.Scene {
       maxHp: getMaxHp(this.registry),
       hp: getHp(this.registry),
       doubleJump: hasPowerup(this.registry, 'doubleJump'),
+      dash: hasPowerup(this.registry, 'dash'),
       hitGraceMs: HIT_GRACE_MS,
+      // Ato 1 começa com a Pistola; no Ato 2, só o Chicote
+      weapons: act === 2 ? ['saw'] : ['pistol'],
     });
     lighting.followPlayer(this.player);
-    this.player.arsenal.useDefs(CAMPAIGN_WEAPONS);
+    this.player.act = act;
+    // Novo Jogo+: inimigos com mais vida e batendo mais forte a cada volta
+    const ng = ngPlus(this.registry);
+    this.player.damageTakenMult = ngDamageMult(ng);
+    Enemy.hpMult = ngEnemyHpMult(ng);
+    this.player.arsenal.useDefs(act === 2 ? MAGIC : CAMPAIGN_WEAPONS);
     // Armas pegas na campanha voltam com o jogador (morrer não tira as armas).
     // Munição infinita vira null no JSON do save: volta como a munição inicial da arma.
     for (const [id, ammo] of Object.entries(campaignArsenal(this.registry))) {
+      if (!inAct(id as WeaponId, act)) continue;
       if (!this.player.arsenal.has(id as WeaponId)) this.player.arsenal.give(id as WeaponId, ammo ?? undefined);
     }
     // Upgrades (Mk II achado, 100% da fase)
     applyWeaponLevels(this.registry, this.player.arsenal);
 
     // Munição e vida espalhadas pela fase (voltam ao recomeçar do checkpoint)
-    for (const i of room.items) this.addPickup(i.id, i.x, i.y);
+    // (os pacotes de munição dos segredos vêm depois do Level, que sabe se já foram pegos)
+    for (const i of room.items) if (ITEMS[i.id]?.kind !== 'ammoAll') this.addPickup(i.id, i.x, i.y);
     // Chegou pela esquerda da sala → olha para a direita, e vice-versa
     this.player.facing = spawn.x < map.widthInPixels / 2 ? 1 : -1;
     this.player.once('died', () => this.onPlayerDied());
@@ -128,6 +151,20 @@ export class GameScene extends Phaser.Scene {
         vitals.maxHp = getMaxHp(this.registry);
         vitals.reset(Math.min(vitals.hp, vitals.maxHp));
       },
+      grantWeapons: () => {
+        const { arsenal } = this.player;
+        // 999 em todas (a Serra/Chicote continua infinita)
+        for (const id of WEAPON_IDS) if (inAct(id, act)) arsenal.setAmmo(id, arsenal.defOf(id).maxAmmo === Infinity ? Infinity : 999);
+        // Guarda no registry (vai no save no próximo checkpoint)
+        this.registry.set('arsenal', Object.fromEntries(arsenal.list().map((w) => [w.id, w.ammo])));
+      },
+      grantUpgrades: () => {
+        grantAllUpgrades(this.registry);
+        this.player.canDoubleJump = this.player.canDash = true;
+        const { vitals } = this.player;
+        vitals.maxHp = getMaxHp(this.registry);
+        vitals.reset(vitals.maxHp);
+      },
     });
     wireJuice(this, this.combat, this.fx, this.player);
     // Hitstop: o mundo congela um instante quando um monstro morre ou o jogador leva um golpe forte
@@ -138,13 +175,19 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Mecânicas de nível: tochas, portões, alavancas, runas, chaves, armas, jump pads, perigos, saída, chefe
-    let boss: Abomination | null = null;
+    let boss: Abomination | TideMother | null = null;
     this.registry.set(HUD_BOSS, null);
     this.level = new Level(this, room, target.room, this.player, this.combat, this.fx, {
       exit: (to) => this.finishLevel(to),
       bossStart: (arena) => boss?.wake(arena),
       reveal: (x, y, open) => this.reveal(x, y, open),
     });
+
+    // Pacotes de munição geral (salas secretas): uma vez só
+    for (const i of room.items) {
+      const id = `pack@${i.x},${i.y}`;
+      if (ITEMS[i.id]?.kind === 'ammoAll' && !this.level.isTaken(id)) this.addPickup(i.id, i.x, i.y, () => this.level.markTaken(id));
+    }
 
     // Inimigos (o chefe já vencido nesta fase não volta)
     const enemies = this.physics.add.group();
@@ -166,10 +209,10 @@ export class GameScene extends Phaser.Scene {
       return enemy;
     };
     for (const e of room.enemies) {
-      if (e.kind === 'abomination' && this.level.bossDone) continue;
+      if ((e.kind === 'abomination' || e.kind === 'tidemother') && this.level.bossDone) continue;
       const enemy = addEnemy(e.kind, e.x, e.y);
       enemy?.once('died', () => this.level.addKill(enemyId(e)));
-      if (enemy instanceof Abomination) {
+      if (enemy instanceof Abomination || enemy instanceof TideMother) {
         boss = enemy;
         enemy.once('died', () => this.level.bossDefeated());
       }
@@ -218,6 +261,16 @@ export class GameScene extends Phaser.Scene {
       .startFollow(this.player, true, 0.15, 0.15)
       .setDeadzone(48, 32);
     fadeInRoom(this);
+    if (actStart) {
+      this.transitioning = true;
+      this.physics.pause();
+      this.scene.launch('ActIntro', {
+        done: () => {
+          this.transitioning = false;
+          this.physics.resume();
+        },
+      });
+    }
     startMusic(0);
   }
 
@@ -242,12 +295,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Item no chão (munição/vida da fase ou derrubado por monstro); some ao ser pego */
-  private addPickup(id: string, x: number, y: number) {
+  private addPickup(id: string, x: number, y: number, onTake?: () => void) {
     if (!ITEMS[id]) return;
     const item = new Pickup(this, x, y, id);
     this.physics.add.overlap(this.player, item, () => {
       if (!item.available || this.player.dead || !applyItem(item.def, this.player)) return;
       item.setAvailable(false);
+      onTake?.();
       sfx.pickup();
       this.fx.popText(item.x, item.y - 10, itemName(item.def), '#ffcd75');
     });
@@ -264,6 +318,7 @@ export class GameScene extends Phaser.Scene {
       vitals.reset(vitals.maxHp);
     }
     if (item.id === 'doubleJump') this.player.canDoubleJump = true;
+    if (item.id === 'dash') this.player.canDash = true;
     if (item.def.kind === 'armorUp') this.player.setArmorLevel(armorLevel(this.registry));
     if (item.def.kind === 'weaponUp' && item.def.weapon) {
       // O aviso diz o nível em que a arma ficou (os 100% da fase podem já ter dado o Mk II)
@@ -343,6 +398,7 @@ export class GameScene extends Phaser.Scene {
     this.physics.pause();
     sfx.save();
     if (to) saveGame(this.registry, to, 'start');
+    else markGameCleared(); // venceu o jogo: o título oferece o NOVO JOGO+
     this.scene.launch('LevelEnd', { room: this.roomKey, to, stats: this.level.stats() });
   }
 

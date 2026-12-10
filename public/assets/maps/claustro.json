@@ -16931,6 +16931,44 @@
               "value": "covil"
             }
           ]
+        },
+        {
+          "id": 54,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 2064,
+          "y": 96,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 55,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 880,
+          "y": 1024,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
         }
       ]
     }
@@ -16950,5 +16988,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 54
+  "nextobjectid": 56
 }

@@ -1,16 +1,9 @@
 import Phaser from 'phaser';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
 import { sfx } from '../../systems/Audio';
-import type { Area } from '../../systems/Rooms';
-import { Enemy, type EnemyContext } from './Enemy';
-
-/** HUD do chefe (registry): nome e vida; null quando não há luta */
-export const HUD_BOSS = 'hudBoss';
-export interface HudBoss {
-  name: string;
-  hp: number;
-  max: number;
-}
+import { type EnemyContext } from './Enemy';
+import { FormBoss, type KnightForm, type SpecterForm } from './FormBoss';
+export { HUD_BOSS, type HudBoss } from './FormBoss';
 
 type Attack = 'slam' | 'vomit' | 'charge' | 'summon' | 'rain';
 
@@ -18,34 +11,62 @@ type Attack = 'slam' | 'vomit' | 'charge' | 'summon' | 'rain';
  * A Abominação, chefe da campanha. Dorme até `wake` (gatilho da arena).
  * Fase 1 (vida > 66%): pancada com onda de choque no chão, vômito de ácido em leque, investida.
  * Fase 2 (> 33%): mais rápida e invoca larvas. Fase 3: enfurecida, faz desabar pedras do teto.
+ * Ao zerar a vida vira o Espectro (forma 2) e depois o Cavaleiro (forma 3), cada um com a barra cheia (FormBoss).
  */
-export class Abomination extends Enemy {
-  protected instakillImmune = true;
-  private awake = false;
-  private busy = false;
-  private cooldown = 1500;
+export class Abomination extends FormBoss {
   private last: Attack | null = null;
   private phase = 1;
   private charging = false;
-  private arena: Area | null = null;
-  private minions: Enemy[] = [];
+  protected readonly bossName = MONSTERS.abomination.name;
+  protected readonly specter: SpecterForm = {
+    name: 'O ESPECTRO DA ABOMINAÇÃO',
+    anim: 'abomspecter',
+    cast: 'cast',
+    scale: 1,
+    body: [44, 80],
+    tint: 0xffffff,
+    hp: 1000,
+    damage: 30,
+    shot: MONSTER_ATTACKS.orb,
+    ringShot: { ...MONSTER_ATTACKS.orb, speed: 220 },
+    color: 0x9a6aff,
+  };
+  protected readonly knight: KnightForm = {
+    name: 'O CAVALEIRO DA ABOMINAÇÃO',
+    anim: 'abomknight',
+    walk: 'walk',
+    windup: 'windup',
+    slash: 'slash',
+    scale: 1,
+    body: [34, 88],
+    tint: 0xffffff,
+    hp: 1300,
+    damage: 30,
+    slashDamage: 40,
+    reach: 100,
+    speed: 130,
+    wave: MONSTER_ATTACKS.shock,
+    block: 0.35,
+    // A armadura conduz o Raio, como a do Cavaleiro Caído (aqui x2)
+    weakTo: { weapon: 'lightning', mult: 2 },
+    color: 0xff5040,
+  };
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'abomination', ctx);
     this.play('abomination-idle');
   }
 
-  /** Começa a luta (o gatilho da arena chama) */
-  wake(arena: Area) {
-    if (this.awake) return;
-    this.awake = true;
-    this.arena = arena;
-    this.roar();
-    this.updateHud();
+  /** Morreu ou já virou outra forma: os ataques agendados da forma 1 param */
+  private get gone() {
+    return this.dead || this.form !== 1;
   }
 
-  protected think(_t: number, delta: number) {
-    if (!this.awake) return;
+  protected onWake() {
+    this.roar();
+  }
+
+  protected thinkBase(_t: number, delta: number) {
     if (!this.busy) {
       this.face();
       // Entre os ataques, anda devagar na direção do jogador
@@ -76,7 +97,7 @@ export class Abomination extends Enemy {
     const fast = 1 - (this.phase - 1) * 0.18; // fases seguintes avisam menos
     const done = (rest: number) =>
       t.delayedCall(rest, () => {
-        if (this.dead) return;
+        if (this.gone) return;
         this.busy = false;
         this.cooldown = [1300, 1000, 750][this.phase - 1];
         this.play('abomination-idle');
@@ -87,7 +108,7 @@ export class Abomination extends Enemy {
       case 'slam':
         this.play('abomination-raise');
         t.delayedCall(650 * fast, () => {
-          if (this.dead) return;
+          if (this.gone) return;
           this.play('abomination-slam');
           this.scene.cameras.main.shake(300, 0.012);
           sfx.explode(true);
@@ -97,7 +118,7 @@ export class Abomination extends Enemy {
           if (this.phase >= 3) {
             // fase 3: segunda pancada, atrasada
             t.delayedCall(500, () => {
-              if (this.dead) return;
+              if (this.gone) return;
               this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x + 60, y, 0);
               this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x - 60, y, Math.PI);
             });
@@ -109,7 +130,7 @@ export class Abomination extends Enemy {
       case 'vomit':
         this.play('abomination-vomit');
         t.delayedCall(500 * fast, () => {
-          if (this.dead) return;
+          if (this.gone) return;
           const n = this.phase >= 2 ? 7 : 5;
           for (let i = 0; i < n; i++) {
             const deg = -80 + (i * 70) / (n - 1); // de quase vertical até 10° acima do horizonte
@@ -124,11 +145,11 @@ export class Abomination extends Enemy {
       case 'charge':
         this.setTint(0xff5050);
         t.delayedCall(700 * fast, () => {
-          if (this.dead) return;
+          if (this.gone) return;
           this.restoreTint();
           this.charging = true;
           this.contactDamage = Math.round(MONSTERS.abomination.damage * 1.3);
-          t.delayedCall(2200, () => this.charging && this.endCharge(false));
+          t.delayedCall(2200, () => this.charging && !this.gone && this.endCharge(false));
         });
         break;
       // Invoca larvas dos lados da arena
@@ -175,7 +196,7 @@ export class Abomination extends Enemy {
     }
     // Atordoada um instante depois da investida: janela para punir
     this.scene.time.delayedCall(hitWall ? 1100 : 400, () => {
-      if (this.dead) return;
+      if (this.gone) return;
       this.busy = false;
       this.cooldown = 600;
     });
@@ -199,34 +220,23 @@ export class Abomination extends Enemy {
     sfx.death();
   }
 
-  takeHit(hit: Parameters<Enemy['takeHit']>[0]) {
-    if (!this.awake || this.dead) return false; // dormindo: não leva dano
-    const died = super.takeHit(hit);
-    this.updateHud();
+  protected onBaseDamaged() {
     const ratio = this.hp / this.maxHp;
     const phase = ratio > 2 / 3 ? 1 : ratio > 1 / 3 ? 2 : 3;
-    if (!died && phase !== this.phase) {
+    if (phase !== this.phase) {
       this.phase = phase;
       this.roar();
       if (phase === 3) this.setTint(0xff9090);
     }
-    return died;
   }
 
-  protected restoreTint() {
+  protected baseTint() {
     if (this.phase >= 3) this.setTint(0xff9090).setTintMode(Phaser.TintModes.MULTIPLY);
-    else super.restoreTint();
+    else super.baseTint();
   }
 
-  protected die() {
+  protected resetBase() {
     this.charging = false;
-    for (const m of this.minions) if (m.alive) m.takeHit({ damage: 0, instakill: true, kx: 0, ky: 0, attacker: null, weapon: 'contact' });
-    this.scene.registry.set(HUD_BOSS, null);
-    this.scene.cameras.main.shake(900, 0.016);
-    super.die();
-  }
-
-  private updateHud() {
-    this.scene.registry.set(HUD_BOSS, { name: MONSTERS.abomination.name, hp: Math.max(0, Math.ceil(this.hp)), max: this.maxHp } satisfies HudBoss);
+    this.clearTint();
   }
 }

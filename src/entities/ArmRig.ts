@@ -17,8 +17,9 @@ export class ArmRig {
   private gun: Phaser.GameObjects.Image;
   private nearUpper: Phaser.GameObjects.Image;
   private nearFore: Phaser.GameObjects.Image;
+  /** Textura em uso (muda com a arma, o nível e o ato: no treino, T troca o ato com a mesma arma na mão) */
+  private texture: string | null = null;
   private weapon: WeaponId | null = null;
-  private level = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -29,7 +30,7 @@ export class ArmRig {
       scene.add.image(0, 0, `${sheet}-arm-${part}`).setOrigin(ARM_SEG.ox / ARM_SEG.w, ARM_SEG.oy / ARM_SEG.h).setScale(scale);
     this.farUpper = seg('upper').setTint(FAR_TINT);
     this.farFore = seg('fore').setTint(FAR_TINT);
-    this.gun = scene.add.image(0, 0, weaponTexture('saw')).setScale(scale);
+    this.gun = scene.add.image(0, 0, weaponTexture('pistol')).setScale(scale);
     this.nearUpper = seg('upper');
     this.nearFore = seg('fore');
   }
@@ -56,11 +57,12 @@ export class ArmRig {
 
   /** `level`: nível de upgrade (muda só o desenho; o cabo fica no mesmo lugar) */
   setWeapon(id: WeaponId, level = 0) {
-    if (this.weapon === id && this.level === level) return;
+    const texture = weaponTexture(id, level);
+    if (this.texture === texture) return;
+    this.texture = texture;
     this.weapon = id;
-    this.level = level;
     const hold = weaponHold(this.scene, id);
-    this.gun.setTexture(weaponTexture(id, level)).setOrigin(hold.pivot[0] / hold.width, hold.pivot[1] / hold.height);
+    this.gun.setTexture(texture).setOrigin(hold.pivot[0] / hold.width, hold.pivot[1] / hold.height);
   }
 
   setVisible(v: boolean) {

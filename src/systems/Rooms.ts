@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { TILE } from '../data/tiles';
+import { setTileAct, TILE, tilesetImage } from '../data/tiles';
+import { actOf } from '../data/rooms';
 
 const FADE_MS = 150;
 
@@ -39,6 +40,24 @@ export interface LevelObjects {
   fakeWalls: Area[];
   /** Armas da campanha (dão a arma e munição) */
   weapons: { id: string; x: number; y: number }[];
+  /** Ato 2: paredes de coral (a investida quebra), água e correntes (px/s) */
+  corals: Area[];
+  waters: WaterArea[];
+  /** Gatilhos: entrar no retângulo aciona `target` (maré) */
+  triggers: (Area & { target: string })[];
+  /** Respiradouros: colunas de bolhas que enchem o fôlego */
+  vents: { x: number; y: number }[];
+  currents: (Area & { vx: number; vy: number })[];
+}
+
+/**
+ * Água: `y` = superfície no começo, fundo em y + h. Com `id`, a superfície pode ir para `to` (px): por
+ * alavanca/runa (comporta) ou, com `rise` (px/s), subindo depois de um gatilho (maré).
+ */
+export interface WaterArea extends Area {
+  id: string;
+  to: number;
+  rise: number;
 }
 
 export interface Room {
@@ -65,7 +84,8 @@ const numProp = (obj: Phaser.Types.Tilemaps.TiledObject, name: string) => Number
 /** Monta uma sala do Tiled: camadas, colisão, spawns, portas e mecânicas de nível. */
 export function buildRoom(scene: Phaser.Scene, key: string): Room {
   const map = scene.make.tilemap({ key });
-  const tileset = map.addTilesetImage('tileset', 'tileset')!;
+  setTileAct(actOf(key));
+  const tileset = map.addTilesetImage('tileset', tilesetImage())!;
   // Camadas atrás de tudo (as manchas de sangue ficam entre o chão e os personagens: Gore.DECAL_DEPTH)
   map.createLayer('background', tileset)?.setDepth(-30);
   if (map.getLayer('decor')) map.createLayer('decor', tileset)?.setDepth(-20);
@@ -82,7 +102,7 @@ export function buildRoom(scene: Phaser.Scene, key: string): Room {
   const powerups: Room['powerups'] = [];
   const saves: Room['saves'] = [];
   const items: Room['items'] = [];
-  const level: LevelObjects = { torches: [], keys: [], gates: [], levers: [], runes: [], jumppads: [], hazards: [], exits: [], bossArenas: [], secrets: [], fakeWalls: [], weapons: [] };
+  const level: LevelObjects = { torches: [], keys: [], gates: [], levers: [], runes: [], jumppads: [], hazards: [], exits: [], bossArenas: [], secrets: [], fakeWalls: [], weapons: [], corals: [], waters: [], currents: [], triggers: [], vents: [] };
 
   for (const obj of map.getObjectLayer('objects')?.objects ?? []) {
     const x = obj.x ?? 0;
@@ -136,6 +156,21 @@ export function buildRoom(scene: Phaser.Scene, key: string): Room {
         break;
       case 'secret':
         level.secrets.push(area);
+        break;
+      case 'coral':
+        level.corals.push(area);
+        break;
+      case 'water':
+        level.waters.push({ ...area, id: prop(obj, 'id'), to: numProp(obj, 'to'), rise: numProp(obj, 'rise') });
+        break;
+      case 'trigger':
+        level.triggers.push({ ...area, target: prop(obj, 'target') });
+        break;
+      case 'vent':
+        level.vents.push({ x, y });
+        break;
+      case 'current':
+        level.currents.push({ ...area, vx: numProp(obj, 'vx'), vy: numProp(obj, 'vy') });
         break;
       case 'fakewall':
         level.fakeWalls.push(area);

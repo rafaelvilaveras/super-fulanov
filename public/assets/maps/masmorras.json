@@ -16924,6 +16924,63 @@
               "value": "catedral"
             }
           ]
+        },
+        {
+          "id": 61,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 48,
+          "y": 768,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 62,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 976,
+          "y": 512,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 63,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 112,
+          "y": 1312,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
         }
       ]
     }
@@ -16943,5 +17000,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 61
+  "nextobjectid": 64
 }

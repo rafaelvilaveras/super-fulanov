@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { MAX_WEAPON_LEVEL } from '../data/weapons';
+import { MAX_WEAPON_LEVEL, setWeaponSkin, weaponAct } from '../data/weapons';
 import type { Player } from '../entities/Player';
 import { isCheatKey } from '../scenes/CheatScene';
 import { WEAPON_IDS } from '../art/sprites';
+import { allPhasesUnlocked, setAllPhasesUnlocked } from './Save';
 
 // Cheats do console (tecla de aspas), na campanha e no treino. Ficam no registry: valem até NOCHEAT.
 const CHEATS = 'cheats';
@@ -14,6 +15,8 @@ export interface CheatState {
   mk: number;
   /** Nível forçado da armadura (1 a 3); 0 = o de verdade */
   armor: number;
+  /** Visual do fuzileiro (Bastião azul) e skins das armas */
+  marine: boolean;
 }
 
 /** O que cada cena faz com os cheats de upgrade */
@@ -22,6 +25,10 @@ export interface CheatHooks {
   realLevels: () => void;
   /** Tira os upgrades achados (RESETUPGRADES) */
   resetUpgrades: () => void;
+  /** Dá todas as armas com munição cheia (ARMAS); só na campanha */
+  grantWeapons?: () => void;
+  /** Dá todos os upgrades (UPGRADES); só na campanha */
+  grantUpgrades?: () => void;
 }
 
 export function cheatState(registry: Phaser.Data.DataManager): CheatState {
@@ -31,6 +38,7 @@ export function cheatState(registry: Phaser.Data.DataManager): CheatState {
   c.noclip ??= false;
   c.mk ??= 0;
   c.armor ??= 0;
+  c.marine ??= false;
   return c as CheatState;
 }
 
@@ -48,13 +56,39 @@ export function setupCheats(scene: Phaser.Scene, player: Player, canOpen: () => 
     hooks.realLevels();
     if (c.mk) for (const id of WEAPON_IDS) player.arsenal.setLevel(id, c.mk);
     if (c.armor) player.setArmorLevel(c.armor);
+    setWeaponSkin(c.marine ? 'marine' : '');
+    player.setMarine(c.marine);
   };
   apply();
+  // As skins valem só nesta cena (o PvP e o título ficam normais)
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setWeaponSkin(''));
   scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
     if (!isCheatKey(e) || !canOpen() || scene.scene.isActive('Pause')) return;
     e.preventDefault();
     scene.scene.pause();
     scene.scene.launch('Cheat', { target: scene.scene.key, run: (command: string) => runCheat(scene.registry, command, apply, hooks) });
+  });
+}
+
+/**
+ * Console no menu do título: sem jogador; GODMODE, MK, ARMOR etc. ficam ligados para quando o jogo começar.
+ * `changed` roda depois de cada comando (ex.: LIBERARFASES muda a lista de fases).
+ */
+export function setupTitleCheats(scene: Phaser.Scene, canOpen: () => boolean, changed: () => void) {
+  const hooks: CheatHooks = { realLevels: () => {}, resetUpgrades: () => {} };
+  scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+    if (!isCheatKey(e) || !canOpen()) return;
+    e.preventDefault();
+    scene.scene.pause();
+    scene.scene.launch('Cheat', {
+      target: scene.scene.key,
+      run: (command: string) => {
+        if (/^(reset|no)upgrades?$/i.test(command.replace(/[^a-z]/gi, ''))) return ['RESETUPGRADES só dentro da campanha'];
+        const out = runCheat(scene.registry, command, () => {}, hooks);
+        changed();
+        return out;
+      },
+    });
   });
 }
 
@@ -66,7 +100,12 @@ const HELP = [
   'NOCLIP         2 toques no pulo: voa sem colisão',
   'MK2 / MK3      todas as armas em Mk II / Mk III',
   'ARMOR1..3      armadura I, II ou III (-10/-20/-30% de dano)',
+  'MARINE         visual de fuzileiro (armadura azul e armas)',
+  'ARMAS          todas as armas (ou magias) com 999 de munição',
+  'UPGRADES       pulo duplo, investida, Mk III, tanques, armaduras',
   'RESETUPGRADES  tira Mk II, tanques, armaduras e os 100%',
+  'LIBERARFASES   todas as fases no seletor FASES do título',
+  'CLEAR          limpa o console',
   'NOCHEAT        desliga todos  ·  CHEATS lista  ·  repetir desliga',
 ];
 
@@ -88,7 +127,9 @@ function runCheat(registry: Phaser.Data.DataManager, command: string, apply: () 
     c.armor = c.armor === armor ? 0 : armor;
     apply();
     const name = ['', 'I', 'II', 'III'][armor];
-    return [c.armor ? `ARMADURA ${name} LIGADA (-${armor * 10}% de dano)` : `ARMADURA ${name} DESLIGADA: armadura de verdade`];
+    // No Ato 2 a roupa é a do cavaleiro abissal, com patentes
+    const what = weaponAct() === 2 ? 'PATENTE' : 'ARMADURA';
+    return [c.armor ? `${what} ${name} LIGADA (-${armor * 10}% de dano)` : `${what} ${name} DESLIGADA: ${what.toLowerCase()} de verdade`];
   }
   switch (word) {
     case 'ajuda':
@@ -104,6 +145,32 @@ function runCheat(registry: Phaser.Data.DataManager, command: string, apply: () 
       hooks.resetUpgrades();
       apply();
       return ['UPGRADES ZERADOS: armas normais, sem armadura, vida máxima 100', 'Os itens voltam aos segredos ao recarregar a fase'];
+    case 'marine':
+    case 'spacemarine':
+    case 'fuzileiro':
+      c.marine = !c.marine;
+      apply();
+      return [c.marine ? 'FUZILEIRO LIGADO: armadura azul e armas do fuzileiro' : 'FUZILEIRO DESLIGADO'];
+    case 'armas':
+    case 'allweapons':
+    case 'todasarmas':
+      if (!hooks.grantWeapons) return ['ARMAS só dentro da campanha (no treino já estão todas)'];
+      hooks.grantWeapons();
+      return [weaponAct() === 2 ? 'TODAS AS MAGIAS, com 999 de carga' : 'TODAS AS ARMAS, com 999 de munição'];
+    case 'upgrades':
+    case 'allupgrades':
+    case 'todosupgrades':
+      if (!hooks.grantUpgrades) return ['UPGRADES só dentro da campanha'];
+      hooks.grantUpgrades();
+      apply();
+      return ['TODOS OS UPGRADES: pulo duplo, investida, Mk III, 10 tanques, armaduras e patentes', 'RESETUPGRADES tira'];
+    case 'liberarfases':
+    case 'unlockall':
+    case 'fases': {
+      const now = !allPhasesUnlocked();
+      setAllPhasesUnlocked(now);
+      return [now ? 'FASES LIBERADAS: escolha em FASES, no título' : 'FASES BLOQUEADAS de novo: só as alcançadas'];
+    }
     case 'godmode':
       c.god = !c.god;
       apply();
@@ -117,6 +184,7 @@ function runCheat(registry: Phaser.Data.DataManager, command: string, apply: () 
       c.noclip = false;
       c.mk = 0;
       c.armor = 0;
+      setAllPhasesUnlocked(false);
       apply();
       return ['CHEATS DESLIGADOS'];
     default:

@@ -19,9 +19,11 @@ export class PreloadScene extends Phaser.Scene {
     const bar = this.add.rectangle(x, y, 0, 4, 0x41a6f6).setOrigin(0, 0.5);
     this.load.on('progress', (p: number) => (bar.width = barW * p));
 
-    this.load.image('tileset', 'assets/tiles/tileset.png');
-    // O mesmo tileset como folha de quadros (tochas e portões usam os tiles como sprites)
-    this.load.spritesheet('tiles', 'assets/tiles/tileset.png', { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
+    // Tilesets dos dois atos, como imagem (camadas) e como folha de quadros (tochas e portões usam os tiles como sprites)
+    for (const suffix of ['', '-ato2']) {
+      this.load.image(`tileset${suffix}`, `assets/tiles/tileset${suffix}.png`);
+      this.load.spritesheet(`tiles${suffix}`, `assets/tiles/tileset${suffix}.png`, { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
+    }
     for (const key of MAP_KEYS) this.load.tilemapTiledJSON(key, `assets/maps/${key}.json`);
     loadSprites(this);
   }

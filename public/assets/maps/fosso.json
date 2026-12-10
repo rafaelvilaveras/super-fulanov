@@ -18214,6 +18214,44 @@
               "value": "fundicao"
             }
           ]
+        },
+        {
+          "id": 50,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 1072,
+          "y": 1056,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 51,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 3184,
+          "y": 480,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
         }
       ]
     }
@@ -18233,5 +18271,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 50
+  "nextobjectid": 52
 }

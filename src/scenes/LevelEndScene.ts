@@ -41,6 +41,7 @@ export class LevelEndScene extends Phaser.Scene {
     const lines = rows.map(([label, value], i) =>
       this.add.text(cx, 72 + i * 12, `${label.padEnd(10, '.')} ${value.padStart(7)}`, { ...TEXT_STYLE, fontSize: '8px' }).setOrigin(0.5),
     );
+    if (!to) lines.push(this.add.text(cx, 72 + rows.length * 12 + 4, 'NOVO JOGO+ LIBERADO NO TÍTULO', { ...TEXT_STYLE, fontSize: '8px', color: '#7ff0e0' }).setOrigin(0.5));
     const all = [shade, title, name, ...lines];
     all.forEach((o) => o.setAlpha(0));
     this.tweens.add({ targets: all, alpha: 1, duration: 400 });

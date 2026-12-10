@@ -22,3 +22,16 @@ export const TILE = {
 
 /** Frame da folha 'tiles' (o tileset carregado como spritesheet) = gid − 1 */
 export const tileFrame = (gid: number) => gid - 1;
+
+// Cada ato tem o seu tileset (mesma ordem de peças): Ato 1 = Fortaleza enferrujada, Ato 2 = Cais de pedra verde.
+// Chaves: imagem 'tileset' / 'tileset-ato2'; folha de quadros 'tiles' / 'tiles-ato2'; tocha 'torch-burn' / 'torch-burn-ato2'.
+let sheetAct = 1;
+const suffix = () => (sheetAct === 2 ? '-ato2' : '');
+/** Escolhe o tileset do ato (chamado ao montar a sala) */
+export const setTileAct = (act: number) => (sheetAct = act);
+/** Imagem do tileset do ato atual (camadas do mapa) */
+export const tilesetImage = () => `tileset${suffix()}`;
+/** Folha de quadros do tileset do ato atual (peças usadas como sprites: tocha, portão, véu...) */
+export const tileSheet = () => `tiles${suffix()}`;
+/** Animação da tocha no tileset do ato atual */
+export const torchAnim = () => `torch-burn${suffix()}`;

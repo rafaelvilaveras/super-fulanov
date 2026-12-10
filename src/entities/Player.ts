@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
 import { fighterAnim } from '../art/anims';
-import { SPRITES, armorKey } from '../art/sprites';
+import { SPRITES, armorKey, fighterKey, MODELS } from '../art/sprites';
+
+/** Folha do cheat MARINE: o Bastião azul (Guarda do Mar Profundo) */
+const MARINE_SHEET = fighterKey(MODELS.findIndex((m) => m.id === 'bastiao'), 0);
+import { WhipLash } from './WhipLash';
 import { ArmRig } from './ArmRig';
 import { Arsenal } from '../combat/Arsenal';
 import type { Combat } from '../combat/Combat';
@@ -24,6 +28,8 @@ export interface PlayerOptions {
   hp?: number;
   weapons?: WeaponId[];
   doubleJump?: boolean;
+  /** Investida (Ato 2) */
+  dash?: boolean;
   /** Invencível por este tempo (ms) depois de levar tiro (campanha; no PvP fica 0) */
   hitGraceMs?: number;
 }
@@ -58,9 +64,25 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   readonly arsenal: Arsenal;
   facing: 1 | -1 = 1;
   aim = 0;
+  /** Dano recebido vezes isto (Novo Jogo+, na campanha) */
+  damageTakenMult = 1;
+  /** Desenho do golpe do chicote (Ato 2), criado no primeiro golpe */
+  private lash?: WhipLash;
   dead = false;
   crouching = false;
   canDoubleJump: boolean;
+  /** Investida liberada (Ato 2): Shift ou botão direito */
+  canDash = false;
+  /** Na água (posto pelo Level a cada quadro): queda lenta, pulo alto e braçadas */
+  inWater = false;
+  /** Na água com a cabeça para fora (na superfície): o pulo sai inteiro, como do chão */
+  atSurface = false;
+  private dashTimer = 0;
+  /** Agarrado (Afogado): anda devagar enquanto > 0 */
+  private slowTimer = 0;
+  private dashCooldownTimer = 0;
+  private airDashUsed = false;
+  private dashDir = 1;
   readonly authority: boolean;
   /** Id do jogador na partida (multiplayer) */
   netId = '';
@@ -115,11 +137,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.vitals = new Vitals(opts.maxHp, opts.hp);
     this.arsenal = new Arsenal(opts.weapons);
     this.canDoubleJump = opts.doubleJump ?? false;
+    this.canDash = opts.dash ?? false;
     this.hitGraceMs = opts.hitGraceMs ?? 0;
     const sheet = (this.sheet = opts.skin ?? SPRITES.fulanov.key);
     this.rig = new ArmRig(scene, sheet);
     this.arsenal.on('change', () => this.equipGun());
-    this.once(Phaser.GameObjects.Events.DESTROY, () => this.rig.destroy());
+    this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.rig.destroy();
+      this.lash?.destroy();
+    });
     this.equipGun();
 
     this.setOrigin(0.5, 1);
@@ -140,7 +166,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   }
 
   private get maxSpeed() {
-    return PLAYER.maxSpeed * (this.hasPower('haste') ? HASTE : 1);
+    return PLAYER.maxSpeed * (this.hasPower('haste') ? HASTE : 1) * (this.inWater ? PLAYER.waterSpeed : 1) * (this.slowTimer > 0 ? 0.4 : 1);
   }
 
   givePower(id: PowerId, ms: number) {
@@ -165,6 +191,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Nível da armadura (campanha, 0 a 3): reduz o dano recebido */
   armorLevel = 0;
+  /** Ato da campanha: o Ato 2 troca a armadura pela roupa abissal (armorKey) */
+  act = 1;
+  /** Cheat MARINE: visual do fuzileiro (Bastião azul) */
+  private marine = false;
+
+  setMarine(on: boolean) {
+    this.marine = on;
+    this.setArmorLevel(this.armorLevel);
+    this.arsenal.emit('change'); // a skin das armas muda junto (arma na mão e nome no HUD)
+  }
   /** Folha escolhida (modelo e cor) */
   private readonly sheet: string;
 
@@ -172,7 +208,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   setArmorLevel(level: number) {
     this.armorLevel = level;
     if (this.sheet !== SPRITES.fulanov.key) return;
-    const key = armorKey(level);
+    // Cheat MARINE: armadura azul do Bastião no lugar da do Fulanov
+    const key = this.marine ? MARINE_SHEET : armorKey(level, this.act);
     if (this.texture.key === key) return;
     const anim = this.anims.currentAnim?.key.slice(this.texture.key.length);
     const frame = Number(this.frame.name);
@@ -194,6 +231,44 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.body.setVelocity(0, 0);
   }
 
+  /** Fica lento por `ms` (agarrão do Afogado) */
+  slow(ms: number) {
+    if (this.god) return;
+    this.slowTimer = Math.max(this.slowTimer, ms);
+  }
+
+  /** No meio da investida: atravessa correntes e quebra coral */
+  get dashing() {
+    return this.dashTimer > 0;
+  }
+
+  /** Investida: arrancada horizontal curta, sem gravidade (uma por pulo no ar) */
+  private updateDash(input: InputState, delta: number) {
+    this.dashCooldownTimer -= delta;
+    if (this.onGround) this.airDashUsed = false;
+    if (this.dashTimer > 0) {
+      this.dashTimer -= delta;
+      this.body.setVelocity(this.dashDir * PLAYER.dashSpeed, 0);
+      if (this.dashTimer <= 0) {
+        this.body.setAllowGravity(true);
+        this.body.setVelocityX(this.dashDir * this.maxSpeed);
+      }
+      return true;
+    }
+    if (!input.dash || !this.canDash || this.dashCooldownTimer > 0 || this.hurtTimer > 0) return false;
+    if (!this.onGround && this.airDashUsed) return false;
+    if (!this.onGround) this.airDashUsed = true;
+    this.dashDir = input.moveX || this.facing;
+    this.dashTimer = PLAYER.dashTime;
+    this.dashCooldownTimer = PLAYER.dashCooldown;
+    this.setCrouch(false);
+    this.flying = false;
+    this.body.setAllowGravity(false);
+    this.body.setVelocity(this.dashDir * PLAYER.dashSpeed, 0);
+    this.emit('dash', this.dashDir);
+    return true;
+  }
+
   get onGround() {
     return this.body.blocked.down || this.body.touching.down;
   }
@@ -205,12 +280,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   update(input: InputState, delta: number) {
     // Limite só da queda (setMaxVelocityY limitaria também a subida e travaria jump pads e rocket jumps)
-    if (this.body.velocity.y > PLAYER.maxFallSpeed) this.body.velocity.y = PLAYER.maxFallSpeed;
+    const maxFall = this.inWater ? PLAYER.waterFall : PLAYER.maxFallSpeed;
+    if (this.body.velocity.y > maxFall) this.body.velocity.y = maxFall;
+    // Água: gravidade menor (a do mundo continua; a do corpo desconta o resto)
+    this.body.setGravityY(this.inWater ? -this.scene.physics.world.gravity.y * (1 - PLAYER.waterGravity) : 0);
     if (this.dead) return;
     this.hurtTimer -= delta;
     this.invincibleTimer -= delta;
     this.protectTimer -= delta;
     this.graceTimer -= delta;
+    this.slowTimer -= delta;
     // Preso na parede ou fora do mapa: vai perdendo vida até morrer (godmode e voo do noclip escapam)
     if (this.authority && !this.ghost && this.insideWall()) {
       this.wallTimer -= delta;
@@ -251,6 +330,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       return;
     }
 
+    // Investida: enquanto dura, o resto do movimento fica parado
+    if (this.updateDash(input, delta)) {
+      if (this.authority) this.updateWeapons(input);
+      this.updateAnim();
+      this.placeGun();
+      return;
+    }
+
     // Agachar: só no chão; parado, mas ainda mira
     this.setCrouch(input.down && this.onGround && this.hurtTimer <= 0);
 
@@ -276,6 +363,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     const protect = this.protectTimer > 0 && Math.floor(this.scene.time.now / 120) % 2;
     this.setAlpha(blink ? 0.25 : this.hasPower('invis') ? 0.15 : protect ? 0.55 : 1);
     this.placeGun();
+    this.lash?.update(delta, this.x + Math.cos(this.aim) * 10, this.muzzleY + Math.sin(this.aim) * 10, this.depth + 1);
   }
 
   /** Troca o sprite da arma; gira em volta da empunhadura. */
@@ -297,12 +385,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
     const shielded = hit.splash && this.hasPower('shield');
     // Armadura da campanha: cada nível tira uma fatia do dano
-    if (!shielded) this.vitals.damage(hit.damage * (1 - PLAYER.armorStep * this.armorLevel), hit.instakill);
+    if (!shielded) this.vitals.damage(hit.damage * this.damageTakenMult * (1 - PLAYER.armorStep * this.armorLevel), hit.instakill); // Vitals arredonda
     if (!this.vitals.alive) {
       this.dead = true;
       this.body.setVelocity(0, 0);
       this.play(`${this.texture.key}-death`);
       this.rig.setVisible(false);
+      this.lash?.stop();
       this.emit('died', hit);
       return true;
     }
@@ -375,6 +464,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.protectTimer = protectMs;
     this.hurtTimer = 0;
     this.invincibleTimer = 0;
+    this.dashTimer = 0;
+    this.body.setAllowGravity(true);
     this.body.reset(x, y);
     this.setCrouch(false);
     this.powers.clear();
@@ -390,7 +481,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (switched) this.emit('switch');
 
     if (input.shoot && this.arsenal.ready && this.combat) {
-      const spent = this.combat.fire(this, this.arsenal.def, this.x, this.muzzleY, this.aim);
+      const def = this.arsenal.def;
+      const spent = this.combat.fire(this, def, this.x, this.muzzleY, this.aim);
+      if (def.whip) (this.lash ??= new WhipLash(this.scene)).start(def.level ?? 0, def.range ?? 112, this.aim);
       this.arsenal.fired(spent, this.hasPower('haste') ? 1 / HASTE : 1);
       this.protectTimer = 0;
     }
@@ -476,6 +569,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       this.jump(PLAYER.jumpVelocity);
+      this.emit('jump', false);
+    } else if (input.jumpPressed && this.inWater) {
+      // Braçada: na água pode pular de novo sem gastar o pulo duplo; na superfície, salta para fora como do chão
+      this.jump(this.atSurface ? PLAYER.jumpVelocity : PLAYER.swimVelocity);
+      this.airJumpsLeft = this.canDoubleJump ? 1 : 0;
       this.emit('jump', false);
     } else if (input.jumpPressed && this.coyoteTimer <= 0 && this.airJumpsLeft > 0) {
       // Pulo duplo: só com o botão apertado agora, já no ar

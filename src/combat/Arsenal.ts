@@ -5,7 +5,7 @@ import { levelColor, slotRank, WEAPON_LEVEL_MULT, WEAPON_ORDER, WEAPONS, type We
 export class Arsenal extends Phaser.Events.EventEmitter {
   private ammo = new Map<WeaponId, number>();
   private cooldown = 0;
-  current: WeaponId = 'saw';
+  current: WeaponId = 'pistol';
   /** Cheat (godmode): atirar não gasta munição */
   infinite = false;
   /** Definições trocadas (campanha: data/campaign.ts) */
@@ -16,10 +16,10 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   private leveled = new Map<string, WeaponDef>();
 
   /** Sem lista: só a Serra (arma básica de todo mundo) */
-  constructor(start: WeaponId[] = ['saw']) {
+  constructor(start: WeaponId[] = ['pistol']) {
     super();
     for (const id of start) this.ammo.set(id, WEAPONS[id].startAmmo);
-    this.current = start[0] ?? 'saw';
+    this.current = start[0] ?? 'pistol';
   }
 
   get def(): WeaponDef {
@@ -38,7 +38,8 @@ export class Arsenal extends Phaser.Events.EventEmitter {
         ...base,
         level,
         damage: Math.round(base.damage * mult),
-        color: levelColor(base.color, level),
+        range: base.reachUp ? (base.range ?? 0) + base.reachUp * level : base.range,
+        color: levelColor(base.color, level, base.mkColor),
         // Projéteis com desenho próprio de cada nível (proj-<textura>-mk2/-mk3)
         texture: base.texture ? `${base.texture}-mk${level + 1}` : undefined,
       };
@@ -92,6 +93,12 @@ export class Arsenal extends Phaser.Events.EventEmitter {
     return true;
   }
 
+  /** Põe a munição direto (pode passar do máximo; cheat ARMAS). Dá a arma se não tiver. */
+  setAmmo(id: WeaponId, amount: number) {
+    this.ammo.set(id, amount);
+    this.emit('change');
+  }
+
   /** Volta ao arsenal inicial (renascer na arena). */
   reset(start: WeaponId[]) {
     this.ammo.clear();
@@ -127,9 +134,19 @@ export class Arsenal extends Phaser.Events.EventEmitter {
     return true;
   }
 
+  /** Tecla numérica: com mais de uma arma na mesma tecla (Pistola e Serra no 1), apertar de novo alterna */
   selectSlot(slot: number) {
-    const found = this.list().find((w) => WEAPONS[w.id].slot === slot);
-    return found ? this.select(found.id) : false;
+    const group = this.list().filter((w) => WEAPONS[w.id].slot === slot && w.ammo > 0);
+    if (!group.length) return false;
+    const i = group.findIndex((w) => w.id === this.current);
+    return this.select(group[(i + 1) % group.length].id);
+  }
+
+  /** Tira a arma do arsenal (Pistola ao entrar no Ato 2) */
+  remove(id: WeaponId) {
+    if (!this.ammo.delete(id)) return;
+    if (this.current === id) this.current = this.list()[0]?.id ?? 'pistol';
+    this.emit('change');
   }
 
   /** Próxima (+1) ou anterior (-1) arma com munição. */

@@ -1,6 +1,10 @@
 // Mapas carregados no Preload (arquivos em public/assets/maps/<chave>.json)
 /** Fases da campanha, em ordem (a saída de cada uma leva à seguinte) */
-export const CAMPAIGN = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil'] as const;
+export const CAMPAIGN = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'] as const;
+/** Fases do Ato 2 (Cidade afogada), depois da Abominação */
+export const ACT2: readonly string[] = ['porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'];
+/** Ato de um mapa (1 = dungeon, 2 = Cidade afogada) */
+export const actOf = (room: string) => (ACT2.includes(room) ? 2 : 1);
 
 // Campanha + treino, arena PvP e os mapas de teste das mecânicas (DSL)
 /** Arenas do PvP (o host escolhe no lobby) */
@@ -32,5 +36,12 @@ const MAP_NAMES: Record<string, string> = {
   teste: 'Câmara de Testes',
   bestiario: 'Bestiário',
   covil: 'Covil da Abominação',
+  porto: 'Porto Naufragado',
+  canais: 'Canais da Maré',
+  mercado: 'Mercado Submerso',
+  farol: 'Farol Afundado',
+  cisternas: 'Cisternas Profundas',
+  palacio: 'Palácio Inundado',
+  fenda: 'Fenda Abissal',
 };
 export const mapName = (key: string) => MAP_NAMES[key] ?? key;

@@ -19,13 +19,15 @@ export interface InputState {
   weaponSlot: number;
   /** -1 arma anterior, 1 próxima, 0 nada */
   weaponCycle: number;
+  /** Investida (Ato 2): true só no frame em que Shift ou o botão direito foi apertado; não vai pela rede */
+  dash?: boolean;
 }
 
 export const NO_INPUT: InputState = {
   moveX: 0, down: false, jump: false, jumpPressed: false, shoot: false, aim: 0, weaponSlot: -1, weaponCycle: 0,
 };
 
-type Action = 'left' | 'right' | 'down' | 'jump' | 'shoot';
+type Action = 'left' | 'right' | 'down' | 'jump' | 'shoot' | 'dash';
 
 /** Evento global (game.events) emitido ao clicar num botão do HUD: o clique não vira tiro */
 export const UI_CLICK = 'ui-click';
@@ -44,6 +46,7 @@ export interface Aimer {
 export class Input {
   private keys: Record<Action, Phaser.Input.Keyboard.Key[]>;
   private prevJump = false;
+  private prevDash = false;
   private slot = -1;
   private cycle = 0;
   /** Clique que abriu/fechou um menu não vira tiro: ignora o botão até ele ser solto */
@@ -59,6 +62,7 @@ export class Input {
       down: add(K.DOWN, K.S),
       jump: add(K.W, K.UP, K.SPACE, K.Z),
       shoot: add(K.X, K.J),
+      dash: add(K.SHIFT, K.K),
     };
 
     kb.on('keydown', (e: KeyboardEvent) => {
@@ -96,6 +100,9 @@ export class Input {
     this.cycle = 0;
 
     const pointer = this.scene.input.activePointer;
+    const dash = this.held('dash') || pointer.rightButtonDown();
+    state.dash = dash && !this.prevDash;
+    this.prevDash = dash;
     const world = this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
     state.aim = Math.atan2(world.y - aimer.muzzleY, world.x - aimer.x);
     const mouseDown = pointer.leftButtonDown();

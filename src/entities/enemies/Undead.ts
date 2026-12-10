@@ -89,7 +89,8 @@ export class Shooter extends Enemy {
 
 /**
  * Cavaleiro Caído: anda até o jogador e dá um golpe de espada (prepara, golpeia). O escudo bloqueia
- * quase todo o dano que vem de frente; explosões e golpes pelas costas passam inteiros.
+ * quase todo o dano que vem de frente; explosões e golpes pelas costas passam inteiros. O Raio passa pela armadura
+ * e faz o triplo de dano.
  */
 export class Fallen extends Enemy {
   private cooldown = 0;
@@ -102,6 +103,8 @@ export class Fallen extends Enemy {
 
   override takeHit(hit: Hit) {
     const s = MONSTERS.fallen;
+    // Raio na armadura de metal: dano multiplicado e o escudo não segura
+    if (hit.weapon === 'lightning') return super.takeHit({ ...hit, damage: hit.damage * s.lightningMult });
     // kx empurra para longe de quem bateu: vindo da frente, empurra para trás
     const fromFront = hit.kx !== 0 && Math.sign(hit.kx) === -this.dir;
     if (!this.dead && fromFront && !hit.splash && !hit.instakill && !this.busy) {

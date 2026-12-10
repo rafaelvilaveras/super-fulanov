@@ -23,6 +23,8 @@ const G = constant('GRAVITY');
 const P = {
   w: PL.width, h: PL.height, max: PL.maxSpeed, gAcc: PL.groundAccel, gDec: PL.groundDecel, aAcc: PL.airAccel, aDec: PL.airDecel,
   jump: PL.jumpVelocity * JUMP_SCALE, cut: PL.jumpCutFactor, fall: PL.maxFallSpeed, coyote: PL.coyoteTime, dj: PL.doubleJumpFactor,
+  // água (Ato 2): gravidade menor, queda e andar mais lentos, braçada repetível
+  wGrav: PL.waterGravity, wFall: PL.waterFall, wSpeed: PL.waterSpeed, swim: PL.swimVelocity * JUMP_SCALE,
 };
 const DT = 1 / 60;
 const SOLID = 1, BEAM = 5, GRATE = 6, CRACKED = 7, SPIKES = 8;
@@ -32,6 +34,8 @@ const rooms = fs.readFileSync(path.join(ROOT, 'src/data/rooms.ts'), 'utf8');
 const block = (name) => rooms.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const`))[1];
 const CAMPAIGN = [...block('CAMPAIGN').matchAll(/'([^']+)'/g)].map((m) => m[1]);
 const ARENAS = [...block('ARENAS').matchAll(/key: '([^']+)'/g)].map((m) => m[1]);
+// Fases do Ato 2: ao entrar na primeira, o Fulanov perde as armas (fica a básica)
+const ACT2 = [...(rooms.match(/export const ACT2[^=]*= \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
 
 function load(key) {
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets/maps', key + '.json'), 'utf8'));
@@ -55,6 +59,14 @@ function world(map, st) {
     else if (t === CRACKED && st.broken) grid[i] = 0;
     else grid[i] = 1;
   }
+  // paredes de coral: só a investida quebra
+  if (st.dash) for (const f of map.objs.filter((o) => o.type === 'coral'))
+    for (let cy = Math.floor(f.y / T); cy < Math.ceil((f.y + f.h) / T); cy++)
+      for (let cx = Math.floor(f.x / T); cx < Math.ceil((f.x + f.w) / T); cx++) grid[cy * W + cx] = 0;
+  // correntes fortes: barreira sem a investida (com ela, atravessa-se)
+  if (!st.dash) for (const f of map.objs.filter((o) => o.type === 'current'))
+    for (let cy = Math.floor(f.y / T); cy < Math.ceil((f.y + f.h) / T); cy++)
+      for (let cx = Math.floor(f.x / T); cx < Math.ceil((f.x + f.w) / T); cx++) if (!grid[cy * W + cx]) grid[cy * W + cx] = 1;
   // paredes falsas se atravessam
   for (const f of map.objs.filter((o) => o.type === 'fakewall'))
     for (let cy = Math.floor(f.y / T); cy < Math.ceil((f.y + f.h) / T); cy++)
@@ -66,7 +78,12 @@ function world(map, st) {
   }
   const hazards = map.objs.filter((o) => o.type === 'hazard');
   const pads = map.objs.filter((o) => o.type === 'jumppad');
-  return { W, H, grid, hazards, pads, dj: st.dj };
+  // água no nível desta etapa (comporta aberta = nível novo; a maré conta no nível de partida)
+  const waters = map.objs.filter((o) => o.type === 'water').map((o) => {
+    const top = o.id && !o.rise && st.open.has(o.id) ? o.to : o.y;
+    return { x: o.x, y: top, w: o.w, h: o.y + o.h - top };
+  });
+  return { W, H, grid, hazards, pads, waters, dj: st.dj };
 }
 
 const cell = (wd, cx, cy) => (cx < 0 || cx >= wd.W || cy < 0 ? 1 : cy >= wd.H ? 0 : wd.grid[cy * wd.W + cx]);
@@ -79,12 +96,18 @@ function sim(wd, x0, y0, prog) {
   let drop = prog.drop ? 12 : 0;
   const cells = new Set();
   let left = false;
+  let lastStroke = -99;
   for (let f = 0; f < 240; f++) {
+    const cy0 = y - P.h / 2;
+    const inW = (py) => wd.waters.some((w) => x >= w.x && x <= w.x + w.w && py >= w.y && py <= w.y + w.h);
+    const wet = inW(cy0);
+    const surface = wet && !inW(y - P.h + 6);
+    const vmax = wet ? P.max * P.wSpeed : P.max;
     const dir = f < prog.switchAt ? prog.dir : prog.dir2;
     const jumpHeld = f < prog.hold;
     const jumpPressed = (f === 0 && prog.hold > 0) || f === prog.djAt;
     // horizontal
-    const target = dir * P.max;
+    const target = dir * vmax;
     if (!(flying && !ground && (dir === 0 || dir === Math.sign(vx)))) {
       if (dir === 0) {
         const d = (ground ? P.gDec : P.aDec) * DT;
@@ -93,17 +116,20 @@ function sim(wd, x0, y0, prog) {
         const turning = Math.sign(vx) !== 0 && Math.sign(vx) !== dir;
         const acc = (ground ? P.gAcc : P.aAcc) + (turning ? (ground ? P.gDec : P.aDec) : 0);
         const nx = vx + dir * acc * DT;
-        vx = Math.abs(vx) > P.max && Math.sign(vx) === dir ? vx : dir > 0 ? Math.min(nx, target) : Math.max(nx, target);
+        vx = Math.abs(vx) > vmax && Math.sign(vx) === dir ? vx : dir > 0 ? Math.min(nx, target) : Math.max(nx, target);
       }
     }
     // pulo
     if (ground) coyote = P.coyote; else coyote -= DT * 1000;
     if (drop > 0) drop--;
     if (jumpPressed && f === 0 && coyote > 0 && !prog.drop) { vy = -P.jump; jumping = true; coyote = 0; }
+    // braçada: na água, pulo repetido a cada prog.swim quadros (não gasta o pulo duplo)
+    // (na superfície o jogador aperta na hora certa: salta assim que a cabeça sai)
+    else if (wet && prog.swim && f < prog.swimUntil && (surface ? f - lastStroke >= 4 : f % prog.swim === 0)) { vy = surface ? -P.jump : -P.swim; jumping = false; airJumps = wd.dj ? 1 : 0; lastStroke = f; }
     else if (jumpPressed && f > 0 && coyote <= 0 && airJumps > 0) { airJumps--; vy = -P.jump * P.dj; jumping = true; }
     if (jumping && !(jumpHeld || (prog.djAt >= 0 && f >= prog.djAt && f < prog.djAt + 40)) && vy < 0) { vy *= P.cut; jumping = false; }
-    vy += G * DT;
-    if (vy > P.fall) vy = P.fall;
+    vy += G * (wet ? P.wGrav : 1) * DT;
+    if (vy > (wet ? P.wFall : P.fall)) vy = wet ? P.wFall : P.fall;
     // move x
     const nx = x + vx * DT;
     {
@@ -177,6 +203,15 @@ for (const dir of [-1, 0, 1])
           PROGS.push({ dir: switchAt === 0 ? dir2 : dir, dir2: switchAt === 999 ? dir : dir2, switchAt, hold, djAt });
         }
       }
+// Nado: braçadas a cada `swim` quadros até `swimUntil`, para um lado e depois para outro
+const SWIM_PROGS = [];
+for (const dir of [-1, 0, 1])
+  for (const swim of [9, 15])
+    for (const swimUntil of [12, 30, 60, 120, 240])
+      for (const [switchAt, dir2] of [[999, dir], [30, 0], [30, -dir], [60, 0], [100, 0], [160, 0]]) {
+        if (dir === 0 && switchAt !== 999 && dir2 === 0) continue;
+        SWIM_PROGS.push({ dir, dir2: switchAt === 999 ? dir : dir2, switchAt, hold: 0, djAt: -1, swim, swimUntil });
+      }
 const DROP_PROGS = [-1, 0, 1].map((d) => ({ dir: d, dir2: d, switchAt: 999, hold: 0, djAt: -1, drop: true }));
 const DROP_PROGS_DJ = [-1, 0, 1].flatMap((d) => [20, 35].map((dj) => ({ dir: d, dir2: d, switchAt: 999, hold: 0, djAt: dj, drop: true })));
 
@@ -218,7 +253,8 @@ function explore(map, wd, starts) {
       }
       continue;
     }
-    const progs = [...PROGS, ...(onBeam ? (wd.dj ? [...DROP_PROGS, ...DROP_PROGS_DJ] : DROP_PROGS) : [])];
+    const wet = wd.waters.some((w) => n.x >= w.x && n.x <= w.x + w.w && n.y - P.h / 2 >= w.y && n.y - P.h / 2 <= w.y + w.h);
+    const progs = [...PROGS, ...(onBeam ? (wd.dj ? [...DROP_PROGS, ...DROP_PROGS_DJ] : DROP_PROGS) : []), ...(wet ? SWIM_PROGS : [])];
     for (const p of progs) {
       if (!wd.dj && p.djAt >= 0) continue;
       const r = sim(wd, n.x, n.y, p);
@@ -266,7 +302,7 @@ function los(wd, x0, y0, x1, y1) {
 }
 
 function check(map, carry) {
-  const st = { open: new Set(), broken: false, dj: carry.dj, keys: new Set(), weapons: new Set(carry.weapons) };
+  const st = { open: new Set(), broken: false, dj: carry.dj, dash: !!carry.dash, keys: new Set(), weapons: new Set(carry.weapons) };
   // portões de chefe: entrada aberta antes da luta; saída abre quando o chefe cai (alcançar a arena)
   const gates = map.objs.filter((o) => o.type === 'gate');
   for (const g of gates) if (g.boss === 'entry') st.open.add(g.id);
@@ -285,8 +321,8 @@ function check(map, carry) {
       const gatesShut = gates.filter((g) => !st.open.has(g.id));
       const goals = map.objs.filter((o) =>
         (o.type === 'key' && !st.keys.has(o.color)) || (o.type === 'weapon' && !st.weapons.has(o.id)) ||
-        (o.type === 'powerup' && o.id === 'doubleJump' && !st.dj) ||
-        ((o.type === 'lever' || o.type === 'rune') && gatesShut.some((g) => g.id === o.target)));
+        (o.type === 'powerup' && o.id === 'doubleJump' && !st.dj) || (o.type === 'powerup' && o.id === 'dash' && !st.dash) ||
+        ((o.type === 'lever' || o.type === 'rune') && (gatesShut.some((g) => g.id === o.target) || map.objs.some((w) => w.type === 'water' && w.id === o.target && !st.open.has(w.id)))));
       const arena = gatesShut.some((g) => g.boss === 'exit') && map.objs.find((o) => o.type === 'bossArena' || o.type === 'boss');
       const exitsHere = map.objs.filter((o) => o.type === 'exit');
       // em cima de espinhos: morre aos poucos (não fica preso)
@@ -301,6 +337,17 @@ function check(map, carry) {
       if (o.type === 'key' && cells.has(objCell(o)) && !st.keys.has(o.color)) { st.keys.add(o.color); changed = true; log.push(`chave ${o.color}`); }
       if (o.type === 'weapon' && cells.has(objCell(o)) && !st.weapons.has(o.id)) { st.weapons.add(o.id); changed = true; log.push(`arma ${o.id}`); }
       if (o.type === 'powerup' && o.id === 'doubleJump' && cells.has(objCell(o)) && !st.dj) { st.dj = true; changed = true; log.push('pulo duplo'); }
+      if (o.type === 'powerup' && o.id === 'dash' && cells.has(objCell(o)) && !st.dash) { st.dash = true; changed = true; log.push('investida'); }
+    }
+    // comportas: alavanca/runa alcançada muda o nível da água
+    for (const w of map.objs.filter((o) => o.type === 'water' && o.id && !o.rise)) {
+      if (st.open.has(w.id)) continue;
+      let open = false;
+      for (const o of map.objs.filter((o) => (o.type === 'lever' || o.type === 'rune') && o.target === w.id)) {
+        if (o.type === 'lever' && cells.has(objCell(o))) open = true;
+        for (const n of res.nodes.values()) if (los(wd, n.x, n.y - 32, o.x, o.y - 16)) { open = true; break; }
+      }
+      if (open) { st.open.add(w.id); changed = true; log.push(`comporta ${w.id}`); }
     }
     for (const g of gates) {
       if (st.open.has(g.id)) continue;
@@ -343,19 +390,26 @@ function check(map, carry) {
 const keys = ONLY.length ? ONLY : [...CAMPAIGN, ...ARENAS];
 let problems = 0;
 if (JUMP_SCALE !== 1) console.log(`pulo a ${Math.round(JUMP_SCALE * 100)}% do real`);
-let carry = { dj: false, weapons: ['saw'] };
+let carry = { dj: false, weapons: ['pistol'] };
 for (const key of keys) {
   const map = load(key);
   const isCampaign = CAMPAIGN.includes(key);
-  const c = isCampaign ? carry : { dj: true, weapons: ['saw', 'mg', 'grenade', 'rocket'] };
+  // entrada no Ato 2: perde as armas (as habilidades ficam)
+  if (ACT2[0] === key) carry = { ...carry, weapons: ['saw'] };
+  // fase do Ato 2 verificada sozinha: já tem o pulo duplo, a investida (do porto) e as Bolhas Abissais (dos canais)
+  if (ONLY.length && ACT2.indexOf(key) > 0 && !ONLY.includes(ACT2[ACT2.indexOf(key) - 1])) {
+    carry = { dj: true, dash: true, weapons: [...new Set([...carry.weapons, 'saw', ...(ACT2.indexOf(key) > 1 ? ['grenade'] : [])])] };
+  }
+  if (ONLY.length && ACT2[0] === key) carry = { ...carry, dj: true };
+  const c = isCampaign ? carry : { dj: true, weapons: ['pistol', 'mg', 'grenade', 'rocket'] };
   const t0 = Date.now();
   const r = check(map, c);
-  console.log(`\n== ${key} (${r.nodes} nós, ${Date.now() - t0} ms; pulo duplo ${c.dj ? 'sim' : 'não'}, armas ${[...c.weapons].join('/')})`);
+  console.log(`\n== ${key} (${r.nodes} nós, ${Date.now() - t0} ms; pulo duplo ${c.dj ? "sim" : "não"}${c.dash ? ", investida" : ""}, armas ${[...c.weapons].join('/')})`);
   console.log('  progressão:', r.log.join(' → ') || '-');
   for (const l of r.out) console.log('  ! ' + l);
   if (!r.out.length) console.log('  ok');
   problems += r.out.length;
-  if (isCampaign) carry = { dj: r.st.dj, weapons: [...r.st.weapons] };
+  if (isCampaign) carry = { dj: r.st.dj, dash: r.st.dash, weapons: [...r.st.weapons] };
 }
 if (problems) {
   console.log(`\n${problems} problema(s)`);

@@ -4,7 +4,7 @@ import { fixedCamera } from '../systems/View';
 import { setNet } from '../net/Peer';
 import { CONTROLS } from '../ui/controls';
 import { addVersionLabel, Menu, TEXT_STYLE } from '../ui/Menu';
-import { optionsItems } from '../ui/options';
+import { controlsScreen, optionsItems } from '../ui/options';
 
 /** Menu de pausa por cima do jogo (a cena Game fica pausada por baixo). */
 export class PauseScene extends Phaser.Scene {
@@ -19,7 +19,7 @@ export class PauseScene extends Phaser.Scene {
     const cx = UI_WIDTH / 2;
     this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.6).setOrigin(0);
     addVersionLabel(this, UI_WIDTH - 3, UI_HEIGHT - 3, 1, 1);
-    this.add.text(cx, 44, 'PAUSA', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
+    const title = this.add.text(cx, 44, 'PAUSA', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
 
     const resume = () => {
       // No multiplayer o jogo não pausa: só fecha o menu e devolve o cursor de mira
@@ -58,7 +58,15 @@ export class PauseScene extends Phaser.Scene {
       menu.destroy();
       inOptions = true;
       help.setVisible(false);
-      menu = new Menu(this, cx, 62, optionsItems(() => main(1)));
+      menu = new Menu(this, cx, 62, optionsItems(() => main(1), controlsHelp));
+    };
+    const controlsHelp = () => {
+      menu.destroy();
+      title.setVisible(false);
+      menu = controlsScreen(this, cx, () => {
+        title.setVisible(true);
+        options();
+      });
     };
     const confirm = () => {
       menu.destroy();

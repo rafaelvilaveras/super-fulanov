@@ -104,6 +104,17 @@ export const ITEM_SHEETS = {
     c.line([9, 21], [20, 21], 0x221e24);
   }),
 
+  // Ato 2: investida (barbatana de nácar sobre uma onda, com riscos de velocidade)
+  'item-dash': draw(24, 24, (c) => {
+    c.tube([4, 18], [20, 18], [1.6, 2.4, 2.4, 1.2], 'glass');
+    c.tube([8, 17], [17, 4], [3.6, 2.6, 0.5], 'bone');
+    c.tube([11, 17], [19, 9], [2, 1.4, 0.4], 'bone');
+    c.line([2, 8], [7, 8], 0x7ff0e0);
+    c.line([1, 11], [6, 11], 0x7ff0e0);
+    c.line([3, 14], [7, 14], 0x7ff0e0);
+    c.line([5, 21], [19, 21], 0x221e24);
+  }),
+
   // Vida: frasco (+5), frasco cintado (+25) e o par de frascos (+50)
   'item-vial': draw(24, 24, vial),
   'item-health': draw(24, 24, (c) => flask(c)),

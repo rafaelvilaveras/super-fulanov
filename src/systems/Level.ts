@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
-import { TILE, tileFrame } from '../data/tiles';
+import { TILE, tileFrame, tileSheet } from '../data/tiles';
 import { TILE_SIZE as TS } from '../config';
-import { WEAPON_PHASE } from '../data/campaign';
+import { weaponPhase, WEAPON_PHASE } from '../data/campaign';
+import { actOf } from '../data/rooms';
 import { weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { applyWeaponLevels } from './State';
 import { addCrackedGlow, addLava, addSecretHint, addSecretVeil, addTorch, FAKE_WALL_DEPTH, Gate, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
@@ -11,6 +12,7 @@ import { TOAST } from '../scenes/UIScene';
 import { sfx } from './Audio';
 import type { Fx } from './Fx';
 import type { Area, Room } from './Rooms';
+import { Water, WATER_DEPTH } from './Water';
 import type { LevelSave } from './Save';
 
 /** O que a cena faz quando o nível pede */
@@ -35,6 +37,10 @@ const SPIKE_STREAK_RESET_MS = 1500;
 /** Transparência das paredes falsas depois que o segredo é achado */
 const FAKE_FOUND_ALPHA = 0.45;
 const CRACKED_COLOR = 0x6e3a28;
+/** Ato 2: cor dos estilhaços de coral, da água e das correntes */
+const CORAL_COLOR = 0xc8604e;
+/** Quão rápido a corrente puxa a velocidade do jogador para a dela (por segundo) */
+const CURRENT_PULL = 5;
 
 /**
  * O que já mudou em cada fase (registry 'levels', gravado no save do checkpoint): portões, paredes,
@@ -72,6 +78,16 @@ export class Level {
   /** Pulso vermelho de cada bloco de parede rachada ainda de pé ("x,y" do tile) */
   private crackedGlows = new Map<string, Phaser.GameObjects.Rectangle>();
   private state: LevelSave;
+  /** Já pego nesta fase (fica no save): pacotes de munição dos segredos */
+  isTaken(id: string) {
+    return this.state.taken.includes(id);
+  }
+  markTaken(id: string) {
+    if (!this.isTaken(id)) this.state.taken.push(id);
+  }
+  /** Paredes de coral de pé: área, tiles e desenhos (a investida quebra) */
+  private corals: { area: Area; images: Phaser.GameObjects.Image[] }[] = [];
+  private water!: Water;
   /** Golpes seguidos dos espinhos (o dano cresce com eles) */
   private spikeStreak = 0;
   private lastSpikeAt = -Infinity;
@@ -124,6 +140,13 @@ export class Level {
         combat.targets.add(t);
         t.once('activate', (target: string) => {
           combat.targets.delete(t);
+          // Comporta: a água muda de nível
+          if (this.water.has(target)) {
+            const at = this.water.centerOf(target);
+            if (!this.state.opened.includes(target)) this.state.opened.push(target);
+            scene.time.delayedCall(250, () => this.hooks.reveal(at.x, at.y, () => this.water.sluice(target)));
+            return;
+          }
           const gate = this.gates.get(target);
           if (!gate) return;
           const at = gate.getCenter();
@@ -221,10 +244,44 @@ export class Level {
         for (let tx = Math.floor(f.x / TS); tx < Math.ceil((f.x + f.w) / TS); tx++) {
           const t = ground.getTileAt(tx, ty);
           if (!t) continue;
-          const image = scene.add.image(t.getCenterX(), t.getCenterY(), 'tiles', tileFrame(t.index)).setDepth(FAKE_WALL_DEPTH);
+          const image = scene.add.image(t.getCenterX(), t.getCenterY(), tileSheet(), tileFrame(t.index)).setDepth(FAKE_WALL_DEPTH);
           fakes.push({ image, tx, ty });
           ground.removeTileAt(tx, ty);
         }
+
+    // Ato 2: paredes de coral (sólidas até a investida quebrar; quebradas ficam em st.broken como as rachadas)
+    for (const area of level.corals) {
+      const images: Phaser.GameObjects.Image[] = [];
+      for (let ty = Math.floor(area.y / TS); ty < Math.ceil((area.y + area.h) / TS); ty++)
+        for (let tx = Math.floor(area.x / TS); tx < Math.ceil((area.x + area.w) / TS); tx++) {
+          const t = ground.getTileAt(tx, ty);
+          if (!t) continue;
+          t.setVisible(false);
+          images.push(scene.add.image(t.getCenterX(), t.getCenterY(), 'coral-wall').setDepth(-9).setFlipX((tx + ty) % 2 === 1));
+        }
+      if (images.length) this.corals.push({ area, images });
+    }
+    // Água: corpos com superfície móvel, fôlego e respiradouros (systems/Water.ts)
+    this.water = new Water(scene, player, level.waters, level.vents, level.triggers, st.opened);
+    // Correntes: riscos claros correndo no sentido da corrente
+    for (const c of level.currents) {
+      const speed = Math.hypot(c.vx, c.vy) || 1;
+      scene.add
+        .particles(0, 0, 'pixel', {
+          x: { min: c.x, max: c.x + c.w },
+          y: { min: c.y, max: c.y + c.h },
+          speedX: c.vx * 0.8,
+          speedY: c.vy * 0.8,
+          lifespan: (Math.max(c.w, c.h) / speed) * 600,
+          frequency: 40,
+          alpha: { start: 0.5, end: 0 },
+          scaleX: c.vx ? 3 : 0.8,
+          scaleY: c.vy ? 3 : 0.8,
+          tint: 0xc8fff4,
+          blendMode: Phaser.BlendModes.ADD,
+        })
+        .setDepth(WATER_DEPTH);
+    }
 
     // Segredos: câmaras no breu, com só um fio de poeira na entrada; contam na tela de fim de fase
     for (const sec of level.secrets) {
@@ -309,7 +366,7 @@ export class Level {
     if (st.complete || this.player.dead) return;
     if (this.uniqueKills < this.room.enemies.length || st.secrets.length < this.room.level.secrets.length) return;
     st.complete = true;
-    const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => WEAPON_PHASE[id] === this.roomKey);
+    const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => weaponPhase(id, actOf(this.roomKey)) === this.roomKey);
     applyWeaponLevels(this.scene.registry, this.player.arsenal);
     const names = weapons.map((id) => weaponName(id, this.player.arsenal.levelOf(id)));
     sfx.rune();
@@ -332,6 +389,7 @@ export class Level {
     if (p.dead) return;
     this.state.timeMs += delta;
     const b = p.body;
+    this.updateWater(delta);
     const y = b.bottom - 4;
     for (const x of [b.left + 2, b.center.x, b.right - 2]) {
       if (this.room.ground.getTileAtWorldXY(x, y)?.index === TILE.SPIKES) {
@@ -369,6 +427,43 @@ export class Level {
     if (!gate || gate.opened) return;
     gate.open();
     if (!this.state.opened.includes(id)) this.state.opened.push(id);
+  }
+
+  /** Ato 2: água (física do Player), correntes (empurram; a investida atravessa) e coral (a investida quebra) */
+  private updateWater(delta: number) {
+    const p = this.player;
+    const b = p.body;
+    const { currents } = this.room.level;
+    this.water.update(delta);
+    if (!currents.length && !this.corals.length) return;
+    const inside = (a: Area, x: number, y: number) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h;
+    if (!p.dashing) {
+      const k = Math.min(1, (CURRENT_PULL * delta) / 1000);
+      for (const c of currents) {
+        if (!inside(c, b.center.x, b.center.y)) continue;
+        if (c.vx) b.velocity.x += (c.vx - b.velocity.x) * k;
+        if (c.vy) b.velocity.y += (c.vy - b.velocity.y) * k;
+      }
+      return;
+    }
+    // Investida encostando no coral: quebra a parede inteira
+    const reach = 8;
+    for (let i = this.corals.length - 1; i >= 0; i--) {
+      const { area, images } = this.corals[i];
+      if (b.right + reach < area.x || b.left - reach > area.x + area.w || b.bottom < area.y || b.top > area.y + area.h) continue;
+      const ground = this.room.ground;
+      for (let ty = Math.floor(area.y / TS); ty < Math.ceil((area.y + area.h) / TS); ty++)
+        for (let tx = Math.floor(area.x / TS); tx < Math.ceil((area.x + area.w) / TS); tx++) {
+          if (!ground.getTileAt(tx, ty)) continue;
+          ground.removeTileAt(tx, ty);
+          this.state.broken.push(`${tx},${ty}`);
+          this.fx.burst(tx * TS + TS / 2, ty * TS + TS / 2, CORAL_COLOR);
+        }
+      images.forEach((im) => im.destroy());
+      this.corals.splice(i, 1);
+      sfx.crumble();
+      this.scene.cameras.main.shake(200, 0.006);
+    }
   }
 
   private breakCracked(x: number, y: number, radius: number) {

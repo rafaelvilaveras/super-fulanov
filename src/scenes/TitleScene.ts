@@ -3,11 +3,13 @@ import { PLAYER, UI_HEIGHT, UI_WIDTH } from '../config';
 import { ArmRig } from '../entities/ArmRig';
 import { fixedCamera } from '../systems/View';
 import { startMusic, stopMusic } from '../systems/Audio';
-import { clearSave, loadSave, takeDiscardNotice } from '../systems/Save';
-import { optionsItems } from '../ui/options';
+import { clearSave, loadSave, takeDiscardNotice, unlockedPhases } from '../systems/Save';
+import { setupTitleCheats } from '../systems/Cheats';
+import { startNewGamePlus } from '../systems/State';
+import { CAMPAIGN, mapName } from '../data/rooms';
+import { controlsScreen, optionsItems } from '../ui/options';
 import { initState } from '../systems/State';
 import { codeFromUrl } from '../net/Peer';
-import { CONTROLS } from '../ui/controls';
 import { addVersionLabel, Menu, TEXT_STYLE, type MenuItem } from '../ui/Menu';
 
 export class TitleScene extends Phaser.Scene {
@@ -41,15 +43,15 @@ export class TitleScene extends Phaser.Scene {
     }
 
     addVersionLabel(this, UI_WIDTH - 3, 3, 1, 0);
-    this.add.text(cx, 34, 'SUPER', { ...TEXT_STYLE, fontSize: '10px', color: '#73eff7' }).setOrigin(0.5);
+    const superText = this.add.text(cx, 34, 'SUPER', { ...TEXT_STYLE, fontSize: '10px', color: '#73eff7' }).setOrigin(0.5);
     const title = this.add
       .text(cx, 52, 'FULANOV', { ...TEXT_STYLE, fontSize: '24px', color: '#ffcd75', strokeThickness: 4 })
       .setOrigin(0.5);
     this.tweens.add({ targets: title, y: 55, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
 
     // Fulanov com a escopeta de prontidão (braços e arma montados como no jogo)
-    this.add.sprite(cx - 100, 142, 'fulanov', 0).setOrigin(0.5, 1).setDepth(1).play('fulanov-idle');
-    const rig = new ArmRig(this, 'fulanov');
+    this.add.sprite(cx - 100, 142, 'soldado', 0).setOrigin(0.5, 1).setDepth(1).play('soldado-idle');
+    const rig = new ArmRig(this, 'soldado');
     rig.setDepth(1).setWeapon('shotgun');
     rig.update(cx - 100, 142 - PLAYER.muzzleHeight, 1, 0.35);
 
@@ -64,7 +66,18 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(0.5);
     }
     const items: MenuItem[] = [];
-    if (loadSave()) items.push({ label: 'CONTINUAR', action: start });
+    const save = loadSave();
+    if (save) items.push({ label: save.ngPlus ? `CONTINUAR (JOGO+${save.ngPlus})` : 'CONTINUAR', action: start });
+    // Venceu o jogo: recomeça da Cripta com habilidades e upgrades, inimigos mais fortes
+    if (save?.cleared) {
+      items.push({
+        label: `NOVO JOGO+${(save.ngPlus ?? 0) + 1}`,
+        action: () => {
+          startNewGamePlus();
+          start();
+        },
+      });
+    }
     items.push({
       label: 'NOVO JOGO',
       action: () => {
@@ -72,6 +85,8 @@ export class TitleScene extends Phaser.Scene {
         start();
       },
     });
+    // Seletor de fases: as já alcançadas (ou todas, com o cheat LIBERARFASES)
+    items.push({ label: 'FASES', action: () => phases() });
     items.push({
       label: 'PVP',
       action: () => this.scene.start('Lobby'),
@@ -86,27 +101,67 @@ export class TitleScene extends Phaser.Scene {
     const optionsIndex = items.length;
     items.push({ label: 'OPÇÕES', action: () => options() });
     items.push({ label: 'SAIR', action: () => this.quit() });
-    // Com muitos itens o menu sobe um pouco, para não encostar no texto de controles
-    const menuY = items.length > 5 ? 76 : 84;
+    // Com muitos itens o menu sobe um pouco
+    const menuY = items.length > 7 ? 72 : items.length > 5 ? 76 : 84;
     let menu = new Menu(this, cx, menuY, items);
+    // Na lista de fases o título e os controles saem, para caber as 8 linhas
+    const header = this.add.text(cx, 30, '', { ...TEXT_STYLE, fontSize: '10px', color: '#ffcd75' }).setOrigin(0.5).setVisible(false);
+    const showTitle = (on: boolean, heading = '') => {
+      superText.setVisible(on);
+      title.setVisible(on);
+      header.setText(heading).setVisible(!on);
+    };
     const main = () => {
+      showTitle(true);
       menu.destroy();
       menu = new Menu(this, cx, menuY, items, optionsIndex);
     };
+    // Escolhe o ato e depois a fase; as não alcançadas aparecem como "???" e não abrem.
+    // O progresso (armas, upgrades, fases) é o do save; o save só muda no próximo checkpoint ou fim de fase.
+    const phases = () => {
+      showTitle(false, 'FASES');
+      menu.destroy();
+      menu = new Menu(this, cx, 84, [
+        { label: 'ATO 1', action: () => act(0) },
+        { label: 'ATO 2', action: () => act(1) },
+        { label: 'VOLTAR', action: main },
+      ]);
+    };
+    const act = (n: number) => {
+      const open = unlockedPhases(CAMPAIGN);
+      const list = CAMPAIGN.slice(n * 7, n * 7 + 7);
+      showTitle(false, `ATO ${n + 1} · ${n ? 'CIDADE AFOGADA' : 'A FORTALEZA'}`);
+      menu.destroy();
+      menu = new Menu(this, cx, 52, [
+        ...list.map((key, i) => {
+          const num = n * 7 + i + 1;
+          return open.has(key)
+            ? { label: `${num}. ${mapName(key).toUpperCase()}`, action: () => play(key) }
+            : { label: `${num}. ???`, action: () => {} };
+        }),
+        { label: 'VOLTAR', action: phases },
+      ]);
+    };
+    const play = (room: string) => {
+      initState(this.registry);
+      this.scene.start('Game', { room, spawn: 'start' });
+      this.scene.launch('UI');
+    };
     const options = () => {
       menu.destroy();
-      menu = new Menu(this, cx, 76, optionsItems(main));
+      showTitle(true);
+      menu = new Menu(this, cx, 76, optionsItems(main, controlsHelp));
+    };
+    // Teclas do jogo (antes ficavam no pé da tela de título)
+    // Console de cheats (aspas) também no título; GODMODE/MK/ARMOR valem quando o jogo começar
+    setupTitleCheats(this, () => true, () => {});
+    const controlsHelp = () => {
+      showTitle(false);
+      header.setVisible(false);
+      menu.destroy();
+      menu = controlsScreen(this, cx, options);
     };
 
-    this.add
-      .text(cx, UI_HEIGHT - 3, CONTROLS.join('\n'), {
-        ...TEXT_STYLE,
-        fontSize: '5px',
-        color: '#94b0c2',
-        strokeThickness: 2,
-        align: 'center',
-      })
-      .setOrigin(0.5, 1);
   }
 
   /** Tenta fechar a aba; o navegador só deixa se ela foi aberta por script. Senão, tela de despedida. */

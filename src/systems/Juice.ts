@@ -12,6 +12,10 @@ export function wireJuice(scene: Phaser.Scene, combat: Combat | null, fx: Fx, pl
     sfx.doubleJump();
     fx.dust(player.x, player.y, 4);
   });
+  player.on('dash', () => {
+    sfx.dash();
+    fx.dust(player.x, player.y, 6);
+  });
   player.on('land', (x: number, y: number) => {
     sfx.land();
     fx.dust(x, y);

@@ -4,6 +4,55 @@
 > Plano completo da fase 3: `~/.claude/plans/nome-super-fulanov-resolu-o-concurrent-micali.md` (só existe na máquina do trabalho; o essencial está aqui).
 > Regra de trabalho: **todo item visual novo ganha 3 versões numa página de comparação** (scratchpad) antes de entrar no repo, salvo quando o usuário dispensar.
 
+## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
+
+Decisões do usuário: fases 8-14 depois da Abominação; tema **Cidade afogada**; inimigos e chefe novos, diferentes dos do Ato 1.
+- **Passagem:** o Fulanov perde armas, Mk, armaduras e tanques (volta a 100 de vida), mas mantém as habilidades (pulo duplo). Ganha uma roupa nova.
+- **Armas:** 10 magias **abissais/de maré**, uma para cada arma antiga, na mesma tecla e com o mesmo papel. Cada magia substitui a arma antiga quando é achada. Mesmo sistema de upgrade (Mk II nos segredos + 100% da fase).
+- **Upgrades a mais:** a roupa tem **3 patentes** como no Ato 1 (decisão do usuário) e há **uma habilidade nova**. Os 5 tanques de +20 voltam a aparecer no Ato 2.
+
+Sugestão de nomes (provisórios, originais):
+| Tecla | Ato 1 | Ato 2 |
+|---|---|---|
+| 1 | Serra | Chicote de Maré (corpo a corpo) |
+| 2 | Escopeta | Leque de Gelo |
+| 3 | Escopeta Dupla | Rajada de Granizo |
+| 4 | Metralhadora | Agulhas de Coral |
+| 5 | Lança-granadas | Bolhas Abissais (quicam e estouram) |
+| 6 | Lança-foguetes | Torpedo de Tinta |
+| 7 | Raio | Enguia (feixe elétrico) |
+| 8 | Trilho | Arpão de Corrente (atravessa) |
+| 9 | Plasma | Orbe Bioluminescente |
+| 0 | Desintegrador | Vórtice (puxa e estoura) |
+
+Fases (provisório): 8 Porto Naufragado → 9 Canais → 10 Mercado Submerso → 11 Farol → 12 Cisternas → 13 Palácio Inundado → 14 Fenda Abissal (chefe).
+Mecânicas novas: zonas de água (física mais lenta, pulo mais alto), correntes, nível d'água que sobe e desce por alavanca (bloqueio de vai e volta). A habilidade nova abre caminho : **investida** (escolhida 2026-12-09) que atravessa correntes e quebra paredes de coral.
+
+**Revisão (2026-12-09; o usuário achou as fases cópia da primeira, com água sem sentido):**
+- Magias no formato **B "Cajados do abismo"** (`scripts/art/magic.mjs`, escolha do usuário).
+- Mapas porto→palacio refeitos do zero em volta da água (`fenda` mantido). Sistema `src/systems/Water.ts`: água com id = **comporta** (alavanca/olho com `target` = id da água; nível novo `to`, salvo em `opened`), **maré** (`rise` tiles/s, disparada por `trigger`, no Farol), **fôlego** (`PLAYER.breathMs` 7 s; sem fôlego perde 10% da vida máx. por s; pips sobre a cabeça), **respiros** (`vent`, coluna de bolhas que enche o fôlego). Braçada na superfície = pulo inteiro. DSL: `water(..., {id, to, rise})`, `trigger`, `vent`; viga sobre água no máx. 2 tiles acima da superfície.
+- `check:maps` simula nado e comportas (não simula fôlego; maré no nível inicial). Os 7 passam.
+- **Chicote de Maré de verdade (tecla 1):** golpe que estala à frente e acerta tudo na linha até a parede (`Combat.whip`, `whip`/`reachUp` em `WeaponDef`; alcance 112/144/176 px e dano 26/33/39 em Mk I/II/III, recarga 0,42 s). Desenho do golpe em `entities/WhipLash.ts` (segue o jogador, estala com faíscas e luz). Arte versão **A "Espinha de enguia"** (escolha do usuário entre 3): `scripts/art/whip.mjs` → cabo `magic-saw*` + folhas `whip-mk1..3`.
+- **Projéteis das magias:** versão **V2 "Água viva"** (escolha do usuário), em `scripts/art/magicShots.mjs`. Mk II muda a forma (agulha dupla, tridente, bolha dupla...) e o Mk III é a forma máxima do tema de cada magia, com cor própria (`MK3`, folha 10 px maior): cardume de agulhas em brasa de coral, floco de gelo, estrela-d'alva de gelo, arpão com hélice de maré, olho do abismo na bolha, lula violeta de olhos acesos, sol abissal com anel e luas, voragem com boca dentada (brilho/luz maiores e na cor de cada um em `projectileLook.ts`/`visuals.ts`). Magias instantâneas (Agulhas, Leque, Granizo, Arpão) agora voam como desenho do cano ao alvo (`VisualRenderer.magicShot`; o Arpão puxa uma corda).
+- **Pacote de munição geral** (`ammoPack`, kind `ammoAll`): o gerador de mapas põe um em cada sala secreta (chão livre mais perto do prêmio; a câmara de 1 tile do Porto fica sem); pego uma vez só (`pack@x,y` em `taken`). Quantidade sorteada por arma em `ammoPackAmount` (`data/weapons.ts`): 200-450 de dano em munição ÷ dano por disparo, × fator do DPS; Desintegrador/Vórtice 25% de chance de 1. Arte provisória: caixa de munição dourada com "+".
+- **Feixe da Enguia:** versão **V3 "Jato elétrico d'água"** (escolha do usuário entre 3): `VisualRenderer.waterJet` quando `weaponAct() === 2` (o Raio segue com o zigue-zague).
+- **Cavaleiro Caído:** `lightningMult: 3` (Raio/Enguia passam pelo escudo e fazem o triplo).
+- **Seletor de fases** (título → FASES → ATO 1/2): libera até a fase mais adiantada do save (`unlockedPhases` em `Save.ts`); entrar não mexe no save até o próximo checkpoint/fim de fase. Cheat **LIBERARFASES** (fica no localStorage `super-fulanov:unlock-all`; NOCHEAT desliga). Console: **CLEAR**/CLS/LIMPAR.
+- **Novo Jogo+:** vencer o chefe final marca `cleared` no save → título mostra NOVO JOGO+n (`startNewGamePlus` em `State.ts`: Cripta, mantém power-ups menos a marca do Ato 2, zera armas/fases/mapa; `ngPlus` no save). Cada volta: inimigos ×(1+0,5n) de vida (`Enemy.hpMult`) e dano recebido ×(1+0,25n) (`Player.damageTakenMult`). Entrar no Ato 2 agora soma os tanques do Ato 2 já achados. Limitação: rejogar fase do Ato 1 pelo seletor depois de chegar ao Ato 2 usa o arsenal do Ato 2 (mesmas teclas).
+- **Catálogo:** `pnpm gen:catalog` → `docs/catalogo.html` (inimigos com animação, vida, dano e fases; armas e magias com Mk I/II/III).
+- **Treino:** tecla **T** troca entre as armas do Ato 1 e as magias do Ato 2 (Mk pelos cheats MK2/MK3).
+- **SFX das magias:** versão 1 **"Líquido"** (escolha do usuário entre 3): `MAGIC_SFX` em `Audio.ts`, usado por `sfx.weapon` quando `weaponAct() === 2` (PvP e Ato 1 seguem com o som das armas).
+
+Etapas:
+1. Escolhas visuais (3 versões cada): roupa nova = **V3 "Cavaleiro abissal"** (escolhida 2026-12-09: carapaça em gomos, elmo com barbatana, capa de algas; início marrom → I barbatana de nácar e viseira acesa → II verde-funda com ombreira e cinto de nácar → III carapaça negra com filetes turquesa, barbatana dupla e capa longa; script `roupa-ato2.mjs` no scratchpad, função `abyssal`); magias = **V1 "Coral vivo"** (escolhida 2026-12-09: osso, coral vermelho e concha com pérolas; Mk II pérolas acesas e pintas bioluminescentes; Mk III coral negro com veias turquesa; formas e materiais em `magias-ato2.mjs` no scratchpad, `SHAPES` + `STYLES[0]`; tiros ainda por desenhar no mesmo estilo); tileset = **V1 "Cais de pedra verde"** (escolhido 2026-12-09: calcário esverdeado com limo e cracas, beirada com algas, fundo de reboco com azulejos, vigas de tábua com corda; `V1` em `scripts/art/tileset-ato2.mjs`; decoração — tocha, corrente, nicho, espinhos — ainda por redesenhar).
+2. **Feita (2026-12-09, aguardando teste):** passagem de ato. `ACT2`/`actOf` em `data/rooms.ts`; `enterRoomAct` (`State.ts`) põe `act` no registry e, na 1ª entrada no Ato 2 (power-up `act2`), zera armas, vida máxima (100) e a armadura; sem mudar a versão do save. Tela `ActIntroScene` com o texto da queda. Tileset por ato (`setTileAct`, `tilesetImage`/`tileSheet`/`torchAnim` em `data/tiles.ts`; `tileset-ato2.png` = `CAIS` em `scripts/art/tileset.mjs`). Roupa abissal `fulanov-b0..b3` (`armorKey(level, act)`, `Player.act`), patentes = power-ups `abyss1..3`. Mapa **provisório** `porto` (fase 8) ligado à saída do Covil; testar com `?mapa=porto`. Falta: decoração própria do cais (tocha, corrente, nicho, espinhos; hoje é a do Ato 1 recolorida, e o `dress` ainda põe crânio/sangue).
+3. **Feita:** as 10 magias (`MAGIC` em `data/weapons.ts`, arte `scripts/art/magic.mjs`, tiros `bubble/ink/orb/vortex`), Mk II = power-ups `mkm-<arma>`, fase de cada magia em `MAGIC_PHASE` (`data/campaign.ts`). Balanceamento = o das armas do Ato 1.
+4. **Feita:** água (`water`: gravidade 0,4, nado), correntes (`current`, barreira sem a investida), coral (`coral`, quebra na investida), investida (Shift/K/botão direito; power-up `dash` no Porto).
+5. **Feita:** 7 inimigos (`enemies/Drowned.ts`): Afogado, Caranguejo-sino, Água-viva, Enguia, Craca, Carpideira Afogada, Pescador Abissal.
+6. **Feita:** 7 mapas, todos passam no `check:maps` (também com pulo a 97%): `porto` (Chicote, Leque; investida; coral) → `canais` (Agulhas, Bolhas; chave de coral, zigue-zague como as Masmorras) → `mercado` (Enguia, Arpão; alavanca na galeria) → `farol` (Granizo, Torpedo; torre com olho rúnico atrás da grade) → `cisternas` (Orbe; parede rachada + alavanca da comporta) → `palacio` (Vórtice; coral + chave de pérola) → `fenda` (chefe). Tanques `hpUp6..10` (canais a palácio), patentes `abyss1` canais, `abyss2` farol, `abyss3` palácio. `check:maps <fase do Ato 2>` sozinho já assume pulo duplo, investida e Bolhas.
+7. **Feita:** chefe **A Mãe das Marés** (`enemies/TideMother.ts`, 2400 de vida): ondas pelo chão, leque de espinhos, redemoinho que puxa (a investida escapa) e descarga; fase 2 chama afogados, fase 3 gêiseres avisados por bolhas. A saída da Fenda leva ao FIM DA JORNADA.
+8. Testes no navegador, balanceamento, versão e publicação.
+
 ## RETOMAR AQUI (2026-12-04)
 
 Tudo compila (`npx tsc --noEmit` e `pnpm build` ok), **nada testado no navegador e nada commitado** desde a Etapa 13.

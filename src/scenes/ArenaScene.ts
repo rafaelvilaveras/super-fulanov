@@ -48,7 +48,7 @@ import type { ScoreData } from './ScoreScene';
 import { TOAST } from './UIScene';
 
 /** Todo mundo nasce com a Metralhadora (100 balas, na mão) e a Serra de reserva */
-const START_WEAPONS: WeaponId[] = ['mg', 'saw'];
+const START_WEAPONS: WeaponId[] = ['mg', 'pistol'];
 /** Nasce com 125 de vida, que cai até 100 */
 const SPAWN_HP = 125;
 const RESPAWN_MS = 2000;

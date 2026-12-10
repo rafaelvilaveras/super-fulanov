@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { armorTexture, powerTexture, weaponTexture } from '../art/sprites';
 import { ZOOM } from '../config';
 import { ITEMS, POWER_DURATION, POWERS, type ItemDef } from '../data/items';
-import { randomWeapon, WEAPONS, type WeaponId } from '../data/weapons';
+import { ammoPackAmount, randomWeapon, WEAPONS, type WeaponId } from '../data/weapons';
 import type { Player } from './Player';
 
 /** Item com a arma já definida (o sorteio de `w-random` já aconteceu) */
@@ -27,6 +27,16 @@ export function applyItem(def: ResolvedItem, player: Player): boolean {
     case 'power':
       player.givePower(def.power, POWER_DURATION);
       return true;
+    case 'ammoAll': {
+      // Só as armas que já tem; cada uma ganha um sorteio próprio
+      let took = false;
+      for (const id of Object.keys(WEAPONS) as WeaponId[]) {
+        if (!player.arsenal.has(id)) continue;
+        const amount = ammoPackAmount(player.arsenal.defOf(id));
+        if (amount > 0 && player.arsenal.give(id, amount)) took = true;
+      }
+      return took;
+    }
   }
 }
 
@@ -43,6 +53,8 @@ export function itemName(def: ResolvedItem) {
       return `MUNIÇÃO: ${WEAPONS[def.weapon].name}`;
     case 'power':
       return POWERS[def.power].name;
+    case 'ammoAll':
+      return 'MUNIÇÃO GERAL';
   }
 }
 
@@ -59,6 +71,8 @@ function look(def: ResolvedItem): { texture: string; color: number; scale: numbe
       return { texture: 'item-ammo', color: WEAPONS[def.weapon].color, scale: 1, label: String(WEAPONS[def.weapon].slot) };
     case 'power':
       return { texture: powerTexture(def.power), color: 0xffffff, scale: 1 };
+    case 'ammoAll':
+      return { texture: 'item-ammo', color: 0xffcd75, scale: 1.25, label: '+' };
   }
 }
 

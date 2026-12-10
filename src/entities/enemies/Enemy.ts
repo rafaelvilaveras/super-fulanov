@@ -35,10 +35,12 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
   readonly fxColor: number;
   readonly blood: number;
   hp: number;
-  readonly maxHp: number;
+  maxHp: number;
   /** Dano ao encostar no jogador (0 = não machuca no contato) */
   contactDamage: number;
   dir: 1 | -1 = -1;
+  /** Vida dos inimigos vezes isto (Novo Jogo+; a GameScene põe ao montar a fase) */
+  static hpMult = 1;
   protected dead = false;
 
   constructor(
@@ -50,7 +52,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
   ) {
     super(scene, x, y, monsterTexture(kind), 0);
     const stats = MONSTERS[kind];
-    this.hp = this.maxHp = stats.hp;
+    this.hp = this.maxHp = Math.round(stats.hp * Enemy.hpMult);
     this.contactDamage = stats.damage;
     this.fxColor = stats.color;
     this.blood = stats.blood;
@@ -73,7 +75,9 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     if (this.dead) return false;
     // Chefes não morrem de um golpe (Desintegrador): levam um dano alto fixo no lugar
     const kill = hit.instakill && !this.instakillImmune;
-    const damage = hit.instakill && this.instakillImmune ? Math.max(hit.damage, INSTAKILL_IMMUNE_DAMAGE) : hit.damage;
+    const raw = hit.instakill && this.instakillImmune ? Math.max(hit.damage, INSTAKILL_IMMUNE_DAMAGE) : hit.damage;
+    // Dano sempre inteiro (arredondado; o que era > 0 tira ao menos 1)
+    const damage = raw > 0 ? Math.max(1, Math.round(raw)) : 0;
     this.hp = kill ? 0 : this.hp - damage;
     this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.scene.time.delayedCall(60, () => this.active && !this.dead && this.restoreTint());

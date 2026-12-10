@@ -33,6 +33,9 @@ export class CheatScene extends Phaser.Scene {
   private lines!: Phaser.GameObjects.Text;
   private prompt!: Phaser.GameObjects.Text;
   private data$!: CheatData;
+  /** Linhas roladas para cima (0 = mostrando o fim) */
+  private scroll = 0;
+  private more!: Phaser.GameObjects.Text;
 
   constructor() {
     super('Cheat');
@@ -50,7 +53,11 @@ export class CheatScene extends Phaser.Scene {
     this.lines = this.add.text(4, 3, '', { ...style, color: '#94b0c2', wordWrap: { width: UI_WIDTH - 8 } });
     this.prompt = this.add.text(4, HEIGHT - 11, '', { ...style, color: '#ffcd75' });
     this.time.addEvent({ delay: 450, loop: true, callback: () => this.drawPrompt(this.prompt.getData('blink') !== true) });
+    this.more = this.add.text(UI_WIDTH - 4, HEIGHT - 11, '', { ...style, color: '#566c86' }).setOrigin(1, 0);
     this.input.keyboard!.on('keydown', this.onKey, this);
+    // Roda do mouse (e PgUp/PgDn) rolam o histórico
+    this.scroll = 0;
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => this.scrollBy(dy < 0 ? 2 : -2));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setTyping(false));
     this.drawLog();
     this.drawPrompt(true);
@@ -60,6 +67,8 @@ export class CheatScene extends Phaser.Scene {
     e.preventDefault();
     if (e.key === 'Escape' || isCheatKey(e)) return this.close();
     if (e.key === 'Enter') return this.submit();
+    if (e.key === 'PageUp') return this.scrollBy(4);
+    if (e.key === 'PageDown') return this.scrollBy(-4);
     if (e.key === 'Backspace') this.input$ = this.input$.slice(0, -1);
     else if (e.key === 'ArrowUp' && history.length) {
       this.historyAt = Math.max(0, this.historyAt - 1);
@@ -77,6 +86,13 @@ export class CheatScene extends Phaser.Scene {
     if (!command) return this.drawPrompt(true);
     if (history[history.length - 1] !== command) history.push(command);
     this.historyAt = history.length;
+    // CLEAR/CLS/LIMPAR: apaga o que já foi escrito
+    if (/^(clear|cls|limpar)$/i.test(command)) {
+      log.length = 0;
+      this.drawLog();
+      return this.drawPrompt(true);
+    }
+    this.scroll = 0;
     log.push('> ' + command);
     // A resposta pode fechar o console (trocar de fase): a cena some antes de redesenhar
     const answer = this.data$.run(command);
@@ -86,14 +102,22 @@ export class CheatScene extends Phaser.Scene {
     this.drawPrompt(true);
   }
 
-  /** Últimas linhas que cabem acima do prompt (linhas longas quebram e ocupam mais) */
+  private scrollBy(n: number) {
+    this.scroll = Phaser.Math.Clamp(this.scroll + n, 0, Math.max(0, log.length - 1));
+    this.drawLog();
+  }
+
+  /** Linhas que cabem acima do prompt, terminando `scroll` linhas antes do fim (linhas longas quebram e ocupam mais) */
   private drawLog() {
-    let shown = log.slice(-MAX_LINES);
+    const end = log.length - this.scroll;
+    let shown = log.slice(Math.max(0, end - MAX_LINES), end);
     this.lines.setText(shown.join('\n'));
     while (shown.length > 1 && this.lines.y + this.lines.height > HEIGHT - 13) {
       shown = shown.slice(1);
       this.lines.setText(shown.join('\n'));
     }
+    const above = end - shown.length;
+    this.more.setText([above > 0 ? `▲ ${above}` : '', this.scroll > 0 ? `▼ ${this.scroll}` : ''].filter(Boolean).join('  '));
   }
 
   private drawPrompt(cursor: boolean) {

@@ -34,6 +34,6 @@ export default function covil() {
 
   // Depois da luta
   m.torch(78, 14);
-  m.exit(82, 15, 1, 3);
+  m.exit(82, 15, 1, 3, { to: 'porto' });
   return m.write();
 }

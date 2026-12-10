@@ -3,7 +3,7 @@
 // Depois de gerados, os mapas podem ser abertos e editados normalmente no Tiled
 // (atenção: rodar o script de novo sobrescreve as salas).
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { T as TILE_PX, TILESET_JSON, tilesetPng } from './art/tileset.mjs';
+import { T as TILE_PX, TILES_ATO2, TILESET_JSON, tilesetPng } from './art/tileset.mjs';
 import { writeMaps } from './maps/index.mjs';
 
 const TILE = TILE_PX;
@@ -13,6 +13,7 @@ const ROOT = new URL('../public/assets/', import.meta.url);
 // são os mesmos usados pelas salas antigas abaixo.
 mkdirSync(new URL('tiles/', ROOT), { recursive: true });
 writeFileSync(new URL('tiles/tileset.png', ROOT), tilesetPng());
+writeFileSync(new URL('tiles/tileset-ato2.png', ROOT), tilesetPng(TILES_ATO2));
 
 // ---------- Salas ----------
 // Coordenadas em tiles. Toda sala ganha parede em volta e 2 linhas de chão.

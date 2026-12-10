@@ -26,6 +26,8 @@ export class Vitals extends Phaser.Events.EventEmitter {
   /** Aplica dano (a armadura absorve 2/3). Retorna quanto saiu da vida. */
   damage(amount: number, instakill = false) {
     if (!this.alive) return 0;
+    // Dano sempre inteiro (arredondado; o que era > 0 tira ao menos 1)
+    amount = amount > 0 ? Math.max(1, Math.round(amount)) : 0;
     let taken: number;
     if (instakill) {
       taken = this.hp;

@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { PLAYER } from '../config';
-import { MAP_KEYS, START } from '../data/rooms';
-import { mkPowerup, WEAPON_PHASE } from '../data/campaign';
+import { actOf, CAMPAIGN, MAP_KEYS, START } from '../data/rooms';
+import { mkPowerup, weaponPhase, WEAPON_PHASE } from '../data/campaign';
 import { MAX_WEAPON_LEVEL, type WeaponId } from '../data/weapons';
+import { POWERUPS } from '../data/powerups';
 import type { Arsenal } from '../combat/Arsenal';
 import type { RoomTarget } from './Rooms';
 import { decodeExplored, encodeExplored } from './Minimap';
@@ -24,6 +25,7 @@ export function initState(registry: Registry): RoomTarget {
   // Armas e o estado de cada fase voltam ao que estava no save (morrer desfaz o que veio depois)
   registry.set('arsenal', { ...(save?.arsenal ?? {}) });
   registry.set('levels', structuredClone(save?.levels ?? {}) as Record<string, LevelSave>);
+  registry.set('ngPlus', save?.ngPlus ?? 0);
   // Save de um mapa que não existe mais (salas da campanha antiga): começa do início
   const usable = save && (MAP_KEYS as readonly string[]).includes(save.room);
   return usable ? { room: save.room, spawn: save.spawn } : START;
@@ -46,6 +48,46 @@ export function saveGame(registry: Registry, room: string, spawn: string) {
     arsenal: { ...((registry.get('arsenal') as Record<string, number> | undefined) ?? {}) },
     levels: structuredClone((registry.get('levels') as Record<string, LevelSave> | undefined) ?? {}),
     explored,
+    ngPlus: ngPlus(registry),
+    cleared: loadSave()?.cleared ?? false,
+  });
+}
+
+// ---------- Novo Jogo+ ----------
+/** Volta atual do Novo Jogo+ (0 = primeira) */
+export const ngPlus = (registry: Registry) => (registry.get('ngPlus') as number | undefined) ?? 0;
+/** Inimigos a cada volta: +50% de vida e +25% do dano que o jogador leva */
+export const ngEnemyHpMult = (n: number) => 1 + 0.5 * n;
+export const ngDamageMult = (n: number) => 1 + 0.25 * n;
+
+/** Venceu o chefe final: marca no save (o título passa a oferecer o NOVO JOGO+) */
+export function markGameCleared() {
+  const save = loadSave();
+  if (save) writeSave({ ...save, cleared: true });
+}
+
+/** Tanques de vida de cada ato */
+const HP_UPS = [['hpUp1', 'hpUp2', 'hpUp3', 'hpUp4', 'hpUp5'], ['hpUp6', 'hpUp7', 'hpUp8', 'hpUp9', 'hpUp10']];
+const hpOfAct = (powerups: string[], act: number) => PLAYER.maxHp + PLAYER.hpUpAmount * HP_UPS[act - 1].filter((id) => powerups.includes(id)).length;
+
+/**
+ * Começa o Novo Jogo+ a partir do save vencido: volta à primeira fase com as habilidades e os upgrades achados
+ * (tanques, armaduras, Mk II das armas), mas sem armas, portões ou fases feitas; os inimigos ficam mais fortes.
+ */
+export function startNewGamePlus() {
+  const save = loadSave();
+  if (!save) return;
+  const keep = save.powerups.filter((id) => id !== ACT2_FLAG);
+  writeSave({
+    room: CAMPAIGN[0],
+    spawn: 'start',
+    maxHp: hpOfAct(keep, 1),
+    powerups: keep,
+    arsenal: {},
+    levels: {},
+    explored: {},
+    ngPlus: (save.ngPlus ?? 0) + 1,
+    cleared: false,
   });
 }
 
@@ -77,8 +119,11 @@ export const addPowerup = (registry: Registry, id: string) =>
 /** Nível de upgrade da arma: +1 pelo Mk II achado, +1 pelos 100% da fase dela (até Mk III) */
 export function weaponLevel(registry: Registry, id: WeaponId) {
   const levels = (registry.get('levels') as Record<string, LevelSave> | undefined) ?? {};
-  const found = hasPowerup(registry, mkPowerup(id)) ? 1 : 0;
-  const complete = levels[WEAPON_PHASE[id]]?.complete ? 1 : 0;
+  const act = currentAct(registry);
+  // Cheat UPGRADES: todas no Mk III (os dois atos)
+  if (hasPowerup(registry, MAX_UPGRADES)) return MAX_WEAPON_LEVEL;
+  const found = hasPowerup(registry, mkPowerup(id, act)) ? 1 : 0;
+  const complete = levels[weaponPhase(id, act)]?.complete ? 1 : 0;
   return Math.min(MAX_WEAPON_LEVEL, found + complete);
 }
 
@@ -89,19 +134,58 @@ export function applyWeaponLevels(registry: Registry, arsenal: Arsenal) {
   for (const id of Object.keys(WEAPON_PHASE) as WeaponId[]) arsenal.setLevel(id, forced || weaponLevel(registry, id));
 }
 
-/** Armaduras (power-ups armor1..armor3): cada uma achada sobe um nível */
+/** Armaduras (power-ups armor1..armor3 no Ato 1, abyss1..abyss3 no Ato 2): cada uma achada sobe um nível */
 export const ARMOR_IDS = ['armor1', 'armor2', 'armor3'];
+export const ABYSS_IDS = ['abyss1', 'abyss2', 'abyss3'];
+/** Ato atual da campanha (registry 'act', posto pela GameScene ao montar a sala) */
+export const currentAct = (registry: Registry) => (registry.get('act') as number | undefined) ?? 1;
 export const armorLevel = (registry: Registry) => {
   const forced = (registry.get('cheats') as { armor?: number } | undefined)?.armor ?? 0;
-  return forced || ARMOR_IDS.filter((id) => hasPowerup(registry, id)).length;
+  const ids = currentAct(registry) === 2 ? ABYSS_IDS : ARMOR_IDS;
+  return forced || ids.filter((id) => hasPowerup(registry, id)).length;
 };
+
+/** Marca de que o jogador já passou para o Ato 2 (fica nos power-ups e vai no save) */
+const ACT2_FLAG = 'act2';
+/**
+ * Entrando numa sala: guarda o ato no registry. Na primeira entrada no Ato 2 o Fulanov perde as armas,
+ * os upgrades de vida e a armadura (as habilidades, como o pulo duplo, ficam). Devolve true nessa primeira vez.
+ */
+export function enterRoomAct(registry: Registry, room: string) {
+  const act = actOf(room);
+  registry.set('act', act);
+  if (act !== 2 || hasPowerup(registry, ACT2_FLAG)) return false;
+  addPowerup(registry, ACT2_FLAG);
+  registry.set('arsenal', {});
+  // Vida volta a 100 (mais os tanques do Ato 2 já achados, no Novo Jogo+)
+  const maxHp = hpOfAct(getPowerups(registry), 2);
+  setMaxHp(registry, maxHp);
+  registry.set('hp', maxHp);
+  return true;
+}
+
+/** Marca do cheat UPGRADES nos power-ups: armas e magias no Mk III (vai no save; RESETUPGRADES tira) */
+const MAX_UPGRADES = 'upgrades-max';
+
+/**
+ * Dá todos os upgrades (cheat UPGRADES): pulo duplo e investida, Mk II/III de todas as armas e magias, os 10 tanques de vida,
+ * armaduras e patentes. A vida máxima fica a do ato atual com os tanques dele.
+ */
+export function grantAllUpgrades(registry: Registry) {
+  const owned = new Set(getPowerups(registry));
+  const all = Object.entries(POWERUPS)
+    .filter(([, p]) => p.kind === 'ability' || p.kind === 'hpUp' || p.kind === 'weaponUp' || p.kind === 'armorUp')
+    .map(([id]) => id);
+  registry.set('powerups', [...owned, ...[...all, MAX_UPGRADES].filter((id) => !owned.has(id))]);
+  setMaxHp(registry, hpOfAct(getPowerups(registry), currentAct(registry)));
+}
 
 /**
  * Tira todos os upgrades achados (Mk II das armas, tanques de vida, armaduras) e os 100% das fases:
  * os itens voltam aos segredos (cheat RESETUPGRADES, para testar).
  */
 export function resetUpgrades(registry: Registry) {
-  const isUpgrade = (id: string) => id.startsWith('mk-') || id.startsWith('hpUp') || ARMOR_IDS.includes(id);
+  const isUpgrade = (id: string) => id === MAX_UPGRADES || id.startsWith('mk-') || id.startsWith('mkm-') || id.startsWith('hpUp') || ARMOR_IDS.includes(id) || ABYSS_IDS.includes(id);
   registry.set('powerups', getPowerups(registry).filter((id) => !isUpgrade(id)));
   const levels = (registry.get('levels') as Record<string, LevelSave> | undefined) ?? {};
   for (const st of Object.values(levels)) st.complete = false;

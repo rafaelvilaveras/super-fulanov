@@ -39,7 +39,7 @@ export default function cripta() {
   dress(m, 4, 93, 29, 22, 3);
   // Segredo: fresta no piso leva a uma cripta escondida com um tanque de vida
   m.beam(31, 29, 1).carve(26, 30, 11, 2); // viga no piso: agachar + pulo desce
-  m.secret(26, 30, 11, 2).powerup('mk-saw', 34, 31);
+  m.secret(26, 30, 11, 2).powerup('mk-pistol', 34, 31);
 
   // Poço de atalho (oeste): alavanca embaixo, grade no topo dando no salão. O jump pad lança direto
   // ao topo; os degraus são a volta a pé. O último fica rente ao piso do salão: sai-se pelo portão andando.

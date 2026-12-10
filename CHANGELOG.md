@@ -3,6 +3,43 @@
 A versão fica no `package.json` e aparece no canto da tela de título e da pausa (com o commit do build).
 Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do meio sobe a cada conjunto de novidades e o último a cada correção.
 
+## Ainda não publicado
+
+## v0.13.0 — 2026-12-10
+
+- Serra removida do jogo: a Pistola é a arma de reserva (campanha do Ato 1, treino e PvP, onde se nasce com Metralhadora + Pistola). O Mk II escondido na Cripta agora é da Pistola. No Ato 2 o Chicote continua.
+- Balanceamento: Pistola vira arma reserva (10 de dano a cada 0,4 s, DPS 25); Metralhadora mais forte (8 a cada 0,09 s, DPS ~89, mais precisa e empurra menos).
+- Ato 1 moderno (versão C "Operações noturnas"): o Fulanov vira fuzileiro (roupa preta, capacete com visão noturna) e as 11 armas viram armas modernas detalhadas; upgrades por acessórios (Mk II mira e lanterna/laser; Mk III luneta, supressor e acabamento azul-aço com filetes ciano). Armaduras I a III no mesmo padrão. Projetor de arco novo (bobinas), projéteis e traçantes novos com progressão tecnológica em ciano.
+- Pistola (Ato 1): munição infinita, divide a tecla 1 com a Serra (apertar de novo alterna); a campanha começa com ela. No Ato 2 não existe (o chicote cumpre o papel).
+- Cheat MARINE: visual de fuzileiro (armadura azul do Bastião) com skins próprias para as 10 armas, Mk I a III.
+- Morto Atirador com alcance bem menor: de longe ele precisa se aproximar para acertar.
+- Transformação dos chefes animada (o fantasma sai dos restos; o guerreiro rasga o manto do fantasma).
+- Corrigido: no treino, ao apertar T, a arma na mão continuava com o desenho do Ato 1 até trocar de arma.
+- Magias do Ato 2 com desenho novo (Bestiário vivo): cada uma é uma criatura do abismo com silhueta própria, em Mk I, II e III.
+- Chefes com 3 formas: a Abominação vira o Espectro e depois o Cavaleiro; a Mãe das Marés vira o Lamento e depois a Carapaça, cada forma com arte própria. A barra de vida do chefe some quando ele morre.
+- Cheat ARMAS dá 999 de munição em todas as armas.
+- Cheat ARMAS (todas as armas ou magias com munição cheia); console de cheats rola com a roda do mouse e PgUp/PgDn.
+- Dano sempre inteiro (arredondado depois de Mk, armadura, Novo Jogo+ e tiro na cabeça).
+- Cheat UPGRADES: todos os upgrades (pulo duplo, investida, Mk III em armas e magias, tanques de vida, armaduras e patentes); RESETUPGRADES tira.
+- Tela CONTROLES em OPÇÕES (título e pausa); o texto de controles saiu do pé do título.
+- FASES sempre no menu (sem save, só a fase 1 liberada); console de cheats também no menu do título.
+- Ato 2, Cidade afogada: fases 8 a 14 depois da Abominação (Porto Naufragado, Canais da Maré, Mercado Submerso, Farol Afundado, Cisternas Profundas, Palácio Inundado, Fenda Abissal).
+- O Fulanov perde armas e upgrades e ganha a roupa de Cavaleiro abissal (3 patentes), 10 magias de maré (mesmas teclas, Mk II e Mk III) e a investida.
+- Água, correntes e paredes de coral; 7 monstros novos e o chefe A Mãe das Marés.
+- 5 tanques de vida novos no Ato 2.
+- Magias desenhadas como cajados do abismo (tridente, arpão, concha em espiral, garras de coral...), com som próprio de água (respingos e bolhas).
+- Chicote de Maré virou chicote de verdade: estala à frente e acerta tudo na linha; cada upgrade alcança mais longe e bate mais forte, com desenho de espinha de enguia (Mk III com cabeça de enguia elétrica).
+- Projéteis das magias redesenhados em água viva; Mk II com forma nova e Mk III com desenho e cor próprios de cada magia (floco de gelo, lula, sol com anel, voragem...). Agulhas, Leque, Granizo e Arpão agora aparecem voando.
+- Treino: tecla T troca para as magias do Ato 2.
+- Pacote de munição geral em quase toda sala secreta (pego uma vez só): munição sorteada para cada arma que se tem, mais para as fracas e menos para as fortes.
+- Enguia com feixe próprio: jato elétrico d'água em espiral (Mk II com anel de impacto, Mk III com descargas violeta).
+- Cavaleiro Caído leva o triplo de dano do Raio (e da Enguia), que o escudo não segura.
+- Seletor de FASES no título: as fases já alcançadas (as outras aparecem como ???), com o progresso do save.
+- Novo Jogo+: depois de vencer a Mãe das Marés, recomeça da Cripta com as habilidades e upgrades achados; inimigos com +50% de vida e +25% de dano a cada volta.
+- Console de cheats: LIBERARFASES (todas as fases no seletor) e CLEAR (limpa o console).
+- Catálogo de inimigos e armas com os sprites: `pnpm gen:catalog` → docs/catalogo.html.
+- Fases do Ato 2 refeitas em volta da água: comportas que mudam o nível por alavanca, maré que sobe no Farol (fuga), fôlego debaixo d'água (7 s, depois afoga) e respiros de bolhas que enchem o fôlego.
+
 ## v0.12.0 — 2026-12-09
 
 - Armaduras I, II e III (−10/−20/−30% de dano), com visual de patente, escondidas em segredos (Masmorras, Fundição e Covil).

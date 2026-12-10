@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { Combat } from '../combat/Combat';
 import { ARENA_ZOOM } from '../config';
-import type { WeaponId } from '../data/weapons';
+import { MAGIC, setWeaponAct, weaponAct, type WeaponId } from '../data/weapons';
+import { isTyping } from '../ui/typing';
 import { Dummy } from '../entities/Dummy';
 import { Player } from '../entities/Player';
 import { sfx, startMusic } from '../systems/Audio';
@@ -17,7 +18,7 @@ import { WEAPON_IDS } from '../art/sprites';
 import { bindHud } from '../ui/hud';
 import { TOAST } from './UIScene';
 
-const ALL_WEAPONS: WeaponId[] = ['mg', 'saw', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'];
+const ALL_WEAPONS: WeaponId[] = ['pistol', 'mg', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'];
 const RESPAWN_MS = 1000;
 
 /** Sala de treino: todas as armas, mira no mouse e alvos que mostram o dano. */
@@ -75,6 +76,22 @@ export class TrainingScene extends Phaser.Scene {
       resetUpgrades: () => {}, // o treino não guarda upgrades; o reset só desliga MK/ARMOR
     });
 
+    // T: troca entre as armas do Ato 1 e as magias do Ato 2 (mesmas teclas; Mk II/III pelos cheats MK2/MK3)
+    setWeaponAct(1);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setWeaponAct(1));
+    this.input.keyboard!.on('keydown-T', () => {
+      if (isTyping()) return;
+      const act = weaponAct() === 2 ? 1 : 2;
+      setWeaponAct(act);
+      this.player.arsenal.useDefs(act === 2 ? MAGIC : {});
+      // A Pistola é só do Ato 1; o Chicote (id 'saw'), só do Ato 2
+      if (act === 2) { this.player.arsenal.remove('pistol'); this.player.arsenal.give('saw'); }
+      else { this.player.arsenal.remove('saw'); this.player.arsenal.give('pistol'); }
+      this.player.arsenal.unlimited();
+      sfx.weaponSwitch();
+      this.game.events.emit(TOAST, act === 2 ? 'MAGIAS DO ATO 2' : 'ARMAS DO ATO 1', 'T troca de novo');
+    });
+
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     this.cameras.main
       .setZoom(ARENA_ZOOM)
@@ -83,7 +100,7 @@ export class TrainingScene extends Phaser.Scene {
       .setDeadzone(48, 32);
     fadeInRoom(this);
     this.time.delayedCall(300, () =>
-      this.game.events.emit(TOAST, 'TREINO', 'Alvos azuis têm armadura · munição infinita'),
+      this.game.events.emit(TOAST, 'TREINO', 'Alvos azuis têm armadura · munição infinita · T: magias do Ato 2'),
     );
   }
 

@@ -5,6 +5,7 @@
 
 import { getSetting, VOLUME_DEFAULT } from './Settings';
 import { isTyping } from '../ui/typing';
+import { weaponAct } from '../data/weapons';
 
 let ctx: AudioContext | null = null;
 let master: GainNode;
@@ -357,6 +358,11 @@ function explosion(t: number, big: boolean) {
 }
 
 const WEAPON_SFX: Record<string, (t: number) => void> = {
+  // Pistola: estalo seco e curto, cápsula caindo
+  pistol: (t) => {
+    gun(t, { click: 0.6, crackF: 2800, crack: 0.035, crackVol: 0.7, boomF: 230, boomF2: 90, boom: 0.06, boomVol: 0.55, tail: 0.22, tailVol: 0.13 });
+    FM({ t: t + rnd(0.25, 0.35), f: rnd(3300, 3900), ratio: 2.7, index: 1.2, dur: 0.1, vol: 0.04 });
+  },
   saw: (t) => {
     O({ t, type: 'sawtooth', f: 52, f2: 64, glide: 0.3, a: 0.02, hold: 0.15, dur: 0.15, vol: 0.35, drive: 10, lp: 1600 });
     O({ t, type: 'square', f: 104, f2: 126, glide: 0.3, a: 0.02, hold: 0.15, dur: 0.15, vol: 0.12, drive: 4, lp: 1600 });
@@ -437,13 +443,74 @@ function play(key: string, fn: (t: number) => void, vol = 1) {
     level = 1;
   }
 }
+/** Bolha: seno que sobe rápido */
+const bloop = (t: number, f: number, vol: number, dur = 0.05) => O({ t, f, f2: f * 2.2, glide: dur, dur, vol });
+
+/** Magias do Ato 2 (versão "Líquido": respingos, bolhas e estalos molhados) */
+const MAGIC_SFX: Record<string, (t: number) => void> = {
+  // Chicote: zunido molhado subindo e estalo seco quando estica (~0,1 s), com respingo
+  saw: (t) => {
+    N({ t, f: 500, f2: 2600, sweep: 0.1, q: 1.4, a: 0.02, dur: 0.09, vol: 0.35 });
+    N({ t: t + 0.1, f: 4200, ft: 'highpass', dur: 0.018, vol: 0.9, drive: 2 });
+    O({ t: t + 0.1, f: 1800, f2: 600, dur: 0.03, vol: 0.25 });
+    N({ t: t + 0.11, color: 'p', f: 2200, f2: 600, ft: 'lowpass', dur: 0.12, vol: 0.35, send: 0.3 });
+    bloop(t + 0.12, rnd(600, 900), 0.12);
+  },
+  shotgun: (t) => {
+    N({ t, color: 'p', f: 3000, f2: 500, ft: 'lowpass', sweep: 0.2, dur: 0.28, vol: 0.8, send: 0.3 });
+    for (let i = 0; i < 3; i++) bloop(t + rnd(0, 0.08), rnd(400, 900), 0.18);
+    O({ t, f: 130, f2: 50, dur: 0.15, vol: 0.7 });
+  },
+  dshotgun: (t) => {
+    N({ t, color: 'p', f: 3500, f2: 400, ft: 'lowpass', sweep: 0.25, dur: 0.38, vol: 0.95, send: 0.4 });
+    for (let i = 0; i < 6; i++) bloop(t + rnd(0, 0.14), rnd(350, 1000), 0.16);
+    O({ t, f: 110, f2: 40, dur: 0.22, vol: 0.9 });
+  },
+  mg: (t) => {
+    bloop(t, rnd(800, 1000), 0.35, 0.035);
+    N({ t, f: 5000, ft: 'highpass', dur: 0.012, vol: 0.3 });
+    N({ t, color: 'p', f: 1200, ft: 'lowpass', dur: 0.05, vol: 0.2 });
+  },
+  grenade: (t) => {
+    O({ t, f: 180, f2: 700, glide: 0.12, dur: 0.16, vol: 0.5 });
+    N({ t, color: 'p', f: 900, ft: 'lowpass', dur: 0.12, vol: 0.35 });
+    bloop(t + 0.1, 600, 0.15, 0.08);
+  },
+  rocket: (t) => {
+    N({ t, color: 'p', f: 400, f2: 1800, sweep: 0.3, q: 1.2, dur: 0.45, vol: 0.6, send: 0.4 });
+    O({ t, f: 95, f2: 55, dur: 0.35, vol: 0.7 });
+    for (let i = 0; i < 5; i++) bloop(t + 0.05 + i * 0.06, rnd(300, 700), 0.12);
+  },
+  lightning: (t) => {
+    FM({ t, f: 170, ratio: 3.1, index: 6, dur: 0.09, vol: 0.3 });
+    crackle(t, 0.08, 5, 0.25, 3000, 7000);
+    bloop(t, rnd(600, 900), 0.08, 0.04);
+  },
+  rail: (t) => {
+    N({ t, f: 3200, f2: 400, q: 3, dur: 0.22, vol: 0.6, send: 0.4 });
+    O({ t, f: 1400, f2: 200, dur: 0.25, vol: 0.3 });
+    O({ t, f: 100, f2: 40, dur: 0.2, vol: 0.8 });
+    N({ t: t + 0.05, color: 'p', f: 1500, ft: 'lowpass', dur: 0.4, vol: 0.3 });
+  },
+  plasma: (t) => {
+    O({ t, f: 500, f2: 1100, dur: 0.12, vol: 0.3 });
+    O({ t, type: 'triangle', f: 760, f2: 1600, dur: 0.1, vol: 0.15 });
+    bloop(t + 0.04, 900, 0.12);
+  },
+  disintegrator: (t) => {
+    N({ t, color: 'p', f: 200, f2: 2200, sweep: 0.6, q: 1.5, dur: 0.9, vol: 0.7, send: 0.6 });
+    O({ t, f: 65, f2: 28, dur: 1.1, vol: 0.9 });
+    for (let i = 0; i < 10; i++) bloop(t + i * 0.07, rnd(250, 900), 0.12, 0.07);
+  },
+};
+
 /** Cria um efeito com chave própria para o limitador */
 const fx = (key: string, fn: (t: number) => void) => () => play(key, fn);
 
 export const sfx = {
   /** `vol` < 1 para tiros longe da câmera */
   weapon: (id: string, vol = 1) => {
-    const fn = WEAPON_SFX[id];
+    const fn = (weaponAct() === 2 && MAGIC_SFX[id]) || WEAPON_SFX[id];
     if (fn) play(`w-${id}`, fn, vol);
   },
   explode: (big: boolean, vol = 1) => play(big ? 'boom-big' : 'boom', (t) => explosion(t, big), vol),
@@ -475,6 +542,18 @@ export const sfx = {
   doubleJump: fx('jump2', (t) => {
     N({ t, f: 350, f2: 1600, sweep: 0.18, q: 1.2, a: 0.03, dur: 0.18, vol: 0.3 });
     crackle(t, 0.08, 4, 0.08, 4000, 8000);
+  }),
+  /** Respiradouro: bolhas enchendo o fôlego */
+  bubbles: fx('bubbles', (t) => {
+    for (let i = 0; i < 6; i++) {
+      const f = rnd(500, 1100);
+      O({ t: t + i * 0.05 + rnd(0, 0.02), f, f2: f * 2.2, dur: 0.05, vol: 0.12 });
+    }
+  }),
+  /** Investida (Ato 2): golpe de água rasgando */
+  dash: fx('dash', (t) => {
+    N({ t, color: 'p', f: 3000, f2: 500, ft: 'lowpass', sweep: 0.2, dur: 0.22, vol: 0.45 });
+    N({ t, f: 900, f2: 2400, sweep: 0.12, q: 1.5, dur: 0.12, vol: 0.2 });
   }),
   /** Baque + placas da armadura */
   land: fx('land', (t) => {

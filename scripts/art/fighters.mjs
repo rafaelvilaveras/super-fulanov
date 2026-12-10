@@ -243,60 +243,69 @@ for (const [model, draw] of Object.entries(MODELS)) {
   }
 }
 
-// ---------- Armaduras da campanha (upgrades de resistência do Fulanov) ----------
-// Versão 3 "Insígnias douradas" (escolha do usuário): cada patente é uma armadura completa, com o mesmo
-// aço escuro e cada vez mais ouro. Folhas: fulanov-a1, -a2, -a3 (+ braços).
-const helmGold = (c, s, visor) => {
-  c.blob(s.head[0], s.head[1] - 1.5, 3.6, 2.4, 'gold');
+// Armaduras do Ato 1 (fuzileiro moderno, soldado-a1..a3): scripts/art/soldier.mjs
+
+// ---------- Ato 2: roupa abissal (V3 "Cavaleiro abissal", escolha do usuário) ----------
+// Carapaça em gomos, elmo com barbatana e capa de algas. b0 = início do Ato 2; b1-b3 = patentes I-III.
+const ABYSS_GLOW = 0x7ff0e0;
+function abyssal(c, s, pose, tier) {
+  const sway = pose.cape ?? 0;
+  const nape = up(s.neck, -1, s.lean);
+  const strips = tier >= 3 ? 6 : 3;
+  const len = tier >= 3 ? 15 : tier >= 1 ? 10 : 6;
+  for (let i = 0; i < strips; i++) c.limb(nape, [s.hip[0] - 2 - i * 1.3 - sway, s.hip[1] + len - sway * 0.4], 1.5, 'kelp');
+  if (pose.arms) {
+    c.limb(s.shoulder, s.elbow, P.limb * 1.15, 'shellDark');
+    c.limb(s.elbow, s.hand, P.limb, 'shellDark');
+  }
+  const L = P.limb * 1.15;
+  c.limb(s.hip, s.back.knee, L * 1.2, 'shellDark');
+  c.limb(s.back.knee, s.back.ankle, L * 1.1, 'shellDark');
+  c.limb(s.back.ankle, [s.back.ankle[0] + 3.5, s.back.ankle[1]], 1.6, 'shellDark');
+  c.tube(s.hip, s.neck, [3.9, 3.5, 4.6, 5], 'shell');
+  c.tube(s.hip, down(s.hip, 5, -sway), [4, 4.6], 'shell');
+  for (const k of [4, 7, 10]) {
+    const p = up(s.hip, k, s.lean);
+    c.line([p[0] - 3.5, p[1]], [p[0] + 3.8, p[1]], 0x1a2a2c);
+  }
+  if (tier >= 2) c.limb([s.hip[0] - 3.6, s.hip[1] - 1], [s.hip[0] + 4.2, s.hip[1] - 1], 0.8, 'pearl');
+  c.limb(s.hip, s.front.knee, L * 1.25, 'shell');
+  c.limb(s.front.knee, s.front.ankle, L * 1.15, 'shell');
+  c.limb(s.front.ankle, [s.front.ankle[0] + 4, s.front.ankle[1]], 1.7, 'shellDark');
+  c.blob(s.shoulder[0] - 0.5, s.shoulder[1] - 0.5, 4, 3, tier >= 2 ? 'pearl' : 'shell');
+  c.blob(s.shoulder[0] - 0.3, s.shoulder[1] + 1.6, 3.3, 1.8, 'shell');
+  if (tier >= 3) {
+    c.line([s.shoulder[0] - 4, s.shoulder[1] + 2.5], [s.shoulder[0] + 3, s.shoulder[1] + 2.5], ABYSS_GLOW);
+    c.line(up(s.hip, 1, s.lean), [s.hip[0] + 4, s.hip[1] - 1], ABYSS_GLOW);
+  }
+  // elmo com barbatana dorsal
+  const top = [s.head[0] - 0.5, s.head[1] - P.headR - 1];
+  const fin = tier >= 1 ? 'pearl' : 'shellDark';
+  c.limb(top, [top[0] - 3 - sway * 0.3, top[1] - 3], 1.3, fin);
+  c.limb([top[0] - 3 - sway * 0.3, top[1] - 3], [top[0] - 7 - sway * 0.6, top[1] - 1], 1, fin);
+  if (tier >= 3) c.limb([top[0] - 2, top[1] - 1], [top[0] - 6, top[1] + 2], 0.9, fin);
+  c.blob(s.head[0], s.head[1], P.headR + 0.8, P.headR + 1.1, 'shell');
+  const visor = pose.visor ?? (tier >= 1 ? ABYSS_GLOW : 0x2a4a48);
   c.line([s.head[0] + 0.3, s.head[1] - 0.2], [s.head[0] + 3.8, s.head[1] - 0.2], visor);
-};
-const tabard = (c, s) => c.tube(up(s.hip, 10, s.lean), down(s.hip, 7, 0), [2.6, 3.4], 'team');
-const goldPauldron = (c, s) => c.blob(s.shoulder[0] - 0.5, s.shoulder[1] - 0.8, 4.6, 3.3, 'gold');
-const goldBelt = (c, s) => c.limb([s.hip[0] - 3.5, s.hip[1] - 1], [s.hip[0] + 4, s.hip[1] - 1], 0.8, 'gold');
-const GOLD = ramp(0xc89a3a, { sat: 0.9 });
-const ARMOR_TIERS = [
-  {
-    mats: { steel: ramp(0x4e525c, { spread: 1.1 }), gold: GOLD },
-    extra: (c, s, pose) => helmGold(c, s, pose.visor ?? 0x1a1410),
-  },
-  {
-    mats: { steel: ramp(0x4e525c, { spread: 1.1 }), gold: GOLD, team: ramp(0x6a1e2a, { sat: 0.8 }) },
-    extra: (c, s, pose) => {
-      tabard(c, s);
-      goldPauldron(c, s);
-      helmGold(c, s, pose.visor ?? 0x1a1410);
-      goldBelt(c, s);
-    },
-  },
-  {
-    mats: { steel: ramp(0x2e3038, { spread: 1.1 }), gold: ramp(0xd8aa40, { sat: 0.9 }), team: ramp(0xe8e0d0, { sat: 0.4 }) },
-    visor: 0xfff1a8,
-    pre: (c, s) => c.tube(up(s.hip, 12, s.lean), [s.hip[0] - 7, s.hip[1] + 10], [3, 5], 'team'),
-    extra: (c, s) => {
-      tabard(c, s);
-      goldPauldron(c, s);
-      helmGold(c, s, 0xfff1a8);
-      c.line([s.shoulder[0] - 4, s.shoulder[1] + 2.5], [s.shoulder[0] + 3, s.shoulder[1] + 2.5], 0xffd060);
-      c.line(up(s.hip, 1, s.lean), [s.hip[0] + 4, s.hip[1] - 1], 0xffd060);
-      goldBelt(c, s);
-    },
-  },
+  c.line([s.head[0] + 1, s.head[1] + 1.4], [s.head[0] + 3.6, s.head[1] + 1.4], 0x1a2a2c);
+}
+const ABYSS_TIERS = [
+  { shell: ramp(0x6a5a4a, { sat: 0.6 }), shellDark: ramp(0x4a3e34, { sat: 0.6 }), kelp: ramp(0x3a4a2e, { sat: 0.6 }) },
+  { shell: ramp(0x3e5a58, { sat: 0.7 }), shellDark: ramp(0x2a3e3e, { sat: 0.7 }), kelp: ramp(0x2e5a34, { sat: 0.7 }) },
+  { shell: ramp(0x2a4a50, { sat: 0.8 }), shellDark: ramp(0x1c3238, { sat: 0.8 }), kelp: ramp(0x2a6a3e, { sat: 0.8 }) },
+  { shell: ramp(0x22262e, { spread: 1.1 }), shellDark: ramp(0x161a20, { spread: 1.1 }), kelp: ramp(0x1e6a4e, { sat: 0.9 }) },
 ];
-ARMOR_TIERS.forEach((tier, i) => {
-  const key = `fulanov-a${i + 1}`;
-  const palette = { ...mats(TEAMS['']), gold: GOLD, ...tier.mats };
-  FIGHTER_SHEETS[key] = POSES.map((base) => {
-    // o quadro de dano (viseira acesa) continua com a viseira dele
-    const pose = tier.visor && !base.visor ? { ...base, visor: tier.visor } : base;
-    const s = skeleton(pose);
+ARM_MATS.abissal = { upper: ['shell', 2.3], fore: ['shell', 2], hand: 'shellDark' };
+ABYSS_TIERS.forEach((tierMats, tier) => {
+  const key = `fulanov-b${tier}`;
+  const palette = { ...mats(TEAMS['']), pearl: ramp(0xdcd6e4, { sat: 0.5, spread: 0.8 }), ...tierMats };
+  FIGHTER_SHEETS[key] = POSES.map((pose) => {
     const c = canvas(FRAME, FRAME);
-    tier.pre?.(c, s, pose);
-    knight(c, s, pose);
-    tier.extra?.(c, s, pose);
+    abyssal(c, skeleton(pose), pose, tier);
     return c.finish(palette);
   });
-  ARM_PARTS[`${key}-arm-upper`] = armPart('fulanov', 'upper', palette);
-  ARM_PARTS[`${key}-arm-fore`] = armPart('fulanov', 'fore', palette);
+  ARM_PARTS[`${key}-arm-upper`] = armPart('abissal', 'upper', palette);
+  ARM_PARTS[`${key}-arm-fore`] = armPart('abissal', 'fore', palette);
 });
 
 /** Peças internas, para páginas de comparação de visuais */

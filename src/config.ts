@@ -52,6 +52,15 @@ export const PLAYER = {
   hurtStunTime: 220, // sem controle durante o knockback
   knockbackX: 300,
   knockbackY: 360,
+  // Ato 2
+  dashSpeed: 760, // investida: arrancada horizontal, sem gravidade
+  dashTime: 170, // ms
+  dashCooldown: 450, // ms entre investidas (no ar: uma por pulo)
+  waterGravity: 0.4, // na água a gravidade cai para esta fração
+  waterFall: 240, // queda máxima na água
+  waterSpeed: 0.75, // velocidade de andar na água
+  swimVelocity: 380, // braçada: pulo dentro da água (pode repetir)
+  breathMs: 7000, // fôlego com a cabeça embaixo d'água; acabou, afoga aos poucos
 } as const;
 
 export const COLORS = {

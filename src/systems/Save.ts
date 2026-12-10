@@ -35,6 +35,10 @@ export interface SaveData {
   levels: Record<string, LevelSave>;
   /** Blocos descobertos de cada sala (minimapa), codificados com encodeExplored */
   explored?: Record<string, string>;
+  /** Volta do Novo Jogo+ (0 = primeira vez): inimigos mais fortes a cada volta */
+  ngPlus?: number;
+  /** Venceu o jogo nesta volta (libera o NOVO JOGO+ no título) */
+  cleared?: boolean;
 }
 
 let discardedOld = false;
@@ -72,6 +76,38 @@ export function writeSave(data: Omit<SaveData, 'v'>) {
     localStorage.setItem(KEY, JSON.stringify({ v: SAVE_VERSION, ...data }));
   } catch {
     // Sem localStorage (modo privado etc.): o jogo segue sem salvar
+  }
+}
+
+/**
+ * Fases já alcançadas no save: todas até a mais adiantada em que o jogador entrou (as fases ficam em `levels`
+ * ao entrar; a sala do save também conta). O cheat LIBERARFASES libera todas.
+ */
+export function unlockedPhases(campaign: readonly string[]): Set<string> {
+  if (allPhasesUnlocked()) return new Set(campaign);
+  const save = loadSave();
+  // Sem save: só a primeira fase
+  if (!save) return new Set(campaign.slice(0, 1));
+  const reached = [save.room, ...Object.keys(save.levels)].map((k) => campaign.indexOf(k));
+  const last = Math.max(-1, ...reached);
+  return new Set(campaign.slice(0, last + 1));
+}
+
+/** Cheat LIBERARFASES: fica gravado à parte (não some com NOVO JOGO; NOCHEAT desliga) */
+const UNLOCK_KEY = 'super-fulanov:unlock-all';
+export function allPhasesUnlocked() {
+  try {
+    return localStorage.getItem(UNLOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+export function setAllPhasesUnlocked(on: boolean) {
+  try {
+    if (on) localStorage.setItem(UNLOCK_KEY, '1');
+    else localStorage.removeItem(UNLOCK_KEY);
+  } catch {
+    // sem localStorage: o cheat não fica
   }
 }
 

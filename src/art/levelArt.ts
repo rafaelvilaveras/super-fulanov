@@ -25,6 +25,30 @@ const rect = (c: Ctx, color: string, x: number, y: number, w: number, h: number)
 };
 
 export function makeLevelTextures(scene: Phaser.Scene) {
+  // Parede de coral (Ato 2) 32×32: rocha escura tomada por galhos de coral e pólipos claros; a investida quebra
+  sheet(scene, 'coral-wall', 32, 32, 1, (c) => {
+    rect(c, '#1e2a28', 0, 0, 32, 32);
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    for (let i = 0; i < 40; i++) rect(c, rnd() < 0.5 ? '#2a3a36' : '#141e1c', Math.floor(rnd() * 31), Math.floor(rnd() * 31), 2, 2);
+    const branch = (x: number, y: number, len: number, dx: number) => {
+      for (let k = 0; k < len; k++) {
+        const px = Math.round(x + dx * k * 0.5 + Math.sin(k * 0.8 + x) * 1.2);
+        const py = y - k;
+        rect(c, '#7a2a28', px - 1, py, 3, 1);
+        rect(c, '#c8604e', px, py, 1, 1);
+        if (k % 4 === 3) rect(c, '#e88a74', px + (k % 8 === 3 ? 1 : -1), py, 1, 1);
+      }
+      rect(c, '#f0d8c8', Math.round(x + dx * len * 0.5), y - len, 1, 1);
+    };
+    branch(5, 31, 18, -0.6);
+    branch(9, 30, 24, 0.4);
+    branch(16, 31, 14, 0.9);
+    branch(22, 31, 26, -0.3);
+    branch(27, 29, 16, 0.5);
+    for (let i = 0; i < 6; i++) rect(c, '#dcd6e4', Math.floor(rnd() * 30) + 1, Math.floor(rnd() * 20) + 10, 1, 1);
+  });
+
   // Alavanca 24×24: base de ferro e cabo inclinado (0 = desligada à esquerda, 1 = ligada à direita)
   sheet(scene, 'lever', 24, 24, 2, (c, f) => {
     const dir = f ? 1 : -1;

@@ -331,19 +331,75 @@ const FORT = {
   },
 };
 
+// ---------- Ato 2: Cidade afogada ----------
+// Versão 1 "Cais de pedra verde" (escolha do usuário, 2026-12-09): calcário esverdeado com limo e cracas,
+// beirada de pedra com algas, fundo de reboco com faixa de azulejos, vigas de tábua com corda.
+const ALGAE = 0x2e5a3a;
+
+/** Algas penduradas: tons verdes escorrendo do topo de uma faixa */
+const hanging = (x, y, y0, len, seed) => {
+  const l = len * vnoise(x, 0, 2, seed);
+  return y >= y0 && y < y0 + l && vnoise(x, 0, 4, seed + 1) > 0.45;
+};
+
+
+const CAIS = {
+  mats: materials({ stone: 0x5e6a5a, mortar: 0x1a221e, iron: 0x4a4a40, rivet: 0x8a8a70, panel: 0x22302e, panelDark: 0x141c1c, wood: 0x5a4a32, algae: ALGAE, barnacle: 0xa8a090, tile: 0x2a4a5a, rope: 0x8a7a50 }),
+  ledgeH: 6,
+  rustTint: [ALGAE, 0.25],
+  solid(x, y) {
+    const yy = mod(y, T);
+    const b = bricks(x, y, 16, 10);
+    const slime = [ALGAE, clamp((yy - 14) / 30, 0, 0.45) + vnoise(x, y, 8, 11) * 0.15];
+    if (b.d === 0) return { h: 0, m: 'mortar', tint: slime };
+    const barn = dome(mod(x, 16), b.iy, 4 + hash(b.bx, b.by, 3) * 8, 5, 1.6);
+    if (barn > 0 && hash(b.bx, b.by, 5) < 0.4) return { h: 3 + barn, m: 'barnacle' };
+    const face = (vnoise(x, y, 8, 12) - 0.5) * 1.6;
+    return { h: 1 + 2 * smooth(Math.min(b.d, 3) / 3) + face, m: 'stone', tint: slime };
+  },
+  top(x, y) {
+    if (y <= 1) return { h: 5 - y * 0.4 - (hash(x >> 2, 0, 9) < 0.2 ? 1 : 0), m: 'stone', lift: 0.25 };
+    if (hanging(x, y, 3, 4, 14)) return { h: 4.5, m: 'algae' };
+    return { h: 4 - (y - 2) * 0.15 + (vnoise(x, y, 4, 13) - 0.5), m: 'stone', tint: [ALGAE, 0.15] };
+  },
+  bg(x, y) {
+    const tint = [0x020606, 0.12 + vnoise(x, y, 8, 21) * 0.25];
+    // reboco com uma faixa de azulejos
+    const yy = mod(y, T);
+    if (yy >= 10 && yy <= 21) {
+      const b = bricks(x, yy - 10, 6, 6);
+      if (b.d === 0) return { h: -0.5, m: 'panelDark', tint };
+      const lost = hash(b.bx + (x >> 5) * 7, b.by, 22) < 0.3;
+      return lost ? { h: -0.8, m: 'panelDark', tint } : { h: 0.6, m: 'tile', tint: [0x020606, tint[1] + 0.15] };
+    }
+    const peel = vnoise(x, y, 4, 23) > 0.68;
+    return { h: peel ? -0.6 : 0.3 + (vnoise(x, y, 8, 24) - 0.5) * 0.6, m: peel ? 'panelDark' : 'panel', tint };
+  },
+  beam(x, y) {
+    if (y > 10) return null;
+    if (mod(x, 16) >= 6 && mod(x, 16) <= 8 && y >= 1 && y <= 9) return { h: 4 + cylH(mod(x, 16), 5.5, 8.5, 1), m: 'rope' };
+    if (mod(x, 8) === 0) return { h: 1, m: 'wood', tint: [0x000000, 0.4] };
+    const grain = (vnoise(x * 0.25, y * 2, 4, 25) - 0.5) * 0.8;
+    return { h: 2 + cylH(y, -0.5, 10.5, 1.6) + grain, m: 'wood', tint: y >= 8 && hanging(x, y, 8, 3, 26) ? [ALGAE, 0.5] : undefined };
+  },
+};
+
+
 const NAMES = ['SOLID', 'TOP', 'BG', 'BG_CRACK', 'BEAM', 'GRATE', 'CRACKED', 'SPIKES', 'ALCOVE', 'CHAIN', 'SKULL', 'BLOOD', 'TORCH', 'TORCH_2'];
 
 /** Tiles na ordem do Tiled (gid = índice + 1). Nomes iguais aos de src/data/tiles.ts. */
 export const TILES = makeTiles(FORT).map((px, i) => [NAMES[i], px]);
+/** Tileset do Ato 2 (mesma ordem de peças: os mapas usam os mesmos gids) */
+export const TILES_ATO2 = makeTiles(CAIS).map((px, i) => [NAMES[i], px]);
 
 /** Índice no Tiled (gid) de cada peça */
 export const GID = Object.fromEntries(TILES.map(([name], i) => [name, i + 1]));
 
 /** PNG do tileset (uma linha só) */
-export function tilesetPng() {
-  const W = T * TILES.length;
+export function tilesetPng(tiles = TILES) {
+  const W = T * tiles.length;
   const rgba = Buffer.alloc(W * T * 4);
-  TILES.forEach(([, px], i) =>
+  tiles.forEach(([, px], i) =>
     px.forEach((c, k) => {
       if (c == null) return;
       rgba.set([(c >> 16) & 255, (c >> 8) & 255, c & 255, 255], (Math.floor(k / T) * W + (k % T) + i * T) * 4);
@@ -357,3 +413,4 @@ export const TILESET_JSON = {
   firstgid: 1, name: 'tileset', image: '../tiles/tileset.png', imagewidth: T * TILES.length, imageheight: T,
   tilewidth: T, tileheight: T, tilecount: TILES.length, columns: TILES.length, margin: 0, spacing: 0,
 };
+

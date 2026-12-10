@@ -71,7 +71,8 @@ export class Combat extends Phaser.Events.EventEmitter {
     const mx = x + dx * barrel;
     const my = y + dy * barrel;
     // O feixe tem som contínuo próprio
-    if (def.kind !== 'beam') this.show({ k: 'shot', w: def.id, x: r(mx), y: r(my), dx, dy, ...(def.level ? { c: def.color } : {}) });
+    // (o chicote desenha o próprio golpe: sem clarão na boca)
+    if (def.kind !== 'beam') this.show({ k: 'shot', w: def.id, x: r(mx), y: r(my), dx, dy, ...(def.level ? { c: def.color } : {}), ...(def.whip ? { nf: 1 } : {}) });
 
     switch (def.kind) {
       case 'projectile': {
@@ -118,6 +119,7 @@ export class Combat extends Phaser.Events.EventEmitter {
       }
 
       case 'melee': {
+        if (def.whip) return this.whip(shooter, def, x, y, angle);
         // Lâmina logo à frente do canhão
         const reach = def.range ?? 32;
         const bx = x + dx * reach * 0.6;
@@ -133,6 +135,38 @@ export class Combat extends Phaser.Events.EventEmitter {
         return false;
       }
     }
+  }
+
+  /**
+   * Chicote: varre uma faixa de ~16 px de largura do ombro até o alcance (ou a parede) e acerta, de uma vez,
+   * todos os alvos nela (o desenho do golpe fica com o atirador, ver WhipLash).
+   */
+  private whip(shooter: Shooter, def: WeaponDef, x: number, y: number, angle: number) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const reach = def.range ?? 112;
+    let end = reach;
+    for (let d = 8; d <= reach; d += TRACE_STEP) {
+      if (this.solidAt(x + dx * d, y + dy * d)) {
+        end = d;
+        this.show({ k: 'spark', x: r(x + dx * d), y: r(y + dy * d), snd: true });
+        break;
+      }
+    }
+    let hit = false;
+    for (const t of this.targets) {
+      if (t === shooter || sameTeam(shooter, t) || !t.alive) continue;
+      for (let d = 4; d <= end; d += 6) {
+        const px = x + dx * d;
+        const py = y + dy * d;
+        const c = closestPoint(t.body, px, py);
+        if (Math.hypot(c.x - px, c.y - py) > 8) continue;
+        this.apply(t, def.damage, def.damage, dx, dy, shooter, def, !!def.instakill);
+        hit = true;
+        break;
+      }
+    }
+    return hit;
   }
 
   /**
@@ -258,7 +292,9 @@ export class Combat extends Phaser.Events.EventEmitter {
   ) {
     const scale = attacker?.damageScale ?? 1;
     const k = Math.min(KNOCK_MAX, knockDamage * scale * KNOCK_PER_DAMAGE * def.knockback);
-    const hit: Hit = { damage: damage * scale * (head ? headMult : 1), instakill, kx: dirX * k, ky: dirY * k, attacker, weapon: def.id, splash, head };
+    // Dano sempre inteiro (arredondado; o que era > 0 tira ao menos 1)
+    const raw = damage * scale * (head ? headMult : 1);
+    const hit: Hit = { damage: raw > 0 ? Math.max(1, Math.round(raw)) : 0, instakill, kx: dirX * k, ky: dirY * k, attacker, weapon: def.id, splash, head };
     const died = target.takeHit(hit);
     this.emit('hit', target, hit, died);
     // Quem sangra: jato na direção do golpe; morrendo, vira pedaços (explosão e golpe forte: mais pedaços)

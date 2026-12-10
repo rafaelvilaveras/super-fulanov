@@ -15917,7 +15917,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mk-saw",
+          "name": "mk-pistol",
           "point": true,
           "x": 1104,
           "y": 1024,
@@ -15927,7 +15927,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mk-saw"
+              "value": "mk-pistol"
             }
           ]
         },
@@ -16243,6 +16243,44 @@
               "value": "masmorras"
             }
           ]
+        },
+        {
+          "id": 52,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 1072,
+          "y": 1024,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
+        },
+        {
+          "id": 53,
+          "rotation": 0,
+          "visible": true,
+          "type": "item",
+          "name": "ammoPack",
+          "point": true,
+          "x": 3984,
+          "y": 96,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "id",
+              "type": "string",
+              "value": "ammoPack"
+            }
+          ]
         }
       ]
     }
@@ -16262,5 +16300,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 52
+  "nextobjectid": 54
 }

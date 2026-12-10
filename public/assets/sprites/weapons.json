@@ -1,122 +1,362 @@
 {
-  "saw": {
+  "pistol": {
     "pivot": [
-      2,
+      3,
       6
     ],
     "forend": [
-      5,
-      1.4
+      6,
+      7.6
     ],
-    "width": 26,
-    "height": 12
+    "width": 22,
+    "height": 14
   },
   "mg": {
     "pivot": [
-      10,
-      6
+      12,
+      8
     ],
     "forend": [
-      19,
-      5.4
+      21,
+      7.4
     ],
-    "width": 33,
-    "height": 13
+    "width": 38,
+    "height": 16
   },
   "shotgun": {
     "pivot": [
+      11,
+      8
+    ],
+    "forend": [
+      20.5,
+      8.6
+    ],
+    "width": 37,
+    "height": 14
+  },
+  "dshotgun": {
+    "pivot": [
+      11,
+      8
+    ],
+    "forend": [
+      19,
+      8.4
+    ],
+    "width": 33,
+    "height": 14
+  },
+  "grenade": {
+    "pivot": [
+      10,
+      8
+    ],
+    "forend": [
+      19.4,
+      9.4
+    ],
+    "width": 32,
+    "height": 14
+  },
+  "rocket": {
+    "pivot": [
+      12,
+      9
+    ],
+    "forend": [
+      20.4,
+      10.6
+    ],
+    "width": 32,
+    "height": 15
+  },
+  "lightning": {
+    "pivot": [
       9,
-      3
+      8
     ],
     "forend": [
       18,
-      3.8
+      9.2
     ],
-    "width": 33,
+    "width": 30,
+    "height": 14
+  },
+  "rail": {
+    "pivot": [
+      11,
+      7
+    ],
+    "forend": [
+      19,
+      7.8
+    ],
+    "width": 38,
+    "height": 13
+  },
+  "plasma": {
+    "pivot": [
+      10,
+      8
+    ],
+    "forend": [
+      18,
+      8.6
+    ],
+    "width": 32,
+    "height": 14
+  },
+  "disintegrator": {
+    "pivot": [
+      6,
+      10
+    ],
+    "forend": [
+      14,
+      11.6
+    ],
+    "width": 28,
+    "height": 17
+  },
+  "marine-pistol": {
+    "pivot": [
+      3,
+      5
+    ],
+    "forend": [
+      6,
+      6.6
+    ],
+    "width": 16,
+    "height": 11
+  },
+  "marine-mg": {
+    "pivot": [
+      8,
+      7
+    ],
+    "forend": [
+      16,
+      7.6
+    ],
+    "width": 30,
+    "height": 16
+  },
+  "marine-shotgun": {
+    "pivot": [
+      8,
+      5
+    ],
+    "forend": [
+      17,
+      5.8
+    ],
+    "width": 32,
+    "height": 11
+  },
+  "marine-dshotgun": {
+    "pivot": [
+      9,
+      5
+    ],
+    "forend": [
+      17,
+      6
+    ],
+    "width": 31,
+    "height": 12
+  },
+  "marine-grenade": {
+    "pivot": [
+      7,
+      6
+    ],
+    "forend": [
+      16,
+      8.4
+    ],
+    "width": 27,
+    "height": 13
+  },
+  "marine-rocket": {
+    "pivot": [
+      10,
+      8
+    ],
+    "forend": [
+      18.3,
+      10.6
+    ],
+    "width": 34,
+    "height": 14
+  },
+  "marine-lightning": {
+    "pivot": [
+      7,
+      6
+    ],
+    "forend": [
+      13,
+      6.6
+    ],
+    "width": 28,
+    "height": 12
+  },
+  "marine-rail": {
+    "pivot": [
+      9,
+      8
+    ],
+    "forend": [
+      20,
+      8.8
+    ],
+    "width": 39,
+    "height": 14
+  },
+  "marine-plasma": {
+    "pivot": [
+      7,
+      7
+    ],
+    "forend": [
+      15,
+      7.8
+    ],
+    "width": 27,
+    "height": 13
+  },
+  "marine-disintegrator": {
+    "pivot": [
+      8,
+      7
+    ],
+    "forend": [
+      15,
+      8.6
+    ],
+    "width": 25,
+    "height": 13
+  },
+  "magic-shotgun": {
+    "pivot": [
+      7,
+      9
+    ],
+    "forend": [
+      12,
+      8
+    ],
+    "width": 25,
+    "height": 17
+  },
+  "magic-dshotgun": {
+    "pivot": [
+      8,
+      7
+    ],
+    "forend": [
+      12,
+      6
+    ],
+    "width": 30,
+    "height": 13
+  },
+  "magic-mg": {
+    "pivot": [
+      8,
+      4
+    ],
+    "forend": [
+      14,
+      3
+    ],
+    "width": 37,
+    "height": 7
+  },
+  "magic-grenade": {
+    "pivot": [
+      8,
+      8
+    ],
+    "forend": [
+      12,
+      7
+    ],
+    "width": 29,
+    "height": 15
+  },
+  "magic-rocket": {
+    "pivot": [
+      6,
+      5
+    ],
+    "forend": [
+      12,
+      4
+    ],
+    "width": 29,
+    "height": 11
+  },
+  "magic-lightning": {
+    "pivot": [
+      7,
+      4
+    ],
+    "forend": [
+      14,
+      3
+    ],
+    "width": 34,
     "height": 8
   },
-  "dshotgun": {
+  "magic-rail": {
     "pivot": [
       10,
       4
     ],
     "forend": [
-      17,
-      5
-    ],
-    "width": 30,
-    "height": 9
-  },
-  "grenade": {
-    "pivot": [
-      8,
-      6
-    ],
-    "forend": [
-      17.5,
-      8.6
-    ],
-    "width": 26,
-    "height": 12
-  },
-  "rocket": {
-    "pivot": [
-      14,
-      8
-    ],
-    "forend": [
-      22.3,
-      10.6
-    ],
-    "width": 41,
-    "height": 13
-  },
-  "lightning": {
-    "pivot": [
-      4,
-      5
-    ],
-    "forend": [
-      10,
-      5.4
-    ],
-    "width": 25,
-    "height": 10
-  },
-  "rail": {
-    "pivot": [
-      9,
-      7
-    ],
-    "forend": [
       20,
-      7.8
+      3
     ],
-    "width": 35,
-    "height": 12
+    "width": 42,
+    "height": 7
   },
-  "plasma": {
+  "magic-plasma": {
     "pivot": [
-      4,
-      7
-    ],
-    "forend": [
-      11,
-      7.8
-    ],
-    "width": 21,
-    "height": 12
-  },
-  "disintegrator": {
-    "pivot": [
-      6,
-      7
+      7,
+      9
     ],
     "forend": [
       12,
-      8.6
+      8
     ],
-    "width": 27,
-    "height": 14
+    "width": 28,
+    "height": 15
+  },
+  "magic-disintegrator": {
+    "pivot": [
+      7,
+      8
+    ],
+    "forend": [
+      12,
+      7
+    ],
+    "width": 28,
+    "height": 15
+  },
+  "magic-saw": {
+    "pivot": [
+      10,
+      3
+    ],
+    "forend": [
+      12,
+      2
+    ],
+    "width": 26,
+    "height": 11
   }
 }

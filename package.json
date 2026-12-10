@@ -1,7 +1,7 @@
 {
   "name": "super-fulanov",
   "private": true,
-  "version": "0.12.0",
+  "version": "0.13.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "gen:assets": "node scripts/gen-placeholder-assets.mjs",
     "gen:sprites": "node scripts/gen-sprites.mjs",
     "check:maps": "node scripts/check-maps.mjs",
-    "map:ascii": "node scripts/map-ascii.mjs"
+    "map:ascii": "node scripts/map-ascii.mjs",
+    "gen:catalog": "node scripts/gen-catalog.mjs"
   },
   "dependencies": {
     "peerjs": "^1.5.5",
