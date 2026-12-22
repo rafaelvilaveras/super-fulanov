@@ -1,4 +1,4 @@
-import { armorKey, WEAPON_IDS, weaponTexture } from '../art/sprites';
+import { suitTexture, WEAPON_IDS, weaponTexture } from '../art/sprites';
 import { mkPowerup } from './campaign';
 import { inAct, MAGIC, weaponName, type WeaponId } from './weapons';
 // Itens coletáveis. O id é o mesmo usado nos mapas (objeto "powerup", propriedade "id").
@@ -41,14 +41,14 @@ export const POWERUPS: Record<string, PowerUpDef> = {
   ...Object.fromEntries(
     [1, 2, 3].map((n) => [
       `armor${n}`,
-      { kind: 'armorUp', title: `ARMADURA ${['', 'I', 'II', 'III'][n]}`, hint: `-${n * 10}% de dano`, color: 0xd8aa40, texture: armorKey(n) } satisfies PowerUpDef,
+      { kind: 'armorUp', title: `ARMADURA ${['', 'I', 'II', 'III'][n]}`, hint: `-${n * 10}% de dano`, color: 0xd8aa40, texture: suitTexture(n) } satisfies PowerUpDef,
     ]),
   ),
-  // Ato 2: patentes da roupa abissal (mesmos -10% por nível; as armaduras do Ato 1 ficam para trás)
+  // Ato 2: patentes do traje de mergulho (mesmos -10% por nível; as armaduras do Ato 1 ficam para trás)
   ...Object.fromEntries(
     [1, 2, 3].map((n) => [
       `abyss${n}`,
-      { kind: 'armorUp', title: `PATENTE ${['', 'I', 'II', 'III'][n]}`, hint: `-${n * 10}% de dano`, color: 0x7ff0e0, texture: armorKey(n, 2) } satisfies PowerUpDef,
+      { kind: 'armorUp', title: `PATENTE ${['', 'I', 'II', 'III'][n]}`, hint: `-${n * 10}% de dano`, color: 0x7ff0e0, texture: suitTexture(n, 2) } satisfies PowerUpDef,
     ]),
   ),
   // Mk II de cada arma (segredos da fase da arma): +25% de dano e desenho novo

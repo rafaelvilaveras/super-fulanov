@@ -37,6 +37,9 @@ export class Larva extends Enemy {
   }
 }
 
+/** Distância em que o Carniçal ergue as garras */
+const CLAW_RANGE = 42;
+
 /** Carniçal: corre atrás do jogador quando o vê e pula paredes baixas e buracos. */
 export class Ghoul extends Enemy {
   private lostTimer = 0;
@@ -63,7 +66,8 @@ export class Ghoul extends Enemy {
       // Pula a parede da frente ou o buraco (se o jogador não estiver lá embaixo)
       const playerBelow = this.player.y > this.y + 40;
       if (this.hitWall || (this.edgeAhead && !playerBelow)) this.body.setVelocityY(-s.jump);
-      this.play('ghoul-run', true);
+      const near = Math.abs(this.player.x - this.x) < CLAW_RANGE && Math.abs(this.player.y - this.y) < CLAW_RANGE;
+      this.play(near ? 'ghoul-claw' : 'ghoul-run', true);
     } else this.play('ghoul-leap', true);
   }
 
@@ -77,6 +81,8 @@ export class Ghoul extends Enemy {
 export class Spitter extends Enemy {
   private cooldown = 1000;
   private spitting = false;
+  /** Boca aberta por um instante depois do disparo (ms) */
+  private spat = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'spitter', ctx);
@@ -86,18 +92,25 @@ export class Spitter extends Enemy {
   protected think(_t: number, delta: number) {
     const s = MONSTERS.spitter;
     this.cooldown -= delta;
+    this.spat -= delta;
     if (this.spitting) return;
     const sees = this.seesPlayer(s.range, 220);
     if (!sees) {
       this.patrol(s.speed);
+      this.pose();
       return;
     }
     this.face();
     const dist = Math.abs(this.player.x - this.x);
     // Chega perto até ~260 px; mais perto que isso, fica parado cuspindo
     this.body.setVelocityX(dist > 260 && !this.edgeAhead ? this.dir * s.speed : 0);
+    this.pose();
     // Só cospe de dentro da tela e na sua vez (no máximo 2 monstros atacando ao mesmo tempo)
     if (this.cooldown <= 0 && this.onScreen && this.claimAttack()) this.spit(dist);
+  }
+
+  private pose() {
+    if (this.spat <= 0) this.play(this.body.velocity.x ? 'spitter-walk' : 'spitter-idle', true);
   }
 
   private spit(dist: number) {
@@ -105,12 +118,13 @@ export class Spitter extends Enemy {
     this.spitting = true;
     this.cooldown = s.cooldown;
     this.body.setVelocityX(0);
-    this.play('spitter-spit');
+    this.play('spitter-swell');
     this.scene.time.delayedCall(280, () => {
       this.spitting = false;
       this.releaseAttack();
       if (this.dead) return;
-      this.play('spitter-idle');
+      this.play('spitter-spit');
+      this.spat = 220;
       // Arco de 45°: alcance d = v²/g → v = √(d·g)
       const speed = Phaser.Math.Clamp(Math.sqrt(dist * GRAVITY), 260, 560);
       const angle = this.dir > 0 ? -Math.PI / 4 : (-3 * Math.PI) / 4;

@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { SHOULDER_TO_GRIP, weaponHold } from '../art/sprites';
 import { TILE } from '../data/tiles';
 import type { WeaponDef } from '../data/weapons';
 import { Missile } from '../entities/Missile';
@@ -11,10 +10,11 @@ import { VisualRenderer, type Visual } from './visuals';
 const KNOCK_PER_DAMAGE = 8;
 const KNOCK_MAX = 900;
 const TRACE_STEP = 4;
-/** Cano das armas sem textura (ataques de monstros): distância da empunhadura até a ponta */
+/** Ponta da arma de quem não diz a dela (WeaponDef.barrel) */
 const BARREL = 18;
 
-export type Shooter = Target & { x: number; y: number };
+/** gunTip: boca do cano desenhada; só o clarão e o começo do traço saem dela (o tiro em si sai da linha da mira) */
+export type Shooter = Target & { x: number; y: number; gunTip?: () => { x: number; y: number } };
 
 interface TraceResult {
   x: number;
@@ -37,10 +37,9 @@ export class Combat extends Phaser.Events.EventEmitter {
   readonly targets = new Set<Target>();
   readonly missiles: Phaser.Physics.Arcade.Group;
   private visuals: VisualRenderer;
-  private barrels = new Map<string, number>();
 
   constructor(
-    private scene: Phaser.Scene,
+    scene: Phaser.Scene,
     private ground: Phaser.Tilemaps.TilemapLayer,
     fx: Fx,
   ) {
@@ -67,12 +66,13 @@ export class Combat extends Phaser.Events.EventEmitter {
   fire(shooter: Shooter, def: WeaponDef, x: number, y: number, angle: number): boolean {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
-    const barrel = this.barrel(def);
+    const barrel = def.barrel ?? BARREL;
     const mx = x + dx * barrel;
     const my = y + dy * barrel;
+    const tip = shooter.gunTip?.() ?? { x: mx, y: my };
     // O feixe tem som contínuo próprio
     // (o chicote desenha o próprio golpe: sem clarão na boca)
-    if (def.kind !== 'beam') this.show({ k: 'shot', w: def.id, x: r(mx), y: r(my), dx, dy, ...(def.level ? { c: def.color } : {}), ...(def.whip ? { nf: 1 } : {}) });
+    if (def.kind !== 'beam') this.show({ k: 'shot', w: def.id, x: r(tip.x), y: r(tip.y), dx, dy, ...(def.level ? { c: def.color } : {}), ...(def.whip ? { nf: 1 } : {}) });
 
     switch (def.kind) {
       case 'projectile': {
@@ -99,7 +99,7 @@ export class Combat extends Phaser.Events.EventEmitter {
             struck.set(tr.target, sum);
           }
           else if (tr.wall) this.show({ k: 'spark', x: r(tr.x), y: r(tr.y) });
-          this.show({ k: 'tracer', w: def.id, x1: r(mx), y1: r(my), x2: r(tr.x), y2: r(tr.y), c: def.color, ...(def.level ? { lv: def.level } : {}) });
+          this.show({ k: 'tracer', w: def.id, x1: r(tip.x), y1: r(tip.y), x2: r(tr.x), y2: r(tr.y), c: def.color, ...(def.level ? { lv: def.level } : {}) });
         }
         // O dano já vem com a cabeça somada (multiplicador 1 no apply)
         for (const [t, hit] of struck) this.apply(t, hit.damage, hit.damage, hit.dx, hit.dy, shooter, def, false, false, hit.head, 1);
@@ -114,7 +114,7 @@ export class Combat extends Phaser.Events.EventEmitter {
           const damage = Math.max(1, Math.round(def.damage * (def.pierce ?? 1) ** i));
           this.apply(t, damage, damage, dx, dy, shooter, def, false, false, i === 0 && isHead(t, tr.firstY));
         });
-        this.show({ k: 'beam', x1: r(mx), y1: r(my), x2: r(tr.x), y2: r(tr.y), c: def.color, ...(def.level ? { lv: def.level } : {}) });
+        this.show({ k: 'beam', x1: r(tip.x), y1: r(tip.y), x2: r(tr.x), y2: r(tr.y), c: def.color, ...(def.level ? { lv: def.level } : {}) });
         return true;
       }
 
@@ -178,18 +178,6 @@ export class Combat extends Phaser.Events.EventEmitter {
     if (!m) return;
     m.fire(owner, speed === def.speed ? def : { ...def, speed }, x, y, angle);
     m.onExpire = (expired) => (expired.def.splash ? this.impact(expired, null) : expired.kill());
-  }
-
-  /** Distância da empunhadura até a ponta do cano, pelo desenho da arma (onde nascem projéteis e faíscas) */
-  private barrel(def: WeaponDef) {
-    let b = this.barrels.get(def.id);
-    if (b === undefined) {
-      // ombro → cabo (coronha junto ao ombro) + cabo → boca do cano (desenho da arma)
-      const hold = weaponHold(this.scene, def.id);
-      b = hold ? SHOULDER_TO_GRIP[0] + hold.width - hold.pivot[0] - 1 : BARREL;
-      this.barrels.set(def.id, b);
-    }
-    return b;
   }
 
   /** Linha livre entre dois pontos (sem parede no meio): visão dos inimigos */

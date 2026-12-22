@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { fighterAnim } from '../art/anims';
-import { PLAYER } from '../config';
+import { FighterAnimator } from '../art/anims';
+import { FIGHTER_ORIGIN } from '../art/sprites';
 import { ArmRig } from './ArmRig';
 import type { WeaponId } from '../data/weapons';
 
@@ -35,6 +35,8 @@ export interface RemoteState {
 export class RemotePlayer extends Phaser.GameObjects.Sprite {
   /** Braços e arma (mesmo rig do jogador local) */
   private rig: ArmRig;
+  private animator = new FighterAnimator(this);
+  private lastRender = 0;
   private samples: Sample[] = [];
   private net?: RemoteState;
 
@@ -44,9 +46,8 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
   ) {
     super(scene, 0, 0, skin, 0);
     scene.add.existing(this);
-    this.setOrigin(0.5, 1).setVisible(false);
+    this.setOrigin(...FIGHTER_ORIGIN).setVisible(false);
     this.rig = new ArmRig(scene, skin);
-    this.rig.setVisible(false);
     this.once(Phaser.GameObjects.Events.DESTROY, () => this.rig.destroy());
   }
 
@@ -84,13 +85,9 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
 
     const alpha = s.invisible ? 0.15 : s.protect && Math.floor(now / 120) % 2 ? 0.55 : 1;
     this.setPosition(x, y).setVisible(s.alive).setAlpha(alpha).setFlipX(!s.facingRight);
-    const anim = fighterAnim({ hurt: false, crouch: s.crouch, ground: s.ground, landing: false, vx: s.vx, vy: s.vy });
-    this.play(`${this.skin}-${anim}`, true);
-
-    this.rig.setWeapon(s.weapon);
-    const muzzle = s.crouch ? PLAYER.crouchMuzzleHeight : PLAYER.muzzleHeight;
-    this.rig.setDepth(this.depth);
-    this.rig.setVisible(s.alive);
-    this.rig.update(x, y - muzzle, s.facingRight ? 1 : -1, aim, alpha);
+    const delta = Math.min(100, now - this.lastRender);
+    this.lastRender = now;
+    this.animator.update({ hurt: false, crouch: s.crouch, ground: s.ground, landing: false, vx: s.vx, vy: s.vy }, delta);
+    this.rig.setWeapon(s.weapon).setDepth(this.depth).setVisible(s.alive).follow(this, aim);
   }
 }

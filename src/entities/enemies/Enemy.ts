@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { monsterTexture } from '../../art/sprites';
+import { MONSTER_FRAMES, monsterTexture } from '../../art/sprites';
 import type { Combat } from '../../combat/Combat';
 import type { Hit, Target } from '../../combat/types';
 import { MONSTERS, type MonsterKind } from '../../data/monsters';
@@ -58,10 +58,12 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     this.blood = stats.blood;
     scene.add.existing(this);
     scene.physics.add.existing(this);
-    this.setOrigin(0.5, 1);
+    // Origem na linha do chão do quadro (o contorno das patas passa um pouco dela)
+    const [w, h, feet = h] = MONSTER_FRAMES[kind];
+    this.setOrigin(0.5, feet / h);
     const [bw, bh] = stats.body;
     this.body.setSize(bw, bh, false);
-    this.body.setOffset((this.width - bw) / 2, this.height - bh);
+    this.body.setOffset((w - bw) / 2, feet - bh);
   }
 
   get alive() {

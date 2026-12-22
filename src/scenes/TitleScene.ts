@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { PLAYER, UI_HEIGHT, UI_WIDTH } from '../config';
+import { armorKey, FIGHTER_ORIGIN } from '../art/sprites';
+import { UI_HEIGHT, UI_WIDTH } from '../config';
 import { ArmRig } from '../entities/ArmRig';
 import { fixedCamera } from '../systems/View';
 import { startMusic, stopMusic } from '../systems/Audio';
@@ -50,10 +51,13 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: title, y: 55, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
 
     // Fulanov com a escopeta de prontidão (braços e arma montados como no jogo)
-    this.add.sprite(cx - 100, 142, 'soldado', 0).setOrigin(0.5, 1).setDepth(1).play('soldado-idle');
-    const rig = new ArmRig(this, 'soldado');
-    rig.setDepth(1).setWeapon('shotgun');
-    rig.update(cx - 100, 142 - PLAYER.muzzleHeight, 1, 0.35);
+    const sheet = armorKey(0);
+    const hero = this.add
+      .sprite(cx - 100, 142, sheet, 0)
+      .setOrigin(...FIGHTER_ORIGIN)
+      .setDepth(1)
+      .play(`${sheet}-idle`);
+    new ArmRig(this, sheet).setDepth(1).setVisible(true).setWeapon('shotgun').follow(hero, 0.35);
 
     const start = () => {
       this.scene.start('Game', initState(this.registry));

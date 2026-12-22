@@ -1,115 +1,102 @@
 import Phaser from 'phaser';
-import { ARM_SEG, SHOULDER_TO_GRIP, weaponHold, weaponTexture } from '../art/sprites';
+import { angleIndex, armsOf, farFrame, gunFrame, gunOf, gunPoint, nearFrame, relativeAim, shoulderOf } from '../art/rig';
+import { weaponTexture } from '../art/sprites';
 import type { WeaponId } from '../data/weapons';
 
-/** Tom do braço de longe (fica atrás do corpo, na sombra) */
-const FAR_TINT = 0xa8a8b0;
+/** Coice: recuo da arma ao atirar (px) e em quanto tempo ela volta (ms) */
+const KICK_PX = 2.4;
+const KICK_MS = 90;
 
 /**
- * Braços e arma de um personagem. A coronha/cabo fica junto ao ombro e a arma gira com a mira;
- * cada braço (braço + antebraço) é resolvido por cinemática inversa: a mão de perto vai ao cabo e
- * a de longe à telha (pistola: as duas no cabo). O braço de longe fica atrás do corpo; o de perto, por
- * cima da arma. `scale` serve para usar o mesmo rig nas telas de menu (espaço de UI).
+ * Braços e arma de um personagem, em camadas em volta do corpo: braço de longe → corpo → arma → braço de perto.
+ * Cada peça tem um desenho por ângulo de mira (art/rig.ts), preso no ombro do quadro atual do corpo: nada gira na
+ * tela, então os pixels ficam sempre retos. Serve também nas telas de menu (segue a escala do corpo).
  */
 export class ArmRig {
-  private farUpper: Phaser.GameObjects.Image;
-  private farFore: Phaser.GameObjects.Image;
+  private far: Phaser.GameObjects.Image;
   private gun: Phaser.GameObjects.Image;
-  private nearUpper: Phaser.GameObjects.Image;
-  private nearFore: Phaser.GameObjects.Image;
-  /** Textura em uso (muda com a arma, o nível e o ato: no treino, T troca o ato com a mesma arma na mão) */
-  private texture: string | null = null;
-  private weapon: WeaponId | null = null;
+  private near: Phaser.GameObjects.Image;
+  /** Desenho da arma em mãos (muda com a arma, o nível, o ato e a skin) */
+  private weapon = '';
+  private kickedAt = -Infinity;
 
   constructor(
     private scene: Phaser.Scene,
-    sheet: string,
-    private scale = 1,
+    private sheet: string,
   ) {
-    const seg = (part: 'upper' | 'fore') =>
-      scene.add.image(0, 0, `${sheet}-arm-${part}`).setOrigin(ARM_SEG.ox / ARM_SEG.w, ARM_SEG.oy / ARM_SEG.h).setScale(scale);
-    this.farUpper = seg('upper').setTint(FAR_TINT);
-    this.farFore = seg('fore').setTint(FAR_TINT);
-    this.gun = scene.add.image(0, 0, weaponTexture('pistol')).setScale(scale);
-    this.nearUpper = seg('upper');
-    this.nearFore = seg('fore');
-  }
-
-  /** Troca a folha dos braços (armadura nova) */
-  setSheet(sheet: string) {
-    for (const part of [this.farUpper, this.nearUpper]) part.setTexture(`${sheet}-arm-upper`);
-    for (const part of [this.farFore, this.nearFore]) part.setTexture(`${sheet}-arm-fore`);
+    [this.far, this.gun, this.near] = [0, 1, 2].map(() => scene.add.image(0, 0, 'pixel').setVisible(false));
   }
 
   private get parts() {
-    return [this.farUpper, this.farFore, this.gun, this.nearUpper, this.nearFore];
+    return [this.far, this.gun, this.near];
   }
 
-  /** Coloca o rig em volta da profundidade do corpo: braço de longe atrás, arma e braço de perto na frente */
-  setDepth(body: number) {
-    this.farUpper.setDepth(body - 0.2);
-    this.farFore.setDepth(body - 0.1);
-    this.gun.setDepth(body + 0.1);
-    this.nearUpper.setDepth(body + 0.2);
-    this.nearFore.setDepth(body + 0.3);
+  /** Personagem inteiro na ordem em que as camadas se cobrem (para a luz por pixel) */
+  around<T>(body: T): (T | Phaser.GameObjects.Image)[] {
+    return [this.far, body, this.gun, this.near];
+  }
+
+  /** Troca a roupa dos braços (a folha do corpo) */
+  setSheet(sheet: string) {
+    this.sheet = sheet;
     return this;
   }
 
-  /** `level`: nível de upgrade (muda só o desenho; o cabo fica no mesmo lugar) */
+  /** `level`: nível de upgrade (muda só o desenho) */
   setWeapon(id: WeaponId, level = 0) {
-    const texture = weaponTexture(id, level);
-    if (this.texture === texture) return;
-    this.texture = texture;
-    this.weapon = id;
-    const hold = weaponHold(this.scene, id);
-    this.gun.setTexture(texture).setOrigin(hold.pivot[0] / hold.width, hold.pivot[1] / hold.height);
+    this.weapon = weaponTexture(id, level);
+    return this;
+  }
+
+  /** Camadas em volta da profundidade do corpo */
+  setDepth(body: number) {
+    this.far.setDepth(body - 0.1);
+    this.gun.setDepth(body + 0.1);
+    this.near.setDepth(body + 0.2);
+    return this;
   }
 
   setVisible(v: boolean) {
     for (const p of this.parts) p.setVisible(v);
+    return this;
   }
 
-  /**
-   * Posiciona tudo. (x, shoulderY): centro do corpo na altura do ombro; facing: 1 direita, -1 esquerda;
-   * aim: ângulo da mira em radianos.
-   */
-  update(x: number, shoulderY: number, facing: 1 | -1, aim: number, alpha = 1) {
-    if (!this.weapon) return;
-    const s = this.scale;
-    const f = facing;
-    const cos = Math.cos(aim);
-    const sin = Math.sin(aim);
-    /** Ponto local da arma (x ao longo do cano, y "para baixo" do lado certo) → mundo */
-    const along = (ox: number, oy: number, lx: number, ly: number): [number, number] => [
-      ox + (cos * lx - sin * ly * f) * s,
-      oy + (sin * lx + cos * ly * f) * s,
-    ];
-    const near: [number, number] = [x + f * 1.5 * s, shoulderY + 0.5 * s];
-    const far: [number, number] = [x - f * 1 * s, shoulderY - 0.5 * s];
-    const grip = along(near[0], near[1], SHOULDER_TO_GRIP[0], SHOULDER_TO_GRIP[1]);
-    const hold = weaponHold(this.scene, this.weapon);
-    const forend = along(grip[0], grip[1], hold.forend[0] - hold.pivot[0], hold.forend[1] - hold.pivot[1]);
-
-    this.gun.setPosition(grip[0], grip[1]).setRotation(aim).setFlipY(f < 0).setAlpha(alpha);
-    this.limb(this.farUpper, this.farFore, far, forend, f, alpha);
-    this.limb(this.nearUpper, this.nearFore, near, grip, f, alpha);
+  /** Atirou: a arma dá um coice para trás e volta */
+  kick() {
+    this.kickedAt = this.scene.time.now;
   }
 
-  /** Braço + antebraço do ombro até a mão, cotovelo pela lei dos cossenos (o mais baixo dos dois) */
-  private limb(upper: Phaser.GameObjects.Image, fore: Phaser.GameObjects.Image, sh: [number, number], hand: [number, number], f: number, alpha: number) {
-    const L = ARM_SEG.len * this.scale;
-    const dx = hand[0] - sh[0];
-    const dy = hand[1] - sh[1];
-    const d = Phaser.Math.Clamp(Math.hypot(dx, dy), 0.5, 2 * L - 0.01);
-    const base = Math.atan2(dy, dx);
-    const a = Math.acos(d / (2 * L));
-    const e1: [number, number] = [sh[0] + Math.cos(base + a) * L, sh[1] + Math.sin(base + a) * L];
-    const e2: [number, number] = [sh[0] + Math.cos(base - a) * L, sh[1] + Math.sin(base - a) * L];
-    const elbow = e1[1] >= e2[1] ? e1 : e2;
-    const r1 = Math.atan2(elbow[1] - sh[1], elbow[0] - sh[0]);
-    const r2 = Math.atan2(hand[1] - elbow[1], hand[0] - elbow[0]);
-    upper.setPosition(sh[0], sh[1]).setRotation(r1).setFlipY(f < 0).setAlpha(alpha);
-    fore.setPosition(elbow[0], elbow[1]).setRotation(r2).setFlipY(f < 0).setAlpha(alpha);
+  /** Acompanha o corpo: ombro do quadro atual, lado, escala, transparência e a mira (radianos) */
+  follow(body: Phaser.GameObjects.Sprite, aim: number) {
+    const gun = gunOf(this.scene, this.weapon);
+    const arms = armsOf(this.scene, this.sheet);
+    if (!gun || !arms) return this.setVisible(false);
+    const facing = body.flipX ? -1 : 1;
+    const a = angleIndex(relativeAim(aim, facing));
+    this.far.setTexture(arms.atlas, farFrame(this.sheet, gun.hold, a));
+    this.gun.setTexture(gun.atlas, gunFrame(this.weapon, a));
+    this.near.setTexture(arms.atlas, nearFrame(this.sheet, a));
+    const [x, y] = this.shoulder(body);
+    // Passos inteiros: a arma recua junto com os pixels do corpo
+    const back = KICK_PX * Math.max(0, 1 - (this.scene.time.now - this.kickedAt) / KICK_MS);
+    const kx = -Math.round(Math.cos(aim) * back) * body.scaleX;
+    const ky = -Math.round(Math.sin(aim) * back) * body.scaleY;
+    for (const p of this.parts) p.setPosition(x + kx, y + ky).setScale(body.scaleX, body.scaleY).setFlipX(facing < 0).setAlpha(body.alpha);
+    return this;
+  }
+
+  /** Boca do cano desenhada (clarão e começo do traçante), no mundo */
+  tip(body: Phaser.GameObjects.Sprite, aim: number) {
+    const facing = body.flipX ? -1 : 1;
+    const [x, y] = this.shoulder(body);
+    const [tx, ty] = gunPoint(angleIndex(relativeAim(aim, facing)), gunOf(this.scene, this.weapon)?.tip ?? [0, 0]);
+    return { x: x + tx * facing * body.scaleX, y: y + ty * body.scaleY };
+  }
+
+  /** Ombro de perto no quadro atual do corpo, no mundo (a origem do corpo fica nos pés) */
+  private shoulder(body: Phaser.GameObjects.Sprite): [number, number] {
+    const [x, y] = shoulderOf(this.scene, this.sheet, Number(body.frame.name));
+    return [body.x + (body.flipX ? -x : x) * body.scaleX, body.y + y * body.scaleY];
   }
 
   destroy() {

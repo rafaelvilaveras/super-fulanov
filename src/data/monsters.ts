@@ -65,11 +65,11 @@ export const MONSTER_ATTACKS = {
   // Ataques dos mortos armados: ids de armas do jogador (som, clarão e cor das armas), números de monstro
   // Escopeta: 4 chumbos de 3 somados num golpe (12 de perto, até ~15 com cabeça; o leque abre e de longe acerta menos).
   // Alcance curto (260; vê a 300 e para a 150): de longe ele precisa se aproximar
-  gunner: attack('shotgun', { kind: 'hitscan', damage: 3, knockback: 0.6, color: 0xef7d57, range: 260, pellets: 4, spread: 7 }),
+  gunner: attack('shotgun', { barrel: 30, kind: 'hitscan', damage: 3, knockback: 0.6, color: 0xef7d57, range: 260, pellets: 4, spread: 7 }),
   // Rajada na linha travada: a 1ª bala que acerta tira 6; a invencibilidade curta (0,5 s) segura as outras
-  sentry: attack('mg', { kind: 'hitscan', damage: 6, knockback: 0.4, color: 0xffcd75, range: 600, spread: 5 }),
+  sentry: attack('mg', { barrel: 30, kind: 'hitscan', damage: 6, knockback: 0.4, color: 0xffcd75, range: 600, spread: 5 }),
   herald: attack('rocket', {
-    kind: 'projectile', damage: 22, knockback: 1, color: 0xef7d57,
+    barrel: 24, kind: 'projectile', damage: 22, knockback: 1, color: 0xef7d57,
     texture: 'rocket', speed: 330, lifetime: 3000, hitbox: 8, splash: { damage: 18, radius: 64 },
   }),
   /** Orbe do Espectro */

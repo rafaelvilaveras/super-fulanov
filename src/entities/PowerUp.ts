@@ -16,6 +16,7 @@ export class PowerUp extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.body.setAllowGravity(false);
+    if (def.kind === 'armorUp') this.body.setSize(48, 48); // a roupa é estreita: área de coleta folgada
     scene.tweens.add({ targets: this, y: this.y - 6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   }
 

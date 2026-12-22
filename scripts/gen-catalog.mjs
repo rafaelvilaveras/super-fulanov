@@ -15,7 +15,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Tamanho dos quadros de cada monstro (lido de src/art/sprites.ts, que depende do Phaser)
 const spritesTs = read('src/art/sprites.ts').toString();
 const framesBlock = spritesTs.slice(spritesTs.indexOf('MONSTER_FRAMES'), spritesTs.indexOf('};', spritesTs.indexOf('MONSTER_FRAMES')));
-const FRAMES = Object.fromEntries([...framesBlock.matchAll(/(\w+): \[(\d+), (\d+)\]/g)].map(([, k, w, h]) => [k, [+w, +h]]));
+const FRAMES = Object.fromEntries([...framesBlock.matchAll(/(\w+): \[(\d+), (\d+)(?:, \d+)?\]/g)].map(([, k, w, h]) => [k, [+w, +h]]));
 
 // Em que fases cada inimigo aparece
 const where = {};
@@ -33,7 +33,7 @@ const BOSSES = new Set(['abomination', 'tidemother']);
 const enemyCard = (kind) => {
   const m = MONSTERS[kind];
   const [fw, fh] = FRAMES[kind] ?? [48, 48];
-  const s = fw > 64 ? 2 : 3;
+  const s = fw > 76 ? 2 : 3;
   const phases = where[kind] ? [...where[kind]].join(' · ') : (kind === 'abomination' ? '7. Covil' : '—');
   return `<div class="card"><div class="sprite" style="width:${fw * s}px;height:${fh * s}px;background-image:url(${png(`monster-${kind}`)});background-size:auto ${fh * s}px" data-fw="${fw * s}"></div>
   <b>${esc(m.name)}${BOSSES.has(kind) ? ' <span class="tag">chefe</span>' : ''}</b><small>${kind}</small>

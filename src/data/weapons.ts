@@ -51,6 +51,8 @@ export interface WeaponDef {
   instakill?: boolean;
   /** Some do inventário depois de usar e não é escolhida sozinha ao acabar a munição de outra */
   singleUse?: boolean;
+  /** Do ombro à ponta da arma (px, na linha da mira): onde nascem os projéteis */
+  barrel?: number;
   // Projéteis
   texture?: string;
   speed?: number;
@@ -70,65 +72,66 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: {
     id: 'pistol', name: 'Pistola', slot: 1, kind: 'hitscan',
     damage: 10, cooldown: 400, startAmmo: Infinity, maxAmmo: Infinity, knockback: 0.6, color: 0xffe0a0,
-    range: 640, spread: 1.5,
+    range: 640, spread: 1.5, barrel: 23,
   },
   // Serra: saiu do jogo (2026-12-10). O id ficou só para o Chicote de Maré do Ato 2 (MAGIC.saw, ACT2_ONLY)
   saw: {
     id: 'saw', name: 'Serra', slot: 1, kind: 'melee',
     damage: 9, cooldown: 100, startAmmo: Infinity, maxAmmo: Infinity, knockback: 0.3, color: 0xf4f4f4,
-    range: 32,
+    range: 32, barrel: 20,
   },
   mg: {
     id: 'mg', name: 'Metralhadora', slot: 4, kind: 'hitscan',
     damage: 8, cooldown: 90, startAmmo: 100, maxAmmo: 200, knockback: 0.7, color: 0xffcd75,
-    range: 800, spread: 2.5,
+    range: 800, spread: 2.5, barrel: 30,
   },
   // Cano único: primeira arma da campanha. Bem mais precisa e com menos dano que a Dupla
   shotgun: {
     id: 'shotgun', name: 'Escopeta', slot: 2, kind: 'hitscan',
     damage: 6, cooldown: 700, startAmmo: 15, maxAmmo: 200, knockback: 0.7, color: 0xef7d57,
-    range: 520, pellets: 6, spread: 4,
+    range: 520, pellets: 6, spread: 4, barrel: 30,
   },
   // Cano duplo: chumbo aberto e pesado de perto
   dshotgun: {
     id: 'dshotgun', name: 'Escopeta Dupla', slot: 3, kind: 'hitscan',
     damage: 7, cooldown: 1000, startAmmo: 10, maxAmmo: 200, knockback: 1, color: 0xef7d57,
-    range: 360, pellets: 11, spread: 12,
+    range: 360, pellets: 11, spread: 12, barrel: 26,
   },
   grenade: {
     id: 'grenade', name: 'Lança-granadas', slot: 5, kind: 'projectile',
     damage: 70, cooldown: 800, startAmmo: 10, maxAmmo: 200, knockback: 1, color: 0x38b764,
-    texture: 'tgrenade', speed: 440, gravity: true, bounce: 0.55, lifetime: 2500, hitbox: 8,
+    barrel: 26, texture: 'tgrenade', speed: 440, gravity: true, bounce: 0.55, lifetime: 2500, hitbox: 8,
     splash: { damage: 60, radius: 80 },
   },
   rocket: {
     id: 'rocket', name: 'Lança-foguetes', slot: 6, kind: 'projectile',
     damage: 80, cooldown: 800, startAmmo: 5, maxAmmo: 200, knockback: 1.2, color: 0xef7d57,
-    texture: 'trocket', speed: 600, lifetime: 3000, hitbox: 8,
+    barrel: 24, texture: 'trocket', speed: 600, lifetime: 3000, hitbox: 8,
     splash: { damage: 60, radius: 80 },
   },
   lightning: {
     id: 'lightning', name: 'Raio', slot: 7, kind: 'beam',
     damage: 4, cooldown: 50, startAmmo: 100, maxAmmo: 200, knockback: 0.6, color: 0x73eff7,
+    barrel: 25,
     range: 4000, // sem limite prático: vai até a parede
     pierce: 0.5, // atravessa alvos; cada um que fica para trás leva metade do anterior
   },
   rail: {
     id: 'rail', name: 'Trilho', slot: 8, kind: 'hitscan',
     damage: 80, cooldown: 1500, startAmmo: 10, maxAmmo: 200, knockback: 0.5, color: 0x5ae8ff,
-    range: 1800,
+    range: 1800, barrel: 31,
   },
   plasma: {
     id: 'plasma', name: 'Plasma', slot: 9, kind: 'projectile',
     damage: 10, cooldown: 120, startAmmo: 50, maxAmmo: 200, knockback: 0.8, color: 0x5ae8ff,
-    texture: 'tplasma', speed: 800, lifetime: 1500, hitbox: 8,
+    barrel: 26, texture: 'tplasma', speed: 800, lifetime: 1500, hitbox: 8,
     splash: { damage: 6, radius: 28 },
   },
   disintegrator: {
     id: 'disintegrator', name: 'Desintegrador', slot: 0, kind: 'projectile',
     damage: 100, cooldown: 1200, startAmmo: 1, maxAmmo: 1, knockback: 1, color: 0x5ae8ff,
     // Um tiro só, lento (dá para ver vindo) e com explosão enorme: perto demais, mata quem atirou também
-    texture: 'tglob', speed: 520, lifetime: 2500, hitbox: 24, instakill: true, singleUse: true,
+    barrel: 26, texture: 'tglob', speed: 520, lifetime: 2500, hitbox: 24, instakill: true, singleUse: true,
     splash: { damage: 100, radius: 192 },
   },
 };
@@ -147,24 +150,24 @@ export const MAGIC: Record<WeaponId, WeaponDef> = {
     ...WEAPONS.saw, name: 'Chicote de Maré', damage: 26, cooldown: 420, knockback: 1.4, range: 112, reachUp: 32, whip: true,
     color: 0x7ff0e0, mkColor: TIDE,
   },
-  shotgun: { ...WEAPONS.shotgun, name: 'Leque de Gelo', damage: 8, range: 560, spread: 5, color: 0xa8f0ff, mkColor: TIDE },
+  shotgun: { ...WEAPONS.shotgun, name: 'Leque de Gelo', barrel: 22, damage: 8, range: 560, spread: 5, color: 0xa8f0ff, mkColor: TIDE },
   dshotgun: { ...WEAPONS.dshotgun, name: 'Rajada de Granizo', damage: 9, range: 380, color: 0xc8f4ff, mkColor: TIDE },
-  mg: { ...WEAPONS.mg, name: 'Agulhas de Coral', damage: 9, cooldown: 95, range: 820, color: 0xf08a7a, mkColor: TIDE },
+  mg: { ...WEAPONS.mg, name: 'Agulhas de Coral', barrel: 33, damage: 9, cooldown: 95, range: 820, color: 0xf08a7a, mkColor: TIDE },
   grenade: {
     ...WEAPONS.grenade, name: 'Bolhas Abissais', damage: 85, color: 0x7ff0e0, mkColor: TIDE,
-    texture: 'bubble', speed: 400, bounce: 0.7, splash: { damage: 75, radius: 88 },
+    barrel: 25, texture: 'bubble', speed: 400, bounce: 0.7, splash: { damage: 75, radius: 88 },
   },
   rocket: {
     ...WEAPONS.rocket, name: 'Torpedo de Tinta', damage: 95, color: 0x9a7ae0, mkColor: TIDE,
-    texture: 'ink', speed: 640, splash: { damage: 75, radius: 88 },
+    barrel: 27, texture: 'ink', speed: 640, splash: { damage: 75, radius: 88 },
   },
-  lightning: { ...WEAPONS.lightning, name: 'Enguia', damage: 5, pierce: 0.6, color: 0x9af0ff, mkColor: TIDE },
-  rail: { ...WEAPONS.rail, name: 'Arpão de Corrente', damage: 100, cooldown: 1400, color: 0x7ff0e0, mkColor: TIDE },
+  lightning: { ...WEAPONS.lightning, name: 'Enguia', barrel: 31, damage: 5, pierce: 0.6, color: 0x9af0ff, mkColor: TIDE },
+  rail: { ...WEAPONS.rail, name: 'Arpão de Corrente', barrel: 36, damage: 100, cooldown: 1400, color: 0x7ff0e0, mkColor: TIDE },
   plasma: {
     ...WEAPONS.plasma, name: 'Orbe Bioluminescente', damage: 12, cooldown: 115, color: 0x7ff0e0, mkColor: TIDE,
-    texture: 'orb', splash: { damage: 8, radius: 30 },
+    barrel: 25, texture: 'orb', splash: { damage: 8, radius: 30 },
   },
-  disintegrator: { ...WEAPONS.disintegrator, name: 'Vórtice', color: 0x7ff0e0, mkColor: TIDE, texture: 'vortex' },
+  disintegrator: { ...WEAPONS.disintegrator, name: 'Vórtice', barrel: 25, color: 0x7ff0e0, mkColor: TIDE, texture: 'vortex' },
 };
 
 // Ato da campanha em jogo (a GameScene põe ao montar a sala e volta a 1 ao sair): decide nomes e desenhos

@@ -127,7 +127,7 @@ function runCheat(registry: Phaser.Data.DataManager, command: string, apply: () 
     c.armor = c.armor === armor ? 0 : armor;
     apply();
     const name = ['', 'I', 'II', 'III'][armor];
-    // No Ato 2 a roupa é a do cavaleiro abissal, com patentes
+    // No Ato 2 a roupa é o traje de mergulho, com patentes
     const what = weaponAct() === 2 ? 'PATENTE' : 'ARMADURA';
     return [c.armor ? `${what} ${name} LIGADA (-${armor * 10}% de dano)` : `${what} ${name} DESLIGADA: ${what.toLowerCase()} de verdade`];
   }

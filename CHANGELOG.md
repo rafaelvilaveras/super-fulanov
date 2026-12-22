@@ -5,6 +5,8 @@ Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do me
 
 ## Ainda não publicado
 
+- Visual novo do Ato 1: o fuzileiro e suas armaduras, os 4 modelos do PvP, as 11 armas, as magias, as skins do MARINE e os 10 inimigos foram redesenhados com volume, luz e materiais de verdade. A arma e os braços acompanham a mira em 19 ângulos desenhados um a um (antes o desenho girava e serrilhava). Dano, velocidade e área de acerto não mudaram.
+- Ato 2: roupa nova do Fulanov, um traje de mergulho (neoprene, máscara, cilindro e nadadeiras) no lugar do Cavaleiro abissal; patentes I a III com colete laranja, dois cilindros com lanterna e placas brancas de fundo do mar.
 - Corrigido: no salto, a forma guerreira dos chefes (Cavaleiro da Abominação e Carapaça) atravessava as vigas por baixo; agora a altura do salto respeita o que há em cima, e sem espaço ele usa o golpe no chão.
 
 ## v0.13.0 — 2026-12-10

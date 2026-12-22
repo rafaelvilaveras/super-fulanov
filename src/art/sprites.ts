@@ -1,4 +1,3 @@
-import Phaser from 'phaser';
 import type { MonsterKind } from '../data/monsters';
 import { weaponAct, weaponSkin, type WeaponId } from '../data/weapons';
 
@@ -8,34 +7,19 @@ import { weaponAct, weaponSkin, type WeaponId } from '../data/weapons';
  */
 export const PX = 2;
 
-/** Fulanov: folhas PNG 48×48 geradas por scripts/gen-sprites.mjs (frames em scripts/art/fighters.mjs). */
-const FULANOV_SIZE = 48;
-
 /**
- * Armas: PNGs gerados por scripts/gen-sprites.mjs (desenhadas em scripts/art/weapons.mjs), olhando para a
- * direita. weapons.json diz, em coordenadas da textura, onde fica o cabo (pivot: mão de perto e ponto de
- * giro) e a telha (forend: mão de apoio).
+ * Corpo dos personagens (sem os braços: ver art/rig.ts): folhas de 19 quadros geradas por scripts/gen-sprites.mjs.
+ * Tamanho do quadro e o ponto dos pés, igual a BODY em scripts/art/figures.mjs.
  */
-export interface WeaponHold {
-  pivot: [number, number];
-  forend: [number, number];
-  width: number;
-  height: number;
-}
-export const weaponHold = (scene: Phaser.Scene, id: WeaponId) =>
-  (scene.cache.json.get('weapon-holds') as Record<string, WeaponHold>)[
-    weaponAct() === 2 ? `magic-${id}` : weaponSkin() === 'marine' ? `marine-${id}` : id
-  ];
+export const FIGHTER_FRAME = { width: 72, height: 58, feetX: 36, feetY: 54 };
+/** Origem do sprite nos pés */
+export const FIGHTER_ORIGIN: [number, number] = [FIGHTER_FRAME.feetX / FIGHTER_FRAME.width, FIGHTER_FRAME.feetY / FIGHTER_FRAME.height];
 
-/** Segmentos de braço ("<folha>-arm-upper" / "-arm-fore"): tamanho, início do segmento e comprimento */
-export const ARM_SEG = { w: 14, h: 7, ox: 3, oy: 3, len: 7.5 };
-/** Do ombro até o cabo da arma (x ao longo da mira, y para baixo): a coronha fica junto ao ombro */
-export const SHOULDER_TO_GRIP: [number, number] = [5, 2.6];
 export const WEAPON_IDS: WeaponId[] = ['pistol', 'saw', 'mg', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'];
 
 /**
- * Textura da arma; níveis de upgrade têm desenho próprio (weapon-<id>-mk2, -mk3). No Ato 2 da campanha,
- * a magia que ocupa o lugar da arma (magic-<id>, -mk2, -mk3).
+ * Desenho da arma sozinha (itens, HUD) e nome dela no atlas de armas em punho (art/rig.ts); níveis de upgrade têm
+ * desenho próprio (weapon-<id>-mk2, -mk3). No Ato 2 da campanha, a magia que ocupa o lugar da arma (magic-<id>...).
  */
 export const weaponTexture = (id: WeaponId, level = 0, act = weaponAct(), skin: string = weaponSkin()) =>
   `${act === 2 ? 'magic' : skin === 'marine' ? 'marine' : 'weapon'}-${id}${level ? `-mk${level + 1}` : ''}`;
@@ -79,31 +63,38 @@ export const fighterKey = (model: number, skin: number) => `${(MODELS[model] ?? 
 
 /**
  * Armaduras da campanha (Fulanov, níveis 0 a 3). Ato 1: fuzileiro soldado, -a1, -a2, -a3 (scripts/art/soldier.mjs).
- * Ato 2: roupa abissal fulanov-b0 (início) e as patentes -b1, -b2, -b3.
+ * Ato 2: traje de mergulho fulanov-b0 (início) e as patentes -b1, -b2, -b3.
  */
 export const armorKey = (level: number, act = 1) => (act === 2 ? `fulanov-b${level}` : level ? `soldado-a${level}` : 'soldado');
 const ARMOR_KEYS = [...[0, 1, 2, 3].map((n) => armorKey(n)), ...[0, 1, 2, 3].map((n) => armorKey(n, 2))];
 
+/** Item de armadura: a roupa vazia de pé */
+export const suitTexture = (level: number, act = 1) => `item-suit-${armorKey(level, act)}`;
+
 /** Todas as folhas de personagem (modelo × cor, e as armaduras do Fulanov) */
 export const FIGHTER_KEYS = [...MODELS.flatMap((_, m) => SKINS.map((_s, s) => fighterKey(m, s))), ...ARMOR_KEYS];
 
-export const SPRITES = {
-  fulanov: { key: 'fulanov', width: FULANOV_SIZE, height: FULANOV_SIZE },
-} as const;
+/**
+ * Folhas que têm também o mapa de normais (`<chave>-n`), usado pela luz por pixel: quem pode aparecer numa fase com cenário
+ * desenhado (o Fulanov do Ato 1, o visual MARINE, as armas dos dois e os monstros do Ato 1). Ver LIT em scripts/gen-sprites.mjs.
+ */
+const LIT = /^(soldado(-a\d)?|bastiao|arms-(soldado|bastiao)|guns-(weapon|marine)|monster-(larva|ghoul|spitter|carcass|brute|gunner|sentry|herald|fallen|wraith))$/;
+export const hasNormals = (key: string) => LIT.test(key);
 
-/** Monstros: folhas PNG geradas de scripts/art/monsters.mjs; tamanho do quadro [largura, altura] */
-export const MONSTER_FRAMES: Record<MonsterKind, [number, number]> = {
-  larva: [48, 48],
-  ghoul: [48, 48],
-  spitter: [48, 48],
-  carcass: [48, 48],
-  brute: [64, 64],
+/** Monstros: folhas PNG; tamanho do quadro e a linha do chão nele: [largura, altura, pés] (sem pés: a base) */
+export const MONSTER_FRAMES: Record<MonsterKind, [number, number, number?]> = {
+  // Ato 1 (scripts/art/beasts.mjs e undead.mjs)
+  larva: [72, 40, 36],
+  ghoul: [68, 56, 53],
+  spitter: [60, 52, 48],
+  carcass: [68, 64, 46],
+  brute: [120, 76, 71],
   abomination: [128, 112],
-  gunner: [48, 48],
-  sentry: [48, 48],
-  herald: [48, 48],
-  fallen: [48, 48],
-  wraith: [48, 48],
+  gunner: [88, 50, 47],
+  sentry: [96, 50, 47],
+  herald: [100, 70, 67],
+  fallen: [108, 72, 69],
+  wraith: [68, 56, 43],
   // Ato 2 (scripts/art/monsters2.mjs)
   drowned: [48, 48],
   crab: [48, 48],

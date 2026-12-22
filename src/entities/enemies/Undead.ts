@@ -73,6 +73,7 @@ export class Shooter extends Enemy {
       for (let i = 0; i < s.burst; i++) {
         this.scene.time.delayedCall(i * s.interval, () => {
           if (this.dead || this.player.dead) return;
+          this.play(`${this.kind}-fire`);
           this.ctx.combat.fire(this, MONSTER_ATTACKS[this.kind as ShooterKind], this.x, this.y - GUN_Y, angle);
         });
       }
@@ -86,6 +87,9 @@ export class Shooter extends Enemy {
     });
   }
 }
+
+/** Fração da velocidade do Cavaleiro Caído na patrulha */
+const PATROL = 0.6;
 
 /**
  * Cavaleiro Caído: anda até o jogador e dá um golpe de espada (prepara, golpeia). O escudo bloqueia
@@ -119,8 +123,8 @@ export class Fallen extends Enemy {
     this.cooldown -= delta;
     if (this.busy) return;
     if (!this.seesPlayer(s.sight, 120)) {
-      this.patrol(s.speed * 0.6);
-      this.anims.play('fallen-walk', true);
+      this.patrol(s.speed * PATROL);
+      this.stride(PATROL);
       return;
     }
     this.face();
@@ -128,7 +132,14 @@ export class Fallen extends Enemy {
     if (dist <= s.reach && this.cooldown <= 0) return this.slash();
     const walk = dist > s.reach * 0.7 && !this.edgeAhead && !this.hitWall;
     this.body.setVelocityX(walk ? this.dir * s.speed : 0);
-    this.anims.play('fallen-walk', true);
+    if (walk) this.stride(1);
+    else this.play('fallen-guard', true); // parado, protege-se com o escudo
+  }
+
+  /** Passos no ritmo da velocidade (1 = perseguindo) */
+  private stride(pace: number) {
+    this.play('fallen-walk', true);
+    this.anims.timeScale = pace;
   }
 
   private slash() {

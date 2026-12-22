@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { fighterKey, MODELS, orderName, SKINS } from '../art/sprites';
-import { PLAYER, UI_WIDTH } from '../config';
+import { FIGHTER_ORIGIN, fighterKey, MODELS, orderName, SKINS } from '../art/sprites';
+import { UI_WIDTH } from '../config';
 import { ARENAS } from '../data/rooms';
 import { ArmRig } from '../entities/ArmRig';
 import { inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
@@ -82,12 +82,13 @@ export class LobbyScene extends Phaser.Scene {
     const { name, skin, model } = this.profile;
     // Prévia do jogador com o modelo e a cor escolhidos
     const key = fighterKey(model, skin);
-    const preview = this.add.sprite(UI_WIDTH / 2 - 110, 128, key, 0).setOrigin(0.5, 1).setDepth(1);
-    preview.play(`${key}-idle`);
+    const preview = this.add
+      .sprite(UI_WIDTH / 2 - 110, 128, key, 0)
+      .setOrigin(...FIGHTER_ORIGIN)
+      .setDepth(1)
+      .play(`${key}-idle`);
     this.view.push(preview);
-    this.rig = new ArmRig(this, key);
-    this.rig.setDepth(1).setWeapon('mg');
-    this.rig.update(preview.x, preview.y - PLAYER.muzzleHeight, 1, 0.35);
+    this.rig = new ArmRig(this, key).setDepth(1).setVisible(true).setWeapon('mg').follow(preview, 0.35);
     // Modelos com ordens (Bastião): o nome da ordem da cor escolhida embaixo da prévia
     const order = orderName(model, skin);
     if (order)

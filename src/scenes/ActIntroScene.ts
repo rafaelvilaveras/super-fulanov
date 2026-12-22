@@ -12,7 +12,7 @@ const LINES = [
   'A Abominação tomba, e o chão do covil se abre.',
   'O Fulanov cai nas águas negras; a armadura se parte',
   'e as armas afundam no escuro.',
-  'Quando acorda, uma carapaça abissal o cobre.',
+  'Quando acorda, veste um velho traje de mergulho.',
 ];
 
 /** Passagem para o Ato 2: tela preta com o texto da queda; qualquer tecla ou clique adianta. */

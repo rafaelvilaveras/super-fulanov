@@ -1,9 +1,6 @@
 import Phaser from 'phaser';
-import { fighterAnim } from '../art/anims';
-import { SPRITES, armorKey, fighterKey, MODELS } from '../art/sprites';
-
-/** Folha do cheat MARINE: o Bastião azul (Guarda do Mar Profundo) */
-const MARINE_SHEET = fighterKey(MODELS.findIndex((m) => m.id === 'bastiao'), 0);
+import { FighterAnimator } from '../art/anims';
+import { armorKey, FIGHTER_FRAME, FIGHTER_ORIGIN, fighterKey, MODELS } from '../art/sprites';
 import { WhipLash } from './WhipLash';
 import { ArmRig } from './ArmRig';
 import { Arsenal } from '../combat/Arsenal';
@@ -15,6 +12,11 @@ import { TILE } from '../data/tiles';
 import { type PowerId } from '../data/items';
 import type { WeaponId } from '../data/weapons';
 import type { InputState } from '../systems/Input';
+
+/** O Fulanov (campanha e treino): a folha é trocada pela roupa do ato e da armadura */
+const HERO_SHEET = fighterKey(0, 0);
+/** Folha do cheat MARINE: o Bastião azul (Guarda do Mar Profundo) */
+const MARINE_SHEET = fighterKey(MODELS.findIndex((m) => m.id === 'bastiao'), 0);
 
 export interface PlayerOptions {
   maxHp: number;
@@ -109,9 +111,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Power-ups ativos → ms restantes */
   readonly powers = new Map<PowerId, number>();
   private regenTimer = 0;
-  /** Arma na mão, girando com a mira */
-  /** Braços e arma: a arma gira com a mira, as mãos seguem o cabo e a telha */
+  /** Braços e arma na mira, presos no ombro do corpo */
   private rig: ArmRig;
+  private animator = new FighterAnimator(this);
   private landTimer = 0;
   private airJumpsLeft = 0;
   private coyoteTimer = 0;
@@ -129,7 +131,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     private combat: Combat | null,
     opts: PlayerOptions,
   ) {
-    super(scene, x, y, opts.skin ?? SPRITES.fulanov.key, 0);
+    super(scene, x, y, opts.skin ?? HERO_SHEET, 0);
     this.authority = opts.authority ?? true;
     scene.add.existing(this);
     scene.physics.add.existing(this);
@@ -139,16 +141,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.canDoubleJump = opts.doubleJump ?? false;
     this.canDash = opts.dash ?? false;
     this.hitGraceMs = opts.hitGraceMs ?? 0;
-    const sheet = (this.sheet = opts.skin ?? SPRITES.fulanov.key);
-    this.rig = new ArmRig(scene, sheet);
+    this.sheet = opts.skin ?? HERO_SHEET;
+    this.rig = new ArmRig(scene, this.sheet);
     this.arsenal.on('change', () => this.equipGun());
+    // Depois da física: no update o sprite ainda está onde o quadro anterior o deixou, e a arma ficaria para trás
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, this.placeGun, this);
     this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      scene.events.off(Phaser.Scenes.Events.POST_UPDATE, this.placeGun, this);
       this.rig.destroy();
       this.lash?.destroy();
     });
     this.equipGun();
 
-    this.setOrigin(0.5, 1);
+    this.setOrigin(...FIGHTER_ORIGIN);
     this.fitBody(PLAYER.height);
     this.setCollideWorldBounds(true);
   }
@@ -191,7 +196,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Nível da armadura (campanha, 0 a 3): reduz o dano recebido */
   armorLevel = 0;
-  /** Ato da campanha: o Ato 2 troca a armadura pela roupa abissal (armorKey) */
+  /** Ato da campanha: o Ato 2 troca a armadura pelo traje de mergulho (armorKey) */
   act = 1;
   /** Cheat MARINE: visual do fuzileiro (Bastião azul) */
   private marine = false;
@@ -207,14 +212,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Muda o nível da armadura; o Fulanov (campanha e treino) troca de armadura junto */
   setArmorLevel(level: number) {
     this.armorLevel = level;
-    if (this.sheet !== SPRITES.fulanov.key) return;
+    if (this.sheet !== HERO_SHEET) return;
     // Cheat MARINE: armadura azul do Bastião no lugar da do Fulanov
     const key = this.marine ? MARINE_SHEET : armorKey(level, this.act);
     if (this.texture.key === key) return;
-    const anim = this.anims.currentAnim?.key.slice(this.texture.key.length);
-    const frame = Number(this.frame.name);
-    this.setTexture(key, frame);
-    if (anim) this.play(`${key}${anim}`, true);
+    // Mesmo quadro na roupa nova; a animação certa volta no próximo update
+    this.anims.stop();
+    this.setTexture(key, this.frame.name);
     this.rig.setSheet(key);
   }
 
@@ -324,17 +328,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       const vy = input.jump ? -GHOST_SPEED : input.down ? GHOST_SPEED : 0;
       this.body.setVelocity(input.moveX * GHOST_SPEED, vy);
       if (this.authority) this.updateWeapons(input);
-      this.updateAnim();
+      this.updateAnim(delta);
       this.setAlpha(0.6);
-      this.placeGun();
       return;
     }
 
     // Investida: enquanto dura, o resto do movimento fica parado
     if (this.updateDash(input, delta)) {
       if (this.authority) this.updateWeapons(input);
-      this.updateAnim();
-      this.placeGun();
+      this.updateAnim(delta);
       return;
     }
 
@@ -356,26 +358,36 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.wasGrounded = grounded;
     this.prevVy = this.body.velocity.y;
 
-    this.updateAnim();
+    this.updateAnim(delta);
     // Pisca enquanto está invencível; invisível fica quase transparente
     const blinkTimer = Math.max(this.invincibleTimer, this.graceTimer);
     const blink = blinkTimer > 0 && Math.floor(blinkTimer / 80) % 2;
     const protect = this.protectTimer > 0 && Math.floor(this.scene.time.now / 120) % 2;
     this.setAlpha(blink ? 0.25 : this.hasPower('invis') ? 0.15 : protect ? 0.55 : 1);
-    this.placeGun();
-    this.lash?.update(delta, this.x + Math.cos(this.aim) * 10, this.muzzleY + Math.sin(this.aim) * 10, this.depth + 1);
   }
 
-  /** Troca o sprite da arma; gira em volta da empunhadura. */
+  /** Corpo, braços e arma, de trás para a frente (para a luz por pixel) */
+  get layers() {
+    return this.rig.around<Phaser.GameObjects.Sprite>(this);
+  }
+
+  /** Boca do cano como está desenhada (clarão, começo do traçante e do chicote) */
+  gunTip() {
+    return this.rig.tip(this, this.aim);
+  }
+
+  /** Troca o desenho da arma em mãos */
   private equipGun() {
     this.rig.setWeapon(this.arsenal.current, this.arsenal.levelOf(this.arsenal.current));
   }
 
-  /** Braços e arma no ombro, apontando para a mira (o corpo fica entre o braço de longe e o de perto) */
-  private placeGun() {
-    this.rig.setDepth(this.depth);
-    this.rig.setVisible(true);
-    this.rig.update(this.x, this.muzzleY, this.facing, this.aim, this.alpha);
+  /** Braços e arma no ombro, apontando para a mira (o corpo fica entre o braço de longe e a arma) */
+  private placeGun(_time: number, delta: number) {
+    if (this.dead) return;
+    this.rig.setDepth(this.depth).setVisible(this.visible).follow(this, this.aim);
+    if (!this.lash?.active) return;
+    const hand = this.gunTip();
+    this.lash.update(delta, hand.x, hand.y, this.depth + 1);
   }
 
   takeHit(hit: Hit) {
@@ -483,6 +495,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (input.shoot && this.arsenal.ready && this.combat) {
       const def = this.arsenal.def;
       const spent = this.combat.fire(this, def, this.x, this.muzzleY, this.aim);
+      if (def.kind !== 'beam') this.rig.kick();
       if (def.whip) (this.lash ??= new WhipLash(this.scene)).start(def.level ?? 0, def.range ?? 112, this.aim);
       this.arsenal.fired(spent, this.hasPower('haste') ? 1 / HASTE : 1);
       this.protectTimer = 0;
@@ -498,21 +511,22 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Corpo de física centralizado na horizontal e apoiado na base do frame. */
   private fitBody(height: number) {
-    const { width, height: frameH } = SPRITES.fulanov;
     this.body.setSize(PLAYER.width, height, false);
-    this.body.setOffset((width - PLAYER.width) / 2, frameH - height);
+    this.body.setOffset(FIGHTER_FRAME.feetX - PLAYER.width / 2, FIGHTER_FRAME.feetY - height);
   }
 
-  private updateAnim() {
-    const anim = fighterAnim({
-      hurt: this.hurtTimer > 0,
-      crouch: this.crouching,
-      ground: this.onGround,
-      landing: this.landTimer > 0,
-      vx: this.body.velocity.x,
-      vy: this.body.velocity.y,
-    });
-    this.play(`${this.texture.key}-${anim}`, true);
+  private updateAnim(delta: number) {
+    this.animator.update(
+      {
+        hurt: this.hurtTimer > 0,
+        crouch: this.crouching,
+        ground: this.onGround,
+        landing: this.landTimer > 0,
+        vx: this.body.velocity.x,
+        vy: this.body.velocity.y,
+      },
+      delta,
+    );
   }
 
   private updateHorizontal(dir: number, dt: number) {
