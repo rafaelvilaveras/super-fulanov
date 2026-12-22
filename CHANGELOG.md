@@ -5,6 +5,8 @@ Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do me
 
 ## Ainda não publicado
 
+- Corrigido: no salto, a forma guerreira dos chefes (Cavaleiro da Abominação e Carapaça) atravessava as vigas por baixo; agora a altura do salto respeita o que há em cima, e sem espaço ele usa o golpe no chão.
+
 ## v0.13.0 — 2026-12-10
 
 - Serra removida do jogo: a Pistola é a arma de reserva (campanha do Ato 1, treino e PvP, onde se nasce com Metralhadora + Pistola). O Mk II escondido na Cripta agora é da Pistola. No Ato 2 o Chicote continua.

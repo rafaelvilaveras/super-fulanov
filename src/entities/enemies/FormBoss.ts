@@ -62,6 +62,10 @@ export interface KnightForm {
 
 type SpecterAttack = 'volley' | 'ring' | 'blink';
 type KnightAttack = 'slash' | 'leap' | 'wave';
+/** Salto do guerreiro: altura máxima e mínima (px) e velocidade lateral máxima */
+const LEAP_HEIGHT = 160;
+const LEAP_MIN = 40;
+const LEAP_MAX_VX = 560;
 
 /**
  * Chefe com 3 formas, cada uma com barra de vida cheia: a forma 1 é a do chefe (subclasse, `thinkBase`);
@@ -467,7 +471,29 @@ export abstract class FormBoss extends Enemy {
     this.anims.play(`${k.anim}-${k.walk}`, true);
   }
 
+  /**
+   * Altura livre para o salto (px acima da cabeça, até `LEAP_HEIGHT`) ao longo do caminho até o alvo: o corpo grande do
+   * chefe não pode atravessar vigas nem teto por baixo (parecia entrar no chão da plataforma).
+   */
+  private leapRoom(dx: number) {
+    const ground = this.ctx.ground;
+    const b = this.body;
+    let room = LEAP_HEIGHT;
+    for (let i = 0; i <= 6; i++) {
+      const cx = b.center.x + (dx * i) / 6;
+      for (const ox of [-b.width / 2 + 1, 0, b.width / 2 - 1])
+        for (let d = 0; d < room; d += 4)
+          if (ground.getTileAtWorldXY(cx + ox, b.top - d - 1)?.collides) {
+            room = d;
+            break;
+          }
+    }
+    return room;
+  }
+
   private knightAttack(kind: KnightAttack, k: KnightForm) {
+    // Sem espaço em cima (viga logo acima), o salto vira o golpe no chão
+    if (kind === 'leap' && this.leapRoom(Phaser.Math.Clamp(this.player.x - this.x, -420, 420)) < LEAP_MIN) kind = 'wave';
     this.busy = true;
     this.body.setVelocityX(0);
     const t = this.scene.time;
@@ -513,9 +539,14 @@ export abstract class FormBoss extends Enemy {
         t.delayedCall(380, () => {
           if (this.dead) return;
           const dx = Phaser.Math.Clamp(this.player.x - this.x, -420, 420);
+          // Altura do salto limitada pelo que há em cima: a cabeça para alguns px antes da viga/teto
+          const h = Math.max(LEAP_MIN, this.leapRoom(dx) - 6);
+          const g = this.scene.physics.world.gravity.y;
+          const vy = Math.sqrt(2 * g * h);
+          const vx = Phaser.Math.Clamp(dx / ((2 * vy) / g), -LEAP_MAX_VX, LEAP_MAX_VX);
           this.leaping = true;
           this.airTime = 0;
-          this.body.setVelocity(dx / 0.85, -760);
+          this.body.setVelocity(vx, -vy);
           this.play(`${k.anim}-${k.slash}`);
         });
         break;
