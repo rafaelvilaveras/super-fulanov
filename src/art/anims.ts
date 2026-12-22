@@ -36,6 +36,9 @@ export function loadSprites(scene: Phaser.Scene) {
     scene.load.spritesheet(key, `assets/sprites/proj-${key}.png`, { frameWidth, frameHeight });
   }
   for (const key of ITEM_KEYS) scene.load.image(key, `assets/sprites/${key}.png`);
+  // Chamas dos cenários prontos (scripts/art/scene/flames.mjs)
+  scene.load.spritesheet('flame', 'assets/scenes/flame.png', { frameWidth: 16, frameHeight: 26 });
+  scene.load.spritesheet('candle', 'assets/scenes/candle.png', { frameWidth: 3, frameHeight: 5 });
 }
 
 /** Quadros de `a` até `b` */
@@ -128,6 +131,8 @@ export function createAnims(scene: Phaser.Scene) {
   M('tidemother', 'scream', [2], 1, 0);
   M('tidemother', 'raise', [3], 1, 0);
   M('tidemother', 'slam', [4], 1, 0);
+  anim('flame-burn', 'flame', seq(0, 11), 13);
+  anim('candle-burn', 'candle', seq(0, 5), 8);
   // Tocha: os dois quadros de chama do tileset (TORCH, TORCH_2)
   anim('torch-burn', 'tiles', [tileFrame(TILE.TORCH), tileFrame(TILE.TORCH_2)], 7);
   anim('torch-burn-ato2', 'tiles-ato2', [tileFrame(TILE.TORCH), tileFrame(TILE.TORCH_2)], 7);

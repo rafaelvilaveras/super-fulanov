@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "gen:assets": "node scripts/gen-placeholder-assets.mjs",
     "gen:sprites": "node scripts/gen-sprites.mjs",
+    "gen:scenes": "node scripts/gen-scenes.mjs",
     "check:maps": "node scripts/check-maps.mjs",
     "map:ascii": "node scripts/map-ascii.mjs",
     "gen:catalog": "node scripts/gen-catalog.mjs"

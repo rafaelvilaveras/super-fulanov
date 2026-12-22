@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GLOW_DEPTH, lightingOf } from '../systems/Lighting';
+import { GLOW_DEPTH, LIGHT_DEPTH, lightingOf } from '../systems/Lighting';
 
 /** Rastro de cada projétil (partículas que ficam para trás) */
 type Trail = 'smoke' | 'fuse' | 'streak' | 'sparkle' | 'drip' | 'dust' | 'ember' | 'ink';
@@ -133,7 +133,10 @@ export class ProjectileLook {
     if (!this.lit) {
       // Registra uma vez: o raio é lido a cada quadro (0 quando o projétil não está voando)
       this.lit = true;
-      lightingOf(s.scene)?.follow(s, () => (s.active && s.visible ? (this.style.light ?? 0) * (this.magic && this.level === 2 ? 1.6 : 1) : 0));
+      const lights = lightingOf(s.scene);
+      lights?.follow(s, () => (s.active && s.visible ? (this.style.light ?? 0) * (this.magic && this.level === 2 ? 1.6 : 1) : 0), 0, () => this.color);
+      // Na luz por pixel o projétil fica por cima dela: senão sumiria no breu
+      if (lights?.shade) s.setDepth(LIGHT_DEPTH + 0.5);
     }
   }
 

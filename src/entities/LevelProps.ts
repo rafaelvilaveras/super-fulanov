@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { FITTINGS } from '../art/scenes';
 import { weaponTexture } from '../art/sprites';
 import type { Hit, Target } from '../combat/types';
 import { TILE, tileFrame, tileSheet, torchAnim } from '../data/tiles';
@@ -7,7 +8,8 @@ import { sfx } from '../systems/Audio';
 import { GLOW_DEPTH, lightingOf } from '../systems/Lighting';
 import type { Area } from '../systems/Rooms';
 
-// Peças das mecânicas de nível (montadas pelo systems/Level.ts a partir do Tiled).
+// Peças das mecânicas de nível (montadas pelo systems/Level.ts a partir do Tiled). `painted` = a fase tem cenário
+// desenhado: a peça usa o desenho no mesmo traço (FITTINGS) e recebe a luz por pixel.
 
 /** Cores das chaves (tint da textura 'key') */
 export const KEY_COLORS: Record<string, { tint: number; name: string }> = {
@@ -80,10 +82,39 @@ export function addSecretHint(scene: Phaser.Scene, x: number, y: number, dx: num
     .setDepth(SECRET_HINT_DEPTH);
 }
 
-/** Portão de grade: bloqueia até abrir (chave, alavanca ou runa); abre recolhendo para cima. */
-export class Gate extends Phaser.GameObjects.TileSprite {
+/** Grade de tiles: encolhe de baixo para cima. Devolve quem a redesenha com `visible` px de altura */
+function grate(scene: Phaser.Scene, { x, y, w, h }: Area, tint: number | null) {
+  const bars = scene.add.tileSprite(x + w / 2, y, w, h, tileSheet(), tileFrame(TILE.GRATE)).setOrigin(0.5, 0);
+  if (tint !== null) bars.setTint(tint);
+  return (visible: number) => void bars.setSize(w, Math.max(1, visible)).setVisible(visible > 0);
+}
+
+/** Aberto, o portão levadiço ainda mostra as pontas no alto do vão */
+const GATE_TIPS = 10;
+/** Altura da fechadura no portão de chave */
+const LOCK_UP = 38;
+/** Portão levadiço: sobe inteiro para dentro da rocha, com a fechadura na cor da chave */
+function portcullis(scene: Phaser.Scene, { x, y, w }: Area, tint: number | null) {
+  const add = (piece: string) => scene.add.image(x + w / 2, y, FITTINGS, piece);
+  const parts = [{ image: add('gate'), up: 0 }];
+  if (tint !== null) parts.push({ image: add('lock').setTint(tint), up: LOCK_UP });
+  lightingOf(scene)?.shade?.(...parts.map((p) => p.image));
+  return (visible: number) => {
+    const foot = y + Math.max(GATE_TIPS, visible);
+    for (const { image, up } of parts) {
+      image.setY(foot - up);
+      const buried = Math.max(0, y - (foot - up - image.height));
+      image.setCrop(0, buried, image.width, image.height - buried).setVisible(buried < image.height);
+    }
+  };
+}
+
+/** Portão: bloqueia até abrir (chave, alavanca ou runa); abre recolhendo para cima. */
+export class Gate extends Phaser.GameObjects.Zone {
   declare body: Phaser.Physics.Arcade.StaticBody;
   opened = false;
+  /** Redesenha o portão com essa altura à mostra */
+  private show: (visible: number) => void;
 
   constructor(
     scene: Phaser.Scene,
@@ -93,33 +124,24 @@ export class Gate extends Phaser.GameObjects.TileSprite {
     readonly key: string,
     /** Papel na luta com o chefe: 'entry' começa aberto e fecha na luta; 'exit' abre quando o chefe morre */
     readonly boss = '',
+    painted = false,
   ) {
-    super(scene, area.x + area.w / 2, area.y, area.w, area.h, tileSheet(), tileFrame(TILE.GRATE));
-    this.setOrigin(0.5, 0);
+    super(scene, area.x + area.w / 2, area.y + area.h / 2, area.w, area.h);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
-    if (key) this.setTint(KEY_COLORS[key]?.tint ?? 0xffffff);
+    const tint = key ? (KEY_COLORS[key]?.tint ?? 0xffffff) : null;
+    this.show = (painted ? portcullis : grate)(scene, area, tint);
+    this.show(area.h);
   }
 
   open(instant = false) {
     if (this.opened) return;
     this.opened = true;
     this.body.enable = false;
-    if (instant) {
-      this.setVisible(false);
-      return;
-    }
+    if (instant) return this.show(0);
     sfx.gate();
     this.scene.cameras.main.shake(400, 0.002);
-    const full = this.height;
-    this.scene.tweens.addCounter({
-      from: 1,
-      to: 0,
-      duration: 700,
-      ease: 'Sine.inOut',
-      onUpdate: (tw) => this.setSize(this.width, Math.max(1, Math.round(full * (tw.getValue() ?? 0)))),
-      onComplete: () => this.setVisible(false),
-    });
+    this.slide(1, 0, 700, 'Sine.inOut');
   }
 
   /** Desce de volta (arena do chefe fechando atrás do jogador) */
@@ -127,17 +149,13 @@ export class Gate extends Phaser.GameObjects.TileSprite {
     if (!this.opened) return;
     this.opened = false;
     this.body.enable = true;
-    this.setVisible(true);
     sfx.gate();
-    const full = this.body.height;
-    this.scene.tweens.addCounter({
-      from: 0,
-      to: 1,
-      duration: 350,
-      ease: 'Cubic.in',
-      onUpdate: (tw) => this.setSize(this.width, Math.max(1, Math.round(full * (tw.getValue() ?? 0)))),
-      onComplete: () => this.scene.cameras.main.shake(200, 0.006),
-    });
+    this.slide(0, 1, 350, 'Cubic.in', () => this.scene.cameras.main.shake(200, 0.006));
+  }
+
+  private slide(from: number, to: number, duration: number, ease: string, onComplete?: () => void) {
+    const onUpdate = (tw: Phaser.Tweens.Tween) => this.show(Math.round(this.height * (tw.getValue() ?? to)));
+    this.scene.tweens.addCounter({ from, to, duration, ease, onUpdate, onComplete });
   }
 }
 
@@ -148,9 +166,9 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Brilho vermelho pulsante enquanto não foi acionado */
   private aura: Phaser.GameObjects.Image;
 
-  /** `glowY`: centro do brilho em relação ao ponto do objeto */
-  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, readonly target: string, glowY: number) {
-    super(scene, x, y, texture, 0);
+  /** `glowY`: centro do brilho em relação ao ponto do objeto; `frames`: antes e depois de acionado */
+  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, readonly target: string, glowY: number, private frames: [string | number, string | number] = [0, 1]) {
+    super(scene, x, y, texture, frames[0]);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.body.setAllowGravity(false).setImmovable(true);
@@ -163,7 +181,7 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Já acionado (agora ou num save): apaga o destaque e volta à luz normal do mapa */
   markUsed() {
     this.used = true;
-    this.setFrame(1);
+    this.setFrame(this.frames[1]);
     this.setDepth(0);
     this.scene.tweens.killTweensOf(this.aura);
     this.aura.setTint(0x73eff7).setAlpha(0.18).setScale(0.35);
@@ -188,9 +206,10 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
 
 /** Alavanca: aciona ao encostar ou atirar */
 export class Lever extends Trigger {
-  constructor(scene: Phaser.Scene, x: number, y: number, target: string) {
-    super(scene, x, y, 'lever', target, -12);
-    this.setOrigin(0.5, 1);
+  constructor(scene: Phaser.Scene, x: number, y: number, target: string, painted = false) {
+    super(scene, x, y, painted ? FITTINGS : 'lever', target, painted ? -20 : -12, painted ? ['lever-0', 'lever-1'] : [0, 1]);
+    if (painted) lightingOf(scene)?.shade?.(this);
+    else this.setOrigin(0.5, 1);
     this.body.setSize(20, 24);
   }
 
@@ -219,12 +238,13 @@ class Floating extends Phaser.Physics.Arcade.Image {
   declare body: Phaser.Physics.Arcade.Body;
   private aura: Phaser.GameObjects.Image;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, auraTint: number) {
-    super(scene, x, y - 18, texture);
+  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, auraTint: number, frame?: string) {
+    super(scene, x, y - 18, texture, frame);
     this.aura = scene.add.image(this.x, this.y, 'glow').setTint(auraTint).setAlpha(0.3).setScale(0.45).setBlendMode(Phaser.BlendModes.ADD);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.body.setAllowGravity(false);
+    lightingOf(scene)?.shade?.(this);
     scene.tweens.add({ targets: [this, this.aura], y: this.y - 5, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   }
 
@@ -245,10 +265,11 @@ class Floating extends Phaser.Physics.Arcade.Image {
 }
 
 export class KeyPickup extends Floating {
-  constructor(scene: Phaser.Scene, x: number, y: number, readonly color: string) {
+  constructor(scene: Phaser.Scene, x: number, y: number, readonly color: string, painted = false) {
     const tint = KEY_COLORS[color]?.tint ?? 0xffffff;
-    super(scene, x, y, 'key', tint);
+    super(scene, x, y, painted ? FITTINGS : 'key', tint, painted ? 'key' : undefined);
     this.setTint(tint);
+    this.body.setSize(22, 12);
   }
 }
 
@@ -302,12 +323,15 @@ export class JumpPad extends Phaser.GameObjects.Zone {
   declare body: Phaser.Physics.Arcade.StaticBody;
   private cooldown = 0;
 
-  constructor(scene: Phaser.Scene, area: Area, readonly vx: number, readonly vy: number) {
+  constructor(scene: Phaser.Scene, area: Area, readonly vx: number, readonly vy: number, painted = false) {
     super(scene, area.x + area.w / 2, area.y + area.h / 2, area.w, area.h);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     const bottom = area.y + area.h;
-    for (let x = area.x; x < area.x + area.w; x += 32) scene.add.image(x + 16, bottom, 'jumppad').setOrigin(0.5, 1);
+    for (let x = area.x; x < area.x + area.w; x += 32) {
+      const slab = painted ? scene.add.image(x + 16, bottom, FITTINGS, 'jumppad') : scene.add.image(x + 16, bottom, 'jumppad').setOrigin(0.5, 1);
+      if (painted) lightingOf(scene)?.shade?.(slab);
+    }
     const glow = scene.add
       .image(this.x, bottom - 6, 'glow')
       .setTint(0x73eff7)

@@ -1,0 +1,388 @@
+import Phaser from 'phaser';
+import type { Rgb, SceneData } from '../art/scenes';
+import { GLOW_FRAGMENT, LIGHT_FRAGMENT, MAX_LIGHTS, MAX_SHAFTS, MIRROR_TINT, PLANE } from '../art/lightShaders';
+import type { Backdrop } from './Backdrop';
+import { DARKNESS, GLOW_DEPTH, LIGHT_DEPTH, Lighting, shownView, useLights, type Follow, type Lights } from './Lighting';
+import { rockField } from './rockField';
+import { getSetting } from './Settings';
+
+/** Cor padrão dos clarões (tiros, explosões) */
+const FLASH_COLOR: Rgb = [1.5, 1.2, 0.75];
+/** As luzes daqui caem mais depressa que os buracos da luz simples: o raio pedido pelo jogo cresce */
+const FLASH_REACH = 2.3;
+const FOLLOW_REACH = 2.4;
+/** Claridade fraca em volta do jogador, para ele nunca sumir no breu */
+const LANTERN = { r: 120, color: [0.3, 0.32, 0.36] as Rgb, z: 34, ahead: 14, up: 34 };
+/** Altura das luzes em relação à parede: quanto maior, mais de frente elas batem */
+const FIRE_Z = 10;
+const GLASS_Z = 40;
+const SPARK_Z = 8;
+/** Halo no ar em volta de cada luz: fração do raio e força */
+const HALO_REACH = 0.55;
+const HALO = { torch: 0.2, candle: 0.13, glass: 0.07, flash: 0.22 };
+/** Na luz simples, que não tem cor, cada luz do cenário ganha um brilho somado: raio (fração do dela) e opacidade */
+const WARM_REACH = 0.5;
+const WARM_ALPHA = 0.42;
+/** Raio da textura `glow` */
+const GLOW_TEX_R = 64;
+/** Clarão de boca de cano: até este raio. Em rajada ele fica aceso, mais fraco, em vez de piscar a cada tiro */
+const MUZZLE_R = 60;
+const BURST = { near: 40, force: 0.6, life: 2 };
+/** Cores planas do mapa de normais: superfície de frente (128, 128) e o tipo de pixel */
+const flat = (plane: number) => 0x808000 | plane;
+
+/** Luz pronta para o shader; as de `rank` maior ficam com as vagas quando há luz demais */
+interface Spot {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  color: Rgb;
+  shadow: boolean;
+  halo: number;
+  rank: number;
+}
+
+/** Fogo treme: quanto da força a luz em `x` tem no instante `t` (s) */
+const flicker = (t: number, x: number) => 0.88 + 0.12 * Math.sin(t * 9 + x) * Math.sin(t * 5.3 + x * 0.7) + 0.05 * Math.sin(t * 23 + x);
+
+type SetUniform = (name: string, value: unknown) => void;
+type Drawable = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+
+/** Mistura "multiplica por 2": o mundo × textura × 2 (o Phaser não tem pronta) */
+let doubleMultiply = -1;
+function multiplyMode(renderer: Phaser.Renderer.WebGL.WebGLRenderer) {
+  if (doubleMultiply < 0) {
+    const { gl } = renderer;
+    renderer.addBlendMode([gl.DST_COLOR, gl.SRC_COLOR], gl.FUNC_ADD);
+    doubleMultiply = renderer.blendModes.length - 1; // o índice devolvido pelo addBlendMode vem errado
+    renderer.updateBlendMode(doubleMultiply, [gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE], gl.FUNC_ADD);
+  }
+  return doubleMultiply;
+}
+
+/**
+ * Luz por pixel de uma fase com cenário pronto. A cada quadro: junta num mapa as normais do cenário e dos personagens,
+ * calcula quanto cada pixel recebe das luzes (com a sombra da rocha) e multiplica o mundo por isso; por cima, soma
+ * halos, fachos, névoa e poeira. Com a opção LUZ: SIMPLES, quem desenha é a Lighting de sempre, com as mesmas luzes.
+ */
+export class PixelLight implements Lights {
+  private simple: Lighting;
+  private cam: Phaser.Cameras.Scene2D.Camera;
+  private fixed: Spot[] = [];
+  /** Brilho das luzes do cenário na luz simples */
+  private warm: Phaser.GameObjects.Image[] = [];
+  /** Grupos já acesos */
+  private kindled = new Set<string>();
+  private followers: Follow[] = [];
+  private flashes: { x: number; y: number; r: number; color: Rgb; t: number; life: number }[] = [];
+  private player?: { x: number; y: number; flipX?: boolean };
+  /** Quem recebe luz como personagem, na ordem em que se cobrem */
+  private actors: { image: Drawable; kind: 'actor' | 'glow' }[] = [];
+  private twins: Phaser.GameObjects.Image[] = [];
+  private spots: Spot[] = [];
+  private normals?: Phaser.Textures.DynamicTexture;
+  private lightPass?: Phaser.GameObjects.Shader;
+  private glowPass?: Phaser.GameObjects.Shader;
+  private screens: Phaser.GameObjects.Image[] = [];
+  private pos = new Float32Array(MAX_LIGHTS * 4);
+  private color = new Float32Array(MAX_LIGHTS * 4);
+  private halo = new Float32Array(MAX_LIGHTS * 4);
+  private shaftBox = new Float32Array(MAX_SHAFTS * 4);
+  private shaftLook = new Float32Array(MAX_SHAFTS * 4);
+  private shafts = 0;
+  private view = { x: 0, y: 0, w: 0, h: 0 };
+  /** Luz completa ligada (a opção pode mudar no meio da fase) */
+  private full = false;
+  private rock: Phaser.Textures.CanvasTexture;
+
+  constructor(
+    private scene: Phaser.Scene,
+    private backdrop: Backdrop,
+    private world: { tilesW: number; tilesH: number; tile: number; solid: (x: number, y: number) => boolean },
+  ) {
+    this.simple = new Lighting(scene, DARKNESS.campaign);
+    useLights(scene, this);
+    for (const l of backdrop.data.lights) if (!l[5]) this.light(l);
+    for (const f of backdrop.flames) this.actors.push({ image: f, kind: 'glow' });
+    this.rock = scene.textures.createCanvas('light-rock', 4, 4)!;
+    this.refreshRock();
+
+    // Desenha logo depois que a câmera calcula a vista: a luz não atrasa nem durante os passeios da câmera
+    this.cam = scene.cameras.main;
+    const preRender = this.cam.preRender.bind(this.cam);
+    this.cam.preRender = () => {
+      preRender();
+      this.draw();
+    };
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
+  }
+
+  // ---------- cenário ----------
+  private light([x, y, r, kind, force]: SceneData['lights'][0]) {
+    this.simple.add(x, y, r * 0.7);
+    const glass = kind === 'glass';
+    const color = this.backdrop.data.look.tints[kind].map((v) => v * force) as Rgb;
+    this.fixed.push({
+      x,
+      y,
+      r,
+      color,
+      shadow: !glass,
+      z: glass ? GLASS_Z : FIRE_Z,
+      rank: r,
+      halo: glass ? HALO.glass : r < 120 ? HALO.candle : HALO.torch,
+    });
+    const glow = this.scene.add.image(x, y, 'glow').setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+    this.warm.push(glow.setScale((r * WARM_REACH) / GLOW_TEX_R).setTint(rgbTint(color)));
+  }
+
+  /** Acende o que estava apagado: as velas do altar onde se salvou ou de um segredo achado (grupo de SceneData.lights) */
+  kindle(group: string) {
+    if (this.kindled.has(group)) return;
+    this.kindled.add(group);
+    this.backdrop.kindle(group);
+    for (const l of this.backdrop.data.lights) if (l[5] === group) this.light(l);
+  }
+
+  // ---------- luzes (mesma interface da Lighting) ----------
+  add(x: number, y: number, r: number, color?: Rgb) {
+    this.simple.add(x, y, r);
+    this.fixed.push({ x, y, r: r * 1.4, color: color ?? this.backdrop.data.look.tints.torch, shadow: true, z: FIRE_Z, halo: HALO.torch, rank: r });
+  }
+
+  follow(target: { x: number; y: number }, r: number | (() => number), dy = 0, color?: number | (() => number)) {
+    this.simple.follow(target, r, dy);
+    this.followers.push({ target, r, dy, color });
+  }
+
+  followPlayer(player: { x: number; y: number; flipX?: boolean }) {
+    this.simple.followPlayer(player);
+    this.player = player;
+  }
+
+  flash(x: number, y: number, r: number, life: number, color?: number) {
+    this.simple.flash(x, y, r, life);
+    if (!this.full) return;
+    const flash = { x, y, r, t: this.scene.time.now, life, color: color === undefined ? FLASH_COLOR : tintRgb(color, 1.5) };
+    if (r > MUZZLE_R) return void this.flashes.push(flash);
+    flash.life *= 1.5;
+    const lit = this.flashes.find((f) => f.r === r && Math.hypot(f.x - x, f.y - y) < BURST.near);
+    if (lit) Object.assign(lit, flash, { life: life * BURST.life, color: flash.color.map((c) => c * BURST.force) });
+    else this.flashes.push(flash);
+  }
+
+  /** Com volume, se a textura tiver a folha de normais (`<textura>-n`); na ordem em que se cobrem */
+  shade(...images: Drawable[]) {
+    for (const image of images) this.actors.push({ image, kind: 'actor' });
+  }
+
+  /** A rocha mudou (parede quebrada, segredo achado): refaz as sombras */
+  refreshRock() {
+    const { tilesW, tilesH, tile, solid } = this.world;
+    const { w, h, rgba } = rockField(tilesW, tilesH, tile, solid);
+    this.rock.setSize(w, h);
+    this.rock.context.putImageData(new ImageData(rgba, w, h), 0, 0);
+    this.rock.refresh();
+    this.rock.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  }
+
+  // ---------- a cada quadro ----------
+  private draw() {
+    const { x, y, w, h } = shownView(this.cam);
+    const { scene } = this;
+    Object.assign(this.view, { x, y });
+    // Sem WebGL não há shader: fica a luz simples
+    const full = (this.full = getSetting('light') && scene.renderer.type === Phaser.WEBGL);
+    if (full && !this.normals) this.build(w + 2, h + 2);
+    this.backdrop.place(x, y, w, h);
+    this.simple.setVisible(!full);
+    for (const g of this.warm) g.setVisible(!full).setAlpha(WARM_ALPHA * flicker(scene.time.now / 1000, g.x));
+    for (const s of this.screens) s.setVisible(full).setPosition(x, y);
+    if (!full) return;
+    this.gather();
+    this.drawNormals();
+    this.lightPass!.renderImmediate();
+    this.glowPass!.renderImmediate();
+  }
+
+  private build(w: number, h: number) {
+    const { scene } = this;
+    const { look } = this.backdrop.data;
+    this.normals = scene.textures.addDynamicTexture('light-normals', w, h)!;
+    const { width, height } = this.normals;
+    Object.assign(this.view, { w: width, h: height });
+    const common = (set: SetUniform) => {
+      set('uSize', [width, height]);
+      set('uCam', [this.view.x, this.view.y]);
+      set('uTime', (scene.time.now / 1000) % 1000);
+      set('uVignette', look.vignette);
+      set('uCount', this.spots.length);
+      set('uPos[0]', this.pos);
+    };
+    const { tilesW, tilesH, tile } = this.world;
+    const shader = (name: string, fragmentSource: string, textures: string[], setup: (set: SetUniform) => void) => {
+      const setupUniforms = (set: SetUniform) => {
+        common(set);
+        setup(set);
+      };
+      const config = { name, fragmentSource, setupUniforms } as Phaser.Types.GameObjects.Shader.ShaderQuadConfig;
+      return new Phaser.GameObjects.Shader(scene, config, 0, 0, width, height, textures).setRenderToTexture(`light-${name}`);
+    };
+    this.lightPass = shader('screen', LIGHT_FRAGMENT, ['light-normals', 'light-rock'], (set) => {
+      set('uNormals', 0);
+      set('uRock', 1);
+      set('uWorld', [tilesW * tile, tilesH * tile]);
+      set('uColor[0]', this.color);
+      set('uAmbient[0]', look.ambient.flat());
+      set('uFar', look.far);
+      set('uGrade', look.grade);
+      set('uWet', look.wet);
+    });
+    this.glowPass = shader('glow', GLOW_FRAGMENT, ['light-screen', 'light-normals'], (set) => {
+      set('uLight', 0);
+      set('uNormals', 1);
+      set('uHalo[0]', this.halo);
+      set('uShafts', this.shafts);
+      set('uShaftBox[0]', this.shaftBox);
+      set('uShaftLook[0]', this.shaftLook);
+      set('uShaftColor', look.shaft);
+      set('uFog', look.fog);
+      set('uDust', look.dust);
+    });
+    this.screens = [
+      scene.add
+        .image(0, 0, 'light-screen')
+        .setOrigin(0)
+        .setDepth(LIGHT_DEPTH)
+        .setBlendMode(multiplyMode(scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer)),
+      scene.add.image(0, 0, 'light-glow').setOrigin(0).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD),
+    ];
+  }
+
+  /** Escolhe as luzes que alcançam a vista e preenche os vetores dos shaders */
+  private gather() {
+    const { x: vx, y: vy, w, h } = this.view;
+    const now = this.scene.time.now;
+    const t = now / 1000;
+    const spots: Spot[] = [];
+    const put = (s: Spot) => {
+      if (s.r > 0 && s.x + s.r > vx && s.x - s.r < vx + w && s.y + s.r > vy && s.y - s.r < vy + h) spots.push(s);
+    };
+    for (const s of this.fixed) {
+      // Fogo treme; vitral não
+      const k = s.shadow ? flicker(t, s.x) : 1;
+      put({ ...s, color: s.color.map((c) => c * k) as Rgb });
+    }
+    if (this.player) {
+      const p = this.player;
+      put({
+        x: p.x + (p.flipX ? -1 : 1) * LANTERN.ahead,
+        y: p.y - LANTERN.up,
+        z: LANTERN.z,
+        r: LANTERN.r,
+        color: LANTERN.color,
+        shadow: false,
+        halo: 0,
+        rank: 1e4,
+      });
+    }
+    for (const f of this.followers) {
+      const r = typeof f.r === 'number' ? f.r : f.r();
+      const color = typeof f.color === 'function' ? f.color() : f.color;
+      put({
+        x: f.target.x,
+        y: f.target.y - f.dy,
+        z: SPARK_Z,
+        r: r * FOLLOW_REACH,
+        color: tintRgb(color ?? 0xffffff, 1.05),
+        shadow: true,
+        halo: 0,
+        rank: 900 + r,
+      });
+    }
+    this.flashes = this.flashes.filter((f) => {
+      const k = (now - f.t) / f.life;
+      if (k >= 1) return false;
+      put({
+        x: f.x,
+        y: f.y,
+        z: SPARK_Z,
+        r: f.r * FLASH_REACH,
+        color: f.color.map((c) => c * (1 - k * k)) as Rgb,
+        shadow: true,
+        halo: HALO.flash * (1 - k),
+        rank: 1000 + f.r,
+      });
+      return true;
+    });
+    this.spots = spots.sort((a, b) => b.rank - a.rank).slice(0, MAX_LIGHTS);
+    this.spots.forEach((s, i) => {
+      this.pos.set([s.x, s.y, s.z, s.r], i * 4);
+      this.color.set([...s.color, s.shadow ? 1 : 0], i * 4);
+      this.halo.set([...s.color.map((c) => c * s.halo), Math.max(1, s.r * HALO_REACH)], i * 4);
+    });
+    this.shafts = 0;
+    for (const [x, y, sw, sh, slope, force] of this.backdrop.data.shafts) {
+      if (this.shafts >= MAX_SHAFTS || x > vx + w || x + sw + slope < vx || y > vy + h || y + sh < vy) continue;
+      this.shaftBox.set([x, y, sw, sh], this.shafts * 4);
+      this.shaftLook.set([slope, force * (0.9 + 0.1 * Math.sin(t * 0.4 + x)), 0, 0], this.shafts * 4);
+      this.shafts++;
+    }
+  }
+
+  /** Mapa de normais da vista: cenário, personagens e silhuetas da frente */
+  private drawNormals() {
+    const map = this.normals!;
+    const { x, y, w, h } = this.view;
+    map.clear();
+    map.fill(flat(PLANE.far));
+    this.backdrop.stampNormals(map, x, y, w, h);
+    this.actors = this.actors.filter((a) => a.image.scene);
+    let used = 0;
+    for (const { image, kind } of this.actors) {
+      if (!image.visible || image.alpha < 0.5) continue;
+      if (Math.abs(image.x - x - w / 2) > w / 2 + image.displayWidth || Math.abs(image.y - y - h / 2) > h / 2 + image.displayHeight) continue;
+      map.draw(this.twin(used++, image, kind).setPosition(Math.round(image.x) - x, Math.round(image.y) - y));
+    }
+    this.backdrop.stampFront(map, x, y);
+    map.render();
+  }
+
+  /** Cópia do sprite com as normais no lugar das cores (uma por personagem: o mapa só as lê no fim) */
+  private twin(i: number, image: Drawable, kind: 'actor' | 'glow') {
+    const twin = (this.twins[i] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, 'pixel'));
+    const key = `${image.texture.key}-n`;
+    const lit = kind === 'actor' && image.tintMode !== Phaser.TintModes.FILL; // piscando de dano: brilha inteiro
+    const volume = lit && this.scene.textures.exists(key);
+    twin.setTexture(volume ? key : image.texture.key, image.frame.name).setOrigin(image.originX, image.originY);
+    twin.setFlip(image.flipX, image.flipY).setScale(image.scaleX, image.scaleY).setRotation(image.rotation);
+    const { x, y, width, height } = (image as unknown as { _crop: Phaser.Geom.Rectangle })._crop;
+    if (image.isCropped) twin.setCrop(x, y, width, height);
+    else twin.setCrop();
+    if (volume) twin.setTint(image.flipX ? MIRROR_TINT : 0xffffff).setTintMode(Phaser.TintModes.MULTIPLY);
+    else twin.setTint(flat(lit ? PLANE.actor : PLANE.glow)).setTintMode(Phaser.TintModes.FILL);
+    return twin;
+  }
+
+  private destroy() {
+    this.lightPass?.destroy();
+    this.glowPass?.destroy();
+    for (const t of this.twins) t.destroy();
+    for (const key of ['light-normals', 'light-rock']) this.scene.textures.remove(key);
+  }
+}
+
+/** Luz → cor 0xRRGGBB com o canal mais forte no máximo */
+function rgbTint(rgb: Rgb) {
+  const top = Math.max(...rgb);
+  const [r, g, b] = rgb.map((c) => Math.round((c / top) * 255));
+  return (r << 16) | (g << 8) | b;
+}
+
+/** Cor 0xRRGGBB → luz com o canal mais forte em `peak` */
+function tintRgb(color: number, peak: number): Rgb {
+  const rgb = [(color >> 16) & 255, (color >> 8) & 255, color & 255];
+  const top = Math.max(...rgb, 1);
+  return rgb.map((c) => (c / top) * peak) as Rgb;
+}

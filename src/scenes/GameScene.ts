@@ -6,6 +6,7 @@ import { CAMPAIGN_WEAPONS } from '../data/campaign';
 import { ITEMS } from '../data/items';
 import { POWERUPS } from '../data/powerups';
 import { actOf, START } from '../data/rooms';
+import { TILE } from '../data/tiles';
 import { Abomination, createEnemy, HUD_BOSS, TideMother, Enemy, type EnemyContext } from '../entities/enemies';
 import { applyItem, itemName, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
@@ -17,10 +18,13 @@ import { wireJuice } from '../systems/Juice';
 import { Input } from '../systems/Input';
 import { setupCheats } from '../systems/Cheats';
 import { campaignArsenal, enemyId, Level } from '../systems/Level';
-import { DARKNESS, Lighting } from '../systems/Lighting';
+import { DARKNESS, Lighting, type Lights } from '../systems/Lighting';
+import { Backdrop } from '../systems/Backdrop';
+import { PixelLight } from '../systems/PixelLight';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
 import { clearSave } from '../systems/Save';
+import { loadingBar } from '../systems/View';
 import {
   addPowerup,
   applyWeaponLevels,
@@ -40,6 +44,7 @@ import {
   setHp,
   setMaxHp,
 } from '../systems/State';
+import { loadScene, sceneData } from '../art/scenes';
 import { WEAPON_IDS } from '../art/sprites';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
@@ -50,6 +55,12 @@ import { TOAST } from './UIScene';
 const HIT_GRACE_MS = 500;
 /** Câmera indo até o portão aberto por alavanca/runa (e voltando) */
 const PAN_MS = 650;
+/** Fases com cenário desenhado: os pés do jogador ficam a 2/3 da altura da tela (mais teto, menos rocha embaixo) */
+const SCENE_CAMERA_UP = 62;
+/** Quanto o cenário pode demorar a carregar antes de aparecer a barra */
+const LOADING_BAR_MS = 300;
+/** Tiles que barram a luz (viga e grade deixam passar) */
+const STONE: number[] = [TILE.SOLID, TILE.TOP, TILE.CRACKED];
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -62,7 +73,11 @@ export class GameScene extends Phaser.Scene {
   private transitioning = false;
   /** Câmera mostrando o que uma alavanca/olho rúnico abriu: o jogo fica congelado */
   private revealing = false;
-  private lighting!: Lighting;
+  private lighting!: Lights;
+  /** Luz por pixel (só nas fases com cenário desenhado) */
+  private pixelLight: PixelLight | null = null;
+  /** Quanto a câmera olha acima dos pés do jogador */
+  private lookUp = 0;
   private updateAim!: () => void;
   private enemies!: Phaser.Physics.Arcade.Group;
   /** Tempo (ms) que a música ainda fica na camada de combate depois do último inimigo por perto */
@@ -70,6 +85,12 @@ export class GameScene extends Phaser.Scene {
 
   constructor() {
     super('Game');
+  }
+
+  preload() {
+    const { room } = this.scene.settings.data as Partial<RoomTarget>;
+    loadScene(this, room ?? START.room);
+    if (this.load.list.size) loadingBar(this, LOADING_BAR_MS);
   }
 
   create(data: Partial<RoomTarget>) {
@@ -80,19 +101,30 @@ export class GameScene extends Phaser.Scene {
     const act = actOf(target.room);
     setWeaponAct(act);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setWeaponAct(1));
-    const room = buildRoom(this, target.room);
-    // Antes do Level: as tochas registram a luz na criação
-    const lighting = new Lighting(this, DARKNESS.campaign);
+    const scenery = sceneData(this, target.room);
+    const room = buildRoom(this, target.room, !!scenery);
     const { map, ground } = room;
+    // Antes do Level: as tochas registram a luz na criação
+    const backdrop = scenery ? new Backdrop(this, target.room, scenery) : null;
+    const { tileWidth: tile } = map;
+    // O que faz sombra: a rocha (túmulos não) e os segredos ainda tapados
+    const inVeiled = (x: number, y: number) =>
+      room.level.secrets.some((s) => backdrop?.veiled(`${s.x},${s.y}`) && x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
+    const solid = (x: number, y: number) =>
+      inVeiled(x * tile, y * tile) || (STONE.includes(ground.getTileAt(x, y)?.index ?? 0) && !scenery?.open.includes(`${x},${y}`));
+    this.pixelLight = backdrop && new PixelLight(this, backdrop, { tilesW: map.width, tilesH: map.height, tile, solid });
+    this.lookUp = scenery ? SCENE_CAMERA_UP : 0;
+    const lighting: Lights = this.pixelLight ?? new Lighting(this, DARKNESS.campaign);
     this.roomKey = target.room;
     this.transitioning = false;
     this.revealing = false;
     this.lighting = lighting;
 
     // Estações de save (criadas antes do jogador para ficarem atrás dele)
-    const stations = room.saves.map((p) => new SaveStation(this, p.x, p.y, p.spawn));
+    const stations = room.saves.map((p) => new SaveStation(this, p.x, p.y, p.spawn, !!scenery));
     // Nascendo em cima da estação (continuar/morte) não precisa salvar de novo
-    stations.forEach((s) => (s.used = s.spawn === target.spawn));
+    stations.find((s) => s.spawn === target.spawn)?.markUsed();
+    this.pixelLight?.kindle(target.spawn);
 
     // Power-ups ainda não coletados
     const items = room.powerups
@@ -114,6 +146,7 @@ export class GameScene extends Phaser.Scene {
       weapons: act === 2 ? ['saw'] : ['pistol'],
     });
     lighting.followPlayer(this.player);
+    lighting.shade?.(...items);
     this.player.act = act;
     // Novo Jogo+: inimigos com mais vida e batendo mais forte a cada volta
     const ng = ngPlus(this.registry);
@@ -181,6 +214,16 @@ export class GameScene extends Phaser.Scene {
       exit: (to) => this.finishLevel(to),
       bossStart: (arena) => boss?.wake(arena),
       reveal: (x, y, open) => this.reveal(x, y, open),
+      scenery: backdrop
+        ? {
+            unveil: (at, instant) => {
+              backdrop.unveil(at, instant);
+              this.pixelLight?.kindle(at);
+              this.pixelLight?.refreshRock();
+            },
+            rockChanged: () => this.pixelLight?.refreshRock(),
+          }
+        : undefined,
     });
 
     // Pacotes de munição geral (salas secretas): uma vez só
@@ -204,6 +247,7 @@ export class GameScene extends Phaser.Scene {
       if (!enemy) return null;
       enemies.add(enemy);
       enemy.afterGroup();
+      lighting.shade?.(enemy);
       this.combat.targets.add(enemy);
       enemy.once('died', () => this.combat.targets.delete(enemy));
       return enemy;
@@ -218,6 +262,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.level.blockWith(enemies);
+    lighting.shade?.(...this.player.layers);
 
     // Colisões
     this.player.collideGround(ground);
@@ -258,7 +303,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main
       .setZoom(ZOOM)
       .setBounds(0, 0, map.widthInPixels, map.heightInPixels)
-      .startFollow(this.player, true, 0.15, 0.15)
+      .startFollow(this.player, true, 0.15, 0.15, 0, this.lookUp)
       .setDeadzone(48, 32);
     fadeInRoom(this);
     if (actStart) {
@@ -298,6 +343,7 @@ export class GameScene extends Phaser.Scene {
   private addPickup(id: string, x: number, y: number, onTake?: () => void) {
     if (!ITEMS[id]) return;
     const item = new Pickup(this, x, y, id);
+    this.lighting.shade?.(item);
     this.physics.add.overlap(this.player, item, () => {
       if (!item.available || this.player.dead || !applyItem(item.def, this.player)) return;
       item.setAvailable(false);
@@ -334,6 +380,9 @@ export class GameScene extends Phaser.Scene {
   private useSave(station: SaveStation) {
     if (station.used || this.player.dead) return;
     station.activate();
+    // Com cenário, salvar acende as velas do altar
+    this.pixelLight?.kindle(station.spawn);
+    if (this.pixelLight) this.lighting.flash(station.x, station.y - 24, 60, 500);
     this.player.vitals.reset(this.player.vitals.maxHp);
     saveGame(this.registry, this.roomKey, station.spawn);
     this.game.events.emit(TOAST, 'JOGO SALVO', 'Vida recuperada');
@@ -366,9 +415,9 @@ export class GameScene extends Phaser.Scene {
       if (p < 1) return;
       open();
       this.time.delayedCall(HOLD_MS, () => {
-        cam.pan(this.player.x, this.player.y - 32, PAN_MS, 'Sine.easeInOut', true, (_c2, p2) => {
+        cam.pan(this.player.x, this.player.y - Math.max(32, this.lookUp), PAN_MS, 'Sine.easeInOut', true, (_c2, p2) => {
           if (p2 < 1) return;
-          cam.startFollow(this.player, true, 0.15, 0.15);
+          cam.startFollow(this.player, true, 0.15, 0.15, 0, this.lookUp);
           for (const e of frozen) if (e.scene) e.setActive(true);
           this.revealing = false;
           if (!this.transitioning) this.physics.world.resume();

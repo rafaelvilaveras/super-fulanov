@@ -3,7 +3,7 @@ import type { PowerId } from '../data/items';
 import type { WeaponId } from '../data/weapons';
 import type { Player } from '../entities/Player';
 
-// Dados que o HUD mostra, publicados no registry (o HUD escuta `changedata-<chave>`).
+// Dados que o HUD mostra, publicados no registry (o HUD escuta `setdata` e `changedata`).
 export const HUD_VITALS = 'hudVitals';
 export const HUD_ARSENAL = 'hudArsenal';
 export const HUD_POWERS = 'hudPowers';

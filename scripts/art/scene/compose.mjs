@@ -1,0 +1,151 @@
+// Monta uma janela da fase, do fundo para a frente: parede, enfeites, objetos, andaimes, rocha e piso. A fase (ex.:
+// cripta.mjs) diz o que vai em cada lugar; aqui fica a ordem e a sombra que as coisas fazem na parede.
+import { PLANE } from '../normals.mjs';
+import { Canvas } from './canvas.mjs';
+import { rock, scaffold, slabs, spikes, weather } from './layers.mjs';
+import { prop } from './props.mjs';
+import { Relief, reveal } from './relief.mjs';
+
+/** Luz do desenho em cada camada (a do jogo é somada depois) */
+const WALL_TONE = { base: 0.13, amb: 0.44, key: 0.4 };
+const ROCK_TONE = { base: 0.13, amb: 0.46, key: 0.42 };
+/** Sombra na parede: deslocamento (objetos e madeira) e borrão */
+const PROP_SHADOW = [4, 3];
+const WOOD_SHADOW = [5, 5];
+const SHADOW_BLUR = 3;
+
+/** Até onde um objeto vai a partir do ponto de apoio */
+const PROP_REACH = 140;
+
+const ready = new Map();
+/** Objeto esculpido, guardado para as próximas vezes que aparecer */
+function carved(look, name, args) {
+  const key = `${name}${JSON.stringify(args)}`;
+  if (!ready.has(key)) ready.set(key, prop(name, args, look.mats.props));
+  return ready.get(key);
+}
+
+/** Máscara de sombra da janela: marca os objetos e borra; devolve (x, y) => 0 a 1 */
+class ShadowMask {
+  constructor(win) {
+    this.win = win;
+    this.px = new Float32Array(win.w * win.h);
+  }
+  mark(x, y) {
+    const { win } = this;
+    const [cx, cy] = [x - win.x, y - win.y];
+    if (cx >= 0 && cy >= 0 && cx < win.w && cy < win.h) this.px[cy * win.w + cx] = 1;
+  }
+  blurred() {
+    const { w, h, x: x0, y: y0 } = this.win;
+    const r = SHADOW_BLUR;
+    const pass = (src, stride, lines, across, length) => {
+      const out = new Float32Array(w * h);
+      for (let l = 0; l < lines; l++)
+        for (let i = r; i < length - r; i++) {
+          let s = 0;
+          for (let d = -r; d <= r; d++) s += src[l * across + (i + d) * stride];
+          out[l * across + i * stride] = s / (2 * r + 1);
+        }
+      return out;
+    };
+    const px = pass(pass(this.px, 1, h, w, w), w, w, 1, h);
+    return (x, y) => px[(y - y0) * w + x - x0];
+  }
+}
+
+/** A parte da fase que cabe na janela `win` { x, y, w, h }, com cor e normais */
+export function paintWindow(scene, plan, win) {
+  const { look } = scene;
+  const { mats } = look;
+  const canvas = new Canvas(win);
+  const relief = () => new Relief(win);
+  const fields = plan.fields();
+
+  const near = ([, , x, y]) => x + PROP_REACH > win.x && x - PROP_REACH < win.x + win.w && y + PROP_REACH > win.y && y - PROP_REACH < win.y + win.h;
+  const [back, front] = [scene.back.filter(near), scene.front.filter(near)];
+  const [planks, frame] = [relief(), relief()];
+  scaffold(planks, frame, plan);
+
+  // Sombra na parede de tudo que fica na frente dela
+  const shadow = new ShadowMask(win);
+  for (const [name, args, x, y, flip] of [...back, ...front]) {
+    const o = carved(look, name, args);
+    const [dx, dy] = [Math.round(flip ? x + o.ox : x - o.ox) + PROP_SHADOW[0], Math.round(y - o.oy) + PROP_SHADOW[1]];
+    o.color.forEach((row, j) => row.forEach((c, i) => c != null && shadow.mark(dx + (flip ? -i : i), dy + j)));
+  }
+  for (const R of [planks, frame])
+    R.mat.forEach((m, i) => m && shadow.mark(win.x + (i % win.w) + WOOD_SHADOW[0], win.y + Math.floor(i / win.w) + WOOD_SHADOW[1]));
+
+  const stamp = (list, plane) => list.forEach(([name, args, x, y, flip]) => canvas.stamp(carved(look, name, args), x, y, plane, flip));
+  const layer = (paint, materials, plane, tone) => {
+    const R = relief();
+    paint(R);
+    canvas.paint(reveal(R, materials, tone), plane);
+  };
+  layer((R) => (scene.wall(R, fields), weather(R, fields, shadow.blurred())), mats.wall, PLANE.wall, WALL_TONE);
+  layer((R) => scene.hung(R), mats.wall, PLANE.mid);
+  stamp(back, PLANE.mid);
+  canvas.paint(reveal(frame, mats.rock), PLANE.mid);
+  layer((R) => spikes(R, plan), mats.rock, PLANE.mid);
+  paintRock(canvas, look, plan, fields);
+  stamp(front, PLANE.ground);
+  canvas.paint(reveal(planks, mats.rock), PLANE.ground);
+  return canvas;
+}
+
+function paintRock(canvas, look, plan, fields) {
+  const R = new Relief(canvas.win);
+  rock(R, look, fields);
+  slabs(R, look, plan);
+  canvas.paint(reveal(R, look.mats.rock, ROCK_TONE), PLANE.ground);
+}
+
+/** Até onde a rocha em volta de uma câmara muda de cor quando ela é tapada */
+const VEIL_REACH = 96;
+/**
+ * Rocha que tapa um segredo: o que muda no desenho dela quando a câmara está fechada. Devolve { x, y, w, h, color,
+ * normal }, recortado ao que muda.
+ */
+export function paintVeil({ look }, plan, secret) {
+  const pad = VEIL_REACH + 48; // a folga é para as médias e sombras do relevo
+  const [x0, y0] = [Math.max(0, secret.x - pad), Math.max(0, secret.y - pad)];
+  const win = { x: x0, y: y0, w: Math.min(plan.w, secret.x + secret.w + pad) - x0, h: Math.min(plan.h, secret.y + secret.h + pad) - y0 };
+  const [open, closed] = [plan, plan.sealed(secret)].map((p) => {
+    const canvas = new Canvas(win);
+    paintRock(canvas, look, p, p.fields());
+    return canvas;
+  });
+  let [ax, ay, bx, by] = [win.w, win.h, 0, 0];
+  for (let y = 0; y < win.h; y++)
+    for (let x = 0; x < win.w; x++) {
+      const i = y * win.w + x;
+      const [wx, wy] = [win.x + x, win.y + y];
+      const away = Math.max(secret.x - wx, wx - secret.x - secret.w, secret.y - wy, wy - secret.y - secret.h);
+      if (away > VEIL_REACH || (closed.color[i] === open.color[i] && closed.normal[i] === open.normal[i])) {
+        closed.color[i] = closed.normal[i] = 0;
+        continue;
+      }
+      [ax, ay, bx, by] = [Math.min(ax, x), Math.min(ay, y), Math.max(bx, x + 1), Math.max(by, y + 1)];
+    }
+  const box = { x: win.x + ax, y: win.y + ay, w: bx - ax, h: by - ay };
+  return { ...box, ...closed.cut(box) };
+}
+
+/**
+ * Chamas dos objetos com velas: [x, y da base, 0, grupo]. O grupo diz quando elas acendem: o altar, ao salvar
+ * ("cp-<coluna>-<linha>", o ponto de volta dele); dentro de um segredo, quando ele é achado ("x,y").
+ */
+export function propFlames(scene, plan) {
+  return [...scene.back, ...scene.front].flatMap(([name, args, x, y, flip]) =>
+    (carved(scene.look, name, args).fire ?? []).map(([fx, fy]) => {
+      const { ox, oy } = carved(scene.look, name, args);
+      return [Math.round(x + (fx - ox) * (flip ? -1 : 1)), Math.round(y + fy - oy), 0, groupAt(plan, x, y, name)];
+    }),
+  );
+}
+export function groupAt(plan, x, y, name = '') {
+  if (name === 'altar') return `cp-${Math.floor(x / 32)}-${y / 32 - 1}`;
+  const s = plan.secrets.find((a) => x >= a.x && x < a.x + a.w && y > a.y && y <= a.y + a.h);
+  return s ? `${s.x},${s.y}` : '';
+}

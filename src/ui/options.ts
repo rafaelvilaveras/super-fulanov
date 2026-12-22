@@ -1,6 +1,6 @@
-// Submenu OPÇÕES (título e pausa): volumes e sangue.
+// Submenu OPÇÕES (título e pausa): volumes, sangue e luz.
 import { applyVolumes } from '../systems/Audio';
-import { bloodLabel, getSetting, setSetting, toggleBlood, VOLUME_MAX, type VolumeKey } from '../systems/Settings';
+import { bloodLabel, getSetting, lightLabel, setSetting, toggleBlood, toggleLight, VOLUME_MAX, type VolumeKey } from '../systems/Settings';
 import Phaser from 'phaser';
 import { CONTROLS_TABLE } from './controls';
 import { Menu, TEXT_STYLE, type MenuItem } from './Menu';
@@ -59,6 +59,14 @@ export function optionsItems(back: () => void, controls?: () => void): MenuItem[
       adjust: () => {
         toggleBlood();
         return bloodLabel();
+      },
+    },
+    {
+      label: lightLabel(),
+      action: () => toggleLight(),
+      adjust: () => {
+        toggleLight();
+        return lightLabel();
       },
     },
     ...(controls ? [{ label: 'CONTROLES', action: controls }] : []),

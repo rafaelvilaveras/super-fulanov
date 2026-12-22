@@ -10,7 +10,7 @@ import { decodeExplored, encodeExplored } from './Minimap';
 import { loadSave, writeSave, type LevelSave } from './Save';
 
 // Estado que sobrevive à troca de sala, guardado no registry global do jogo.
-// Mudanças disparam o evento `changedata-<chave>` em `registry.events` (o HUD escuta).
+// Mudanças disparam eventos em `registry.events` (`setdata` na primeira vez, `changedata` depois); o HUD escuta.
 type Registry = Phaser.Data.DataManager;
 
 /** Carrega o último save (ou um jogo novo) no registry e diz onde o jogador começa. */

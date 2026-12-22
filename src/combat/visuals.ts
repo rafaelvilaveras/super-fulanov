@@ -63,7 +63,7 @@ export class VisualRenderer {
         sfx.weapon(v.w, this.loudness(v.x, v.y));
         if (v.nf) break;
         this.fx.muzzle(v.x, v.y, v.dx, v.dy, v.c ?? WEAPONS[v.w].color);
-        lightingOf(this.scene)?.flash(v.x, v.y, 60, 90);
+        lightingOf(this.scene)?.flash(v.x, v.y, 60, 90, v.c ?? WEAPONS[v.w].color);
         break;
       case 'tracer':
         // Magias instantâneas do Ato 2: o desenho voa do cano ao alvo
@@ -75,7 +75,7 @@ export class VisualRenderer {
       case 'beam':
         this.beam(v.x1, v.y1, v.x2, v.y2, v.c, v.lv ?? 0);
         if (v.lv) this.embers(v.x1, v.y1, v.x2, v.y2, v.lv, v.c);
-        lightingOf(this.scene)?.flash(v.x1, v.y1, 50, 60);
+        lightingOf(this.scene)?.flash(v.x1, v.y1, 50, 60, v.c);
         break;
       case 'spark':
         this.fx.spark(v.x, v.y);
@@ -84,7 +84,7 @@ export class VisualRenderer {
       case 'boom': {
         const big = v.r >= 60;
         this.fx.explosion(v.x, v.y, v.r, v.c);
-        lightingOf(this.scene)?.flash(v.x, v.y, v.r * 2, 350);
+        lightingOf(this.scene)?.flash(v.x, v.y, v.r * 2, 350, v.c);
         sfx.explode(big, this.loudness(v.x, v.y));
         if (big) this.scene.cameras.main.shake(90, 0.004);
         break;
@@ -267,7 +267,7 @@ export class VisualRenderer {
     this.scene.tweens.add({ targets: state, t: 1, duration: 500, ease: 'Quad.out', onUpdate: draw, onComplete: () => g.destroy() });
     // Clarão ao longo do feixe
     const light = lightingOf(this.scene);
-    if (light) for (let d = 0; d <= dist; d += 90) light.flash(x1 + ux * d, y1 + uy * d, 55, 300);
+    if (light) for (let d = 0; d <= dist; d += 90) light.flash(x1 + ux * d, y1 + uy * d, 55, 300, color);
   }
 
   /** Feixe elétrico em zigue-zague com ramificações, redesenhado a cada tique da arma. */
@@ -281,7 +281,7 @@ export class VisualRenderer {
     // Luz ao longo do feixe (cada tique renova)
     const len = dist || 1;
     const light = lightingOf(this.scene);
-    if (light) for (let d = 0; d <= dist; d += 110) light.flash(x1 + ((x2 - x1) / len) * d, y1 + ((y2 - y1) / len) * d, 50, 90);
+    if (light) for (let d = 0; d <= dist; d += 110) light.flash(x1 + ((x2 - x1) / len) * d, y1 + ((y2 - y1) / len) * d, 50, 90, color);
     // Som contínuo do feixe, sem repetir a cada tique
     const now = this.scene.time.now;
     if (now - this.lastBeamSound >= BEAM_SOUND_MS) {

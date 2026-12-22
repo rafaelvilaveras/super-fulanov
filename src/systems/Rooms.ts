@@ -81,15 +81,18 @@ function prop(obj: Phaser.Types.Tilemaps.TiledObject, name: string) {
 }
 const numProp = (obj: Phaser.Types.Tilemaps.TiledObject, name: string) => Number(prop(obj, name)) || 0;
 
-/** Monta uma sala do Tiled: camadas, colisão, spawns, portas e mecânicas de nível. */
-export function buildRoom(scene: Phaser.Scene, key: string): Room {
+/**
+ * Monta uma sala do Tiled: camadas, colisão, spawns, portas e mecânicas de nível. Com `painted`, a fase tem cenário
+ * desenhado (systems/Backdrop.ts): os tiles ficam só para a colisão.
+ */
+export function buildRoom(scene: Phaser.Scene, key: string, painted = false): Room {
   const map = scene.make.tilemap({ key });
   setTileAct(actOf(key));
   const tileset = map.addTilesetImage('tileset', tilesetImage())!;
   // Camadas atrás de tudo (as manchas de sangue ficam entre o chão e os personagens: Gore.DECAL_DEPTH)
-  map.createLayer('background', tileset)?.setDepth(-30);
-  if (map.getLayer('decor')) map.createLayer('decor', tileset)?.setDepth(-20);
-  const ground = (map.createLayer('ground', tileset) as Phaser.Tilemaps.TilemapLayer).setDepth(-10);
+  map.createLayer('background', tileset)?.setDepth(-30).setVisible(!painted);
+  if (map.getLayer('decor')) map.createLayer('decor', tileset)?.setDepth(-20).setVisible(!painted);
+  const ground = (map.createLayer('ground', tileset) as Phaser.Tilemaps.TilemapLayer).setDepth(-10).setVisible(!painted);
   // Espinhos não seguram o corpo (machucam); vigas só seguram por cima (sobe-se por baixo)
   ground.setCollisionByExclusion([-1, TILE.SPIKES]);
   ground.forEachTile((t) => {

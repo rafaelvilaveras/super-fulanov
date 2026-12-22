@@ -23,6 +23,13 @@ export interface LevelHooks {
   bossStart(arena: Area): void;
   /** Alavanca/olho rúnico abriu algo em (x, y): mostrar o lugar e chamar `open` quando a câmera chegar */
   reveal(x: number, y: number, open: () => void): void;
+  /** Fase com cenário desenhado: a rocha que tapa os segredos é dele */
+  scenery?: {
+    /** Segredo em `at` ("x,y") achado agora (ou antes: `instant`) */
+    unveil(at: string, instant?: boolean): void;
+    /** Uma parede caiu */
+    rockChanged(): void;
+  };
 }
 
 /** Espinhos: o dano cresce a cada golpe seguido (10, 20, 30...); sair deles por um tempo zera a conta */
@@ -104,6 +111,7 @@ export class Level {
     const { level, ground } = room;
     const st = (this.state = levelState(scene.registry, roomKey));
     const physics = scene.physics;
+    const painted = !!hooks.scenery;
 
     for (const t of level.torches) addTorch(scene, t.x, t.y);
 
@@ -120,7 +128,7 @@ export class Level {
 
     // Portões: bloqueiam até abrir; com chave, abrem ao encostar com ela
     for (const g of level.gates) {
-      const gate = new Gate(scene, g, g.id, g.key, g.boss);
+      const gate = new Gate(scene, g, g.id, g.key, g.boss, painted);
       this.gates.set(g.id, gate);
       // Portão de entrada da arena começa aberto; chefe já vencido: tudo aberto
       if (st.opened.includes(g.id) || (g.boss === 'entry' && !this.bossDone) || (g.boss && this.bossDone)) gate.open(true);
@@ -131,7 +139,7 @@ export class Level {
 
     // Alavancas e runas: acionam ao levar tiro (são alvos do combate); a alavanca também ao encostar
     const triggers = [
-      ...level.levers.map((l) => new Lever(scene, l.x, l.y, l.target)),
+      ...level.levers.map((l) => new Lever(scene, l.x, l.y, l.target, painted)),
       ...level.runes.map((r) => new Rune(scene, r.x, r.y, r.target)),
     ];
     for (const t of triggers) {
@@ -160,7 +168,7 @@ export class Level {
     for (const k of level.keys) {
       const id = `key:${k.color}`;
       if (st.taken.includes(id)) continue;
-      const item = new KeyPickup(scene, k.x, k.y, k.color);
+      const item = new KeyPickup(scene, k.x, k.y, k.color, painted);
       physics.add.overlap(player, item, () => {
         if (!item.body.enable) return;
         item.collect();
@@ -192,7 +200,7 @@ export class Level {
 
     // Jump pads
     for (const p of level.jumppads) {
-      const pad = new JumpPad(scene, p, p.vx, p.vy);
+      const pad = new JumpPad(scene, p, p.vx, p.vy, painted);
       physics.add.overlap(player, pad, () => {
         if (!pad.ready(scene.time.now)) return;
         player.launch(pad.vx, pad.vy);
@@ -284,6 +292,9 @@ export class Level {
     }
 
     // Segredos: câmaras no breu, com só um fio de poeira na entrada; contam na tela de fim de fase
+    const known = level.secrets.map((sec) => `${sec.x},${sec.y}`);
+    st.secrets = st.secrets.filter((id) => known.includes(id)); // a planta mudou desde o save
+    const { scenery } = hooks;
     for (const sec of level.secrets) {
       const id = `${sec.x},${sec.y}`;
       const x0 = Math.floor(sec.x / TS), y0 = Math.floor(sec.y / TS);
@@ -293,16 +304,18 @@ export class Level {
       const reveal = () => near.forEach((f) => scene.tweens.add({ targets: f.image, alpha: FAKE_FOUND_ALPHA, duration: 500 }));
       if (st.secrets.includes(id)) {
         near.forEach((f) => f.image.setAlpha(FAKE_FOUND_ALPHA));
+        scenery?.unveil(id, true);
         continue;
       }
-      const veil = addSecretVeil(scene, sec, TS);
+      const veil = scenery ? null : addSecretVeil(scene, sec, TS);
       const hint = this.secretHint(x0, y0, x1, y1);
       const zone = scene.add.zone(sec.x + sec.w / 2, sec.y + sec.h / 2, sec.w, sec.h);
       physics.add.existing(zone, true);
       physics.add.overlap(player, zone, () => {
         if (st.secrets.includes(id)) return;
         st.secrets.push(id);
-        liftSecretVeil(scene, veil);
+        if (veil) liftSecretVeil(scene, veil);
+        scenery?.unveil(id);
         hint?.stop();
         reveal();
         sfx.rune();
@@ -476,6 +489,7 @@ export class Level {
       this.crackedGlows.get(`${t.x},${t.y}`)?.destroy();
       this.fx.burst(t.getCenterX(), t.getCenterY(), CRACKED_COLOR);
     }
+    this.hooks.scenery?.rockChanged();
     sfx.crumble();
     this.scene.cameras.main.shake(250, 0.006);
   }

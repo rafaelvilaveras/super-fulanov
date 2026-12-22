@@ -156,37 +156,29 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.toastHint = this.add.text(UI_WIDTH / 2, UI_HEIGHT / 2 - 16, '', small).setOrigin(0.5);
 
-    const onVitals = () => this.drawVitals();
-    const onArsenal = () => this.drawArsenal();
-    const onPowers = () => this.drawPowers();
-    const onMatch = () => this.drawMatch();
-    const onBoss = () => this.drawBoss();
+    // A fase pode ficar pronta depois do HUD (cenário carregando): o primeiro valor de cada chave vem em 'setdata'
+    const draws: Record<string, () => void> = {
+      [HUD_VITALS]: () => this.drawVitals(),
+      [HUD_ARSENAL]: () => this.drawArsenal(),
+      [HUD_POWERS]: () => this.drawPowers(),
+      [HUD_MATCH]: () => this.drawMatch(),
+      [HUD_BOSS]: () => this.drawBoss(),
+    };
+    const onData = (_parent: unknown, key: string) => draws[key]?.();
     const onFeed = (text: string) => this.feed.push({ text, until: this.time.now + 5000 });
     const onToast = (title: string, hint = '') => this.showToast(title, hint);
-    this.registry.events.on(`changedata-${HUD_VITALS}`, onVitals);
-    this.registry.events.on(`changedata-${HUD_ARSENAL}`, onArsenal);
-    this.registry.events.on(`changedata-${HUD_POWERS}`, onPowers);
-    this.registry.events.on(`changedata-${HUD_MATCH}`, onMatch);
-    this.registry.events.on(`changedata-${HUD_BOSS}`, onBoss);
+    this.registry.events.on('setdata', onData).on('changedata', onData);
     this.game.events.on(FEED, onFeed);
     this.game.events.on(TOAST, onToast);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.registry.events.off(`changedata-${HUD_VITALS}`, onVitals);
-      this.registry.events.off(`changedata-${HUD_ARSENAL}`, onArsenal);
-      this.registry.events.off(`changedata-${HUD_POWERS}`, onPowers);
-      this.registry.events.off(`changedata-${HUD_MATCH}`, onMatch);
-      this.registry.events.off(`changedata-${HUD_BOSS}`, onBoss);
+      this.registry.events.off('setdata', onData).off('changedata', onData);
       this.game.events.off(FEED, onFeed);
       this.game.events.off(TOAST, onToast);
     });
     // Barra do chefe: topo, no meio
     this.bossBar = this.add.graphics();
     this.bossName = this.add.text(UI_WIDTH / 2, 16, '', { ...small, color: '#e0646a' }).setOrigin(0.5, 0);
-    this.drawVitals();
-    this.drawArsenal();
-    this.drawPowers();
-    this.drawMatch();
-    this.drawBoss();
+    for (const draw of Object.values(draws)) draw();
   }
 
   private drawBoss() {
