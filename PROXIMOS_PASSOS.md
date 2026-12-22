@@ -1,8 +1,34 @@
 # Super Fulanov — próximos passos
 
-> Atualizado em 2026-12-04. Ler junto com o `CLAUDE.md` (estado do código e regras de trabalho).
+> Atualizado em 2026-12-22. Ler junto com o `CLAUDE.md` (estado do código e regras de trabalho).
 > Plano completo da fase 3: `~/.claude/plans/nome-super-fulanov-resolu-o-concurrent-micali.md` (só existe na máquina do trabalho; o essencial está aqui).
 > Regra de trabalho: **todo item visual novo ganha 3 versões numa página de comparação** (scratchpad) antes de entrar no repo, salvo quando o usuário dispensar.
+
+## VISUAL NOVO (2026-12-21, em andamento)
+
+Decisão do usuário: três direções de cenário, para as fases do Ato 1 não terem todas a mesma cara.
+
+| Direção | Fases | Situação |
+| --- | --- | --- |
+| B, Cripta de calcário | Cripta, Fosso, Claustro | Cripta pronta, aguardando teste |
+| A, Fortaleza enferrujada | Masmorras, Fundição | falta |
+| C, Catedral carmesim | Catedral, Covil | falta |
+
+1. Roupas, armas e inimigos do Ato 1: prontos no jogo inteiro (etapa 1), aguardando teste.
+2. Luz por pixel, cenário e planta nova na Cripta (etapa 2): prontos, aguardando teste.
+3. Projéteis e efeitos de tiro, explosão e impacto (em andamento desde 2026-12-22).
+4. Efeitos sonoros (SFX), a pedido dele em 2026-12-22.
+5. Itens, power-ups, olho rúnico e estação de salvar.
+6. As outras fases do Ato 1: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes`, `pnpm check:maps`.
+   Cuidado com save antigo: `LevelSave.broken` guarda paredes rachadas por posição; se a planta mudar, ignorar as posições que não são mais parede rachada (senão abre buraco na rocha). A Cripta não tem nenhuma.
+7. Chefes (3 formas cada) e os 7 monstros do Ato 2.
+8. Cenários do Ato 2, arenas, treino e título.
+
+Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.
+
+O que conferir no teste da Cripta: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos na nave, os dois segredos (alçapão no ossuário e câmara no teto, acima da escadaria da saída), altares, portão com chave, alavanca do atalho, tiros e explosões, e LUZ: SIMPLES.
+
+Ainda no traço antigo: chefes, monstros e cenário do Ato 2, arenas, itens, projéteis e o olho rúnico.
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
 
@@ -44,7 +70,7 @@ Mecânicas novas: zonas de água (física mais lenta, pulo mais alto), correntes
 - **SFX das magias:** versão 1 **"Líquido"** (escolha do usuário entre 3): `MAGIC_SFX` em `Audio.ts`, usado por `sfx.weapon` quando `weaponAct() === 2` (PvP e Ato 1 seguem com o som das armas).
 
 Etapas:
-1. Escolhas visuais (3 versões cada): roupa nova = **V3 "Cavaleiro abissal"** (escolhida 2026-12-09: carapaça em gomos, elmo com barbatana, capa de algas; início marrom → I barbatana de nácar e viseira acesa → II verde-funda com ombreira e cinto de nácar → III carapaça negra com filetes turquesa, barbatana dupla e capa longa; script `roupa-ato2.mjs` no scratchpad, função `abyssal`); magias = **V1 "Coral vivo"** (escolhida 2026-12-09: osso, coral vermelho e concha com pérolas; Mk II pérolas acesas e pintas bioluminescentes; Mk III coral negro com veias turquesa; formas e materiais em `magias-ato2.mjs` no scratchpad, `SHAPES` + `STYLES[0]`; tiros ainda por desenhar no mesmo estilo); tileset = **V1 "Cais de pedra verde"** (escolhido 2026-12-09: calcário esverdeado com limo e cracas, beirada com algas, fundo de reboco com azulejos, vigas de tábua com corda; `V1` em `scripts/art/tileset-ato2.mjs`; decoração — tocha, corrente, nicho, espinhos — ainda por redesenhar).
+1. Escolhas visuais (3 versões cada): **roupa trocada em 2026-12-21 pelo "Mergulhador autônomo"** (versão A de 3, `scripts/art/diver.mjs`, mesmas folhas `fulanov-b0..b3`); a anterior era **V3 "Cavaleiro abissal"** (escolhida 2026-12-09: carapaça em gomos, elmo com barbatana, capa de algas; início marrom → I barbatana de nácar e viseira acesa → II verde-funda com ombreira e cinto de nácar → III carapaça negra com filetes turquesa, barbatana dupla e capa longa; script `roupa-ato2.mjs` no scratchpad, função `abyssal`); magias = **V1 "Coral vivo"** (escolhida 2026-12-09: osso, coral vermelho e concha com pérolas; Mk II pérolas acesas e pintas bioluminescentes; Mk III coral negro com veias turquesa; formas e materiais em `magias-ato2.mjs` no scratchpad, `SHAPES` + `STYLES[0]`; tiros ainda por desenhar no mesmo estilo); tileset = **V1 "Cais de pedra verde"** (escolhido 2026-12-09: calcário esverdeado com limo e cracas, beirada com algas, fundo de reboco com azulejos, vigas de tábua com corda; `V1` em `scripts/art/tileset-ato2.mjs`; decoração — tocha, corrente, nicho, espinhos — ainda por redesenhar).
 2. **Feita (2026-12-09, aguardando teste):** passagem de ato. `ACT2`/`actOf` em `data/rooms.ts`; `enterRoomAct` (`State.ts`) põe `act` no registry e, na 1ª entrada no Ato 2 (power-up `act2`), zera armas, vida máxima (100) e a armadura; sem mudar a versão do save. Tela `ActIntroScene` com o texto da queda. Tileset por ato (`setTileAct`, `tilesetImage`/`tileSheet`/`torchAnim` em `data/tiles.ts`; `tileset-ato2.png` = `CAIS` em `scripts/art/tileset.mjs`). Roupa abissal `fulanov-b0..b3` (`armorKey(level, act)`, `Player.act`), patentes = power-ups `abyss1..3`. Mapa **provisório** `porto` (fase 8) ligado à saída do Covil; testar com `?mapa=porto`. Falta: decoração própria do cais (tocha, corrente, nicho, espinhos; hoje é a do Ato 1 recolorida, e o `dress` ainda põe crânio/sangue).
 3. **Feita:** as 10 magias (`MAGIC` em `data/weapons.ts`, arte `scripts/art/magic.mjs`, tiros `bubble/ink/orb/vortex`), Mk II = power-ups `mkm-<arma>`, fase de cada magia em `MAGIC_PHASE` (`data/campaign.ts`). Balanceamento = o das armas do Ato 1.
 4. **Feita:** água (`water`: gravidade 0,4, nado), correntes (`current`, barreira sem a investida), coral (`coral`, quebra na investida), investida (Shift/K/botão direito; power-up `dash` no Porto).
