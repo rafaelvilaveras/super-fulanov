@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
+import { OVERLAY_DEPTH } from '../systems/Lighting';
 
 /** Troca o cursor por uma mira no mundo. Retorna a função que reposiciona a mira (chamar no update). */
 export function setupMouseAim(scene: Phaser.Scene) {
-  const crosshair = scene.add.image(0, 0, 'crosshair').setDepth(20);
+  const crosshair = scene.add.image(0, 0, 'crosshair').setDepth(OVERLAY_DEPTH);
   scene.input.mouse?.disableContextMenu();
   scene.input.setDefaultCursor('none');
   scene.events.on(Phaser.Scenes.Events.RESUME, () => scene.input.setDefaultCursor('none'));

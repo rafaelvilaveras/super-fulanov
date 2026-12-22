@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ZOOM } from '../config';
-import { GLOW_DEPTH } from './Lighting';
+import { GLOW_DEPTH, OVERLAY_DEPTH } from './Lighting';
 
 /** Raio da textura 'glow' */
 const GLOW_R = 64;
@@ -121,7 +121,7 @@ export class Fx {
     const t = this.scene.add
       .text(x, y, text, { fontFamily: 'monospace', fontSize: '14px', color, stroke: '#1a1c2c', strokeThickness: 4, resolution: ZOOM })
       .setOrigin(0.5)
-      .setDepth(11);
+      .setDepth(OVERLAY_DEPTH);
     this.scene.tweens.add({ targets: t, y: y - 24, alpha: 0, delay: 300, duration: 600, onComplete: () => t.destroy() });
   }
 

@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 /** Profundidade da escuridão: acima do mundo inteiro; os brilhos das tochas ficam logo acima dela */
 export const LIGHT_DEPTH = 30;
 export const GLOW_DEPTH = LIGHT_DEPTH + 1;
+/** Mira e avisos no mundo: acima de tudo, para a luz nunca os escurecer */
+export const OVERLAY_DEPTH = GLOW_DEPTH + 10;
 const DARK = 0x040308;
 /** Opacidade da escuridão: campanha bem escura; treino e arena mais claros (combate a distância) */
 export const DARKNESS = { campaign: 0.62, arena: 0.35 };

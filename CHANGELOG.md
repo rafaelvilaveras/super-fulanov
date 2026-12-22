@@ -9,6 +9,7 @@ Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do me
 - Cripta refeita: cenário desenhado por inteiro (pedra calcária, vitrais, ossários, altares, raízes e luar) no lugar dos tiles repetidos, planta nova com nave, capelas e ossuário, e luz por pixel: tochas, velas, tiros e explosões iluminam o relevo da pedra e os personagens, com a sombra da rocha. Nas OPÇÕES, LUZ: COMPLETA ou SIMPLES (mais leve).
 - Os pontos de salvar da Cripta são altares: as velas acendem quando o jogo é salvo. O portão agora sobe para dentro da pedra.
 - Corrigido: quando a tela tremia, sobrava uma faixa sem escuridão na borda, em todas as fases.
+- A mira e o nome do item apanhado ficam acima da escuridão: não somem mais nos cantos escuros, em nenhuma fase.
 - Ato 2: roupa nova do Fulanov, um traje de mergulho (neoprene, máscara, cilindro e nadadeiras) no lugar do Cavaleiro abissal; patentes I a III com colete laranja, dois cilindros com lanterna e placas brancas de fundo do mar.
 - Corrigido: no salto, a forma guerreira dos chefes (Cavaleiro da Abominação e Carapaça) atravessava as vigas por baixo; agora a altura do salto respeita o que há em cima, e sem espaço ele usa o golpe no chão.
 
