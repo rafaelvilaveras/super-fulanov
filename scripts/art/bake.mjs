@@ -10,6 +10,7 @@ import { ANGLES, BODY, bodyBuffer, farArm, gunIcon, gunLayer, holdFor, HOLDS, mu
 import { gun, GUN_FOREND, GUN_IDS, GUN_MATS } from './guns.mjs';
 import { magic, MAGIC_FOREND, MAGIC_IDS, MAGIC_MATS } from './magic.mjs';
 import { MARINE_FOREND, MARINE_IDS, MARINE_MATS, marineGun } from './marine.mjs';
+import { relic } from './relics.mjs';
 import { move, render } from './sculpt.mjs';
 import { POSES } from './skeleton.mjs';
 import { soldier } from './soldier.mjs';
@@ -83,6 +84,9 @@ export function monster(kind, i) {
   const r = Math.max(ox, w - ox);
   return crop(f, [ox - r, 0, ox + r, h]);
 }
+
+/** Um quadro de item, com a folga da área de trabalho (o atlas recorta) */
+export const item = (key, i) => checkMargins(toFrame(relic(key, i)), `item ${key}, quadro ${i}`);
 
 /** Um efeito (ou uma família deles): [{ key, size, turns, variants, frames, fps, cels }] com os quadros já recortados */
 export function effect(sheet, i) {

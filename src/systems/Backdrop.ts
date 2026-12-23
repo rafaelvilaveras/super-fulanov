@@ -15,6 +15,12 @@ const FRONT_SPEED = 1.3;
 const VEIL_DEPTH = 16;
 const VEIL_FADE_MS = 700;
 
+/** Chama animada: de vela ou de tocha, com o pé em (x, y) */
+export function addFlame(scene: Phaser.Scene, x: number, y: number, kind: 'candle' | 'flame') {
+  const flame = scene.add.sprite(x, y, kind).setOrigin(0.5, 1);
+  return flame.play({ key: `${kind}-burn`, startFrame: Phaser.Math.Between(0, 5) });
+}
+
 /** Pedaço do cenário com normais: textura de cor na tela e a de normais, que entra no mapa da vista */
 interface Slab {
   image: Phaser.GameObjects.Image;
@@ -45,11 +51,9 @@ export class Backdrop {
     this.mid = add(0, 0, 'mid', FAR_DEPTH + 1);
     this.slabs = data.chunks.map(([x, y], i) => ({ image: add(x, y, `c${i}`, SCENE_DEPTH), normals: tex(`n${i}`) }));
     data.veils.forEach((v, i) => this.veils.set(v.at, { image: add(v.x, v.y, `v${i}`, VEIL_DEPTH), normals: tex(`vn${i}`) }));
-    this.flames = data.flames.map(([x, y, kind, group]) => {
-      const key = kind ? 'flame' : 'candle';
-      const flame = scene.add.sprite(x, y, key).setOrigin(0.5, 1).setDepth(FLAME_DEPTH).setVisible(!group);
-      return flame.play({ key: `${key}-burn`, startFrame: Phaser.Math.Between(0, 5) });
-    });
+    this.flames = data.flames.map(([x, y, kind, group]) =>
+      addFlame(scene, x, y, kind ? 'flame' : 'candle').setDepth(FLAME_DEPTH).setVisible(!group),
+    );
     for (const [name, { box }] of Object.entries(data.frontFrames))
       for (const key of ['front', 'front-n']) if (!scene.textures.get(tex(key)).has(name)) scene.textures.get(tex(key)).add(name, 0, ...box);
     this.front = data.front.map(([name, x, y]) => {

@@ -58,8 +58,10 @@ export const sceneTexture = (room: string, name: string) => `cena/${room}/${name
 export const sceneData = (scene: Phaser.Scene, room: string) =>
   hasScene(room) ? (scene.cache.json.get(jsonKey(room)) as SceneData | undefined) : undefined;
 
-/** Portão, alavanca, chave e plataforma de salto no traço dos cenários (scripts/art/scene/fittings.mjs) */
+/** Portão, alavanca, olho rúnico, chave, plataforma de salto e altar (scripts/art/scene/fittings.mjs) */
 export const FITTINGS = 'fittings';
+/** Onde ficam as velas do altar, a partir do apoio dele */
+export const altarCandles = (scene: Phaser.Scene) => (scene.textures.get(FITTINGS).customData as { candles: [number, number][] }).candles;
 
 /** O que serve a todos os cenários e a lista de peças de cada um (no carregamento do jogo) */
 export function loadSceneBasics(scene: Phaser.Scene) {

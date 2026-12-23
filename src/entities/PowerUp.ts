@@ -1,10 +1,9 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import type { PowerUpDef } from '../data/powerups';
+import { Floating } from './Floating';
 
-/** Item coletável flutuando sobre o ponto do mapa. */
-export class PowerUp extends Phaser.Physics.Arcade.Sprite {
-  declare body: Phaser.Physics.Arcade.Body;
-
+/** Melhoria da campanha: habilidade, tanque de vida, armadura ou nível de arma. */
+export class PowerUp extends Floating {
   constructor(
     scene: Phaser.Scene,
     x: number,
@@ -12,23 +11,7 @@ export class PowerUp extends Phaser.Physics.Arcade.Sprite {
     readonly id: string,
     readonly def: PowerUpDef,
   ) {
-    super(scene, x, y - 16, def.texture);
-    scene.add.existing(this);
-    scene.physics.add.existing(this);
-    this.body.setAllowGravity(false);
+    super(scene, x, y, def.look, def.color);
     if (def.kind === 'armorUp') this.body.setSize(48, 48); // a roupa é estreita: área de coleta folgada
-    scene.tweens.add({ targets: this, y: this.y - 6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-  }
-
-  collect() {
-    this.disableBody(true, false);
-    this.scene.tweens.killTweensOf(this);
-    this.scene.tweens.add({
-      targets: this,
-      scale: 2.5,
-      alpha: 0,
-      duration: 300,
-      onComplete: () => this.destroy(),
-    });
   }
 }

@@ -155,7 +155,6 @@ export class GameScene extends Phaser.Scene {
     });
     this.player.sheltered = () => sanctuary.contains(this.player.x, this.player.body.center.y);
     lighting.followPlayer(this.player);
-    lighting.shade?.(...items);
     this.player.act = act;
     // Novo Jogo+: inimigos com mais vida e batendo mais forte a cada volta
     const ng = ngPlus(this.registry);
@@ -393,7 +392,7 @@ export class GameScene extends Phaser.Scene {
 
   private useSave(station: SaveStation) {
     if (station.used || this.player.dead) return;
-    station.activate();
+    station.markUsed();
     // Com cenário, salvar acende as velas do altar
     this.pixelLight?.kindle(station.spawn);
     if (this.pixelLight) this.lighting.flash(station.x, station.y - 24, 60, 500);

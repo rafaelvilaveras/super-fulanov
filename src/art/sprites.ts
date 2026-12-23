@@ -24,17 +24,6 @@ export const WEAPON_IDS: WeaponId[] = ['pistol', 'saw', 'mg', 'shotgun', 'dshotg
 export const weaponTexture = (id: WeaponId, level = 0, act = weaponAct(), skin: string = weaponSkin()) =>
   `${act === 2 ? 'magic' : skin === 'marine' ? 'marine' : 'weapon'}-${id}${level ? `-mk${level + 1}` : ''}`;
 
-// Itens e power-ups: PNGs gerados por scripts/gen-sprites.mjs (desenhados em scripts/art/items.mjs).
-export const ITEM_KEYS = [
-  'item-hptank', 'item-doublejump', 'item-dash', 'item-vial', 'item-health', 'item-health-50', 'item-shard',
-  'item-armor-50', 'item-armor-100', 'item-ammo',
-  'power-quad', 'power-haste', 'power-regen', 'power-invis', 'power-shield', 'power-mega',
-] as const;
-
-export const powerTexture = (id: string) => `power-${id}`;
-/** Armadura por quantidade: 50 (colete) ou 100 (pesada) */
-export const armorTexture = (amount: number) => (amount <= 5 ? 'item-shard' : `item-armor-${amount >= 100 ? 100 : 50}`);
-
 /** Cores dos jogadores: o sufixo entra na chave da textura (paletas em scripts/art/fighters.mjs). */
 export const SKINS = [
   { key: 'fulanov', suffix: '', name: 'Azul', dot: 0x41a6f6 },
@@ -76,10 +65,10 @@ export const FIGHTER_KEYS = [...MODELS.flatMap((_, m) => SKINS.map((_s, s) => fi
 
 /**
  * Folhas que têm também o mapa de normais (`<chave>-n`), usado pela luz por pixel: quem pode aparecer numa fase com cenário
- * desenhado (o Fulanov do Ato 1, o visual MARINE, as armas dos dois e os monstros do Ato 1) e os espinhos. Ver LIT em
- * scripts/gen-sprites.mjs.
+ * desenhado (o Fulanov do Ato 1, o visual MARINE, as armas dos dois e os monstros do Ato 1), os espinhos e os itens. Ver
+ * LIT em scripts/gen-sprites.mjs.
  */
-const LIT = /^(soldado(-a\d)?|bastiao|arms-(soldado|bastiao)|guns-(weapon|marine)|monster-(larva|ghoul|spitter|carcass|brute|gunner|sentry|herald|fallen|wraith)|spikes)$/;
+const LIT = /^(soldado(-a\d)?|bastiao|arms-(soldado|bastiao)|guns-(weapon|marine)|monster-(larva|ghoul|spitter|carcass|brute|gunner|sentry|herald|fallen|wraith)|spikes|items)$/;
 export const hasNormals = (key: string) => LIT.test(key);
 
 /** Monstros: folhas PNG; tamanho do quadro e a linha do chão nele: [largura, altura, pés] (sem pés: a base) */

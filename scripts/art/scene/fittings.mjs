@@ -1,11 +1,12 @@
-// Peças do cenário que se mexem ou somem no jogo (src/entities/LevelProps.ts): portão levadiço, fechadura, alavanca,
-// chave e plataforma de salto. Um atlas só, usado por todas as fases com cenário desenhado.
+// Peças que se mexem ou somem no jogo (src/entities/LevelProps.ts): portão levadiço, fechadura, alavanca, olho rúnico,
+// chave, plataforma de salto e o altar de salvar (para os mapas sem cenário desenhado). Um atlas só, para todas as fases.
 import { toFrame } from '../atlas.mjs';
 import { develop, mat } from '../develop.mjs';
 import { PLANE } from '../normals.mjs';
 import { model, render } from '../sculpt.mjs';
 import { LIMESTONE } from './looks.mjs';
 import { fbm, hash } from './noise.mjs';
+import { prop } from './props.mjs';
 import { Relief, reveal } from './relief.mjs';
 
 const MATS = {
@@ -14,6 +15,7 @@ const MATS = {
   // Metal neutro: a cor da chave entra no jogo, por cima
   prata: mat(0xb4b4b4, { spec: 0.5, gloss: 10, cool: 0, warm: 0, shadow: 0x202020, light: 0xffffff }),
   apagado: mat(0xd83038, { glow: true, shadow: 0x5a0a14, light: 0xffc0b0 }),
+  marfim: mat(0xe6dabc, { spec: 0.5, gloss: 16, light: 0xffffff, shadow: 0x6a2a20 }),
   aceso: mat(0x5ae0ea, { glow: true, shadow: 0x104a5a, light: 0xeaffff }),
 };
 
@@ -94,6 +96,43 @@ function lever(on) {
   return carve({ m, w: 34, h: 33, ox: cx, oy: y1 });
 }
 
+/**
+ * Olho rúnico: disco de pedra num aro de ferro, com o olho entre pálpebras de pedra e runas em volta. `look` = para onde
+ * olha (-1, 0 ou 1); `open` = abertura das pálpebras (0 a 1); `on` = já acertado: fechado, com as runas acesas.
+ */
+function rune({ look = 0, open = 1, on = false }) {
+  const m = model();
+  const c = 18;
+  const lamp = on ? 'aceso' : 'apagado';
+  const around = (n, turn, fn) => {
+    for (let i = 0; i < n; i++) {
+      const a = ((i + turn) / n) * Math.PI * 2;
+      fn(c + Math.cos(a), c + Math.sin(a), Math.cos(a), Math.sin(a), (a * 180) / Math.PI);
+    }
+  };
+  m.part('pedra', { bump: [0.35, 0.35] }, (g) => g.cyl([c, c, -5], [c, c, 0], 14.4, 0.8));
+  m.part('ferro', { bump: [0.2, 0.5] }, (g) => g.ring([c, c, 0.4], [0, 0, 1], 14.2, 1.6));
+  m.part('ouro', {}, (g) => around(8, 0.5, (_x, _y, u, v) => g.ball([c + u * 14.2, c + v * 14.2, 1.8], 1)));
+  // Runas: um traço para fora e um acento, um sim e um não
+  m.part(lamp, {}, (g) =>
+    around(8, 0, (_x, _y, u, v, deg) => {
+      g.box([c + u * 10.7, c + v * 10.7, 0.5], [1.5, 0.55, 0.7], 0.2, [0, 0, deg]);
+      if (Math.abs(u * v) > 0.1) g.box([c + u * 9.6 - v * 1.4, c + v * 9.6 + u * 1.4, 0.5], [0.6, 0.55, 0.7], 0.2, [0, 0, deg]);
+    }),
+  );
+  m.part('breu', {}, (g) => g.ball([c, c, -1], [8, 6.6, 3]));
+  if (open > 0) {
+    m.part('marfim', {}, (g) => g.ball([c, c, 0], [7.4, 5.8, 5.6]));
+    m.part('apagado', {}, (g) => g.ball([c + look * 3, c, 3.2 - Math.abs(look) * 0.7], [4, 4.2, 3.4]));
+    m.part('breu', {}, (g) => g.box([c + look * 3.4, c, 6.4], [0.5, 2.6, 1.4], 0.2));
+  } else if (on) m.part('aceso', {}, (g) => g.box([c, c, 4.6], [6.6, 0.6, 1.2], 0.3));
+  // Pálpebras: uma casca de pedra com a fresta aberta no meio
+  m.part('pedraUmida', { k: 0.6, bump: [0.3, 0.35] }, (g) =>
+    g.ball([c, c, -0.6], [9.4, 7.8, 7]).ball([c, c, 6], [8, 0.9 + open * 4.4, 7], undefined, true),
+  );
+  return carve({ m, w: c * 2, h: c * 2, ox: c, oy: c });
+}
+
 /** Chave deitada, em metal neutro */
 function key() {
   const m = model();
@@ -133,12 +172,25 @@ function jumppad(R) {
   });
 }
 
-/** Todas as peças: nome → quadro (atlas.mjs) */
-export const fittings = () => ({
-  gate: cast(GATE.w, GATE.h, gate),
-  lock: cast(20, 24, lock),
-  'lever-0': lever(false),
-  'lever-1': lever(true),
-  key: key(),
-  jumppad: cast(32, 14, jumppad),
-});
+/** Todas as peças (nome → quadro de atlas.mjs) e onde ficam as velas do altar, a partir do apoio dele */
+export function fittings() {
+  const altar = prop('altar', [], MATS);
+  return {
+    pieces: {
+      gate: cast(GATE.w, GATE.h, gate),
+      lock: cast(20, 24, lock),
+      'lever-0': lever(false),
+      'lever-1': lever(true),
+      'rune-left': rune({ look: -1 }),
+      'rune-front': rune({}),
+      'rune-right': rune({ look: 1 }),
+      'rune-half': rune({ open: 0.35 }),
+      'rune-shut': rune({ open: 0 }),
+      'rune-on': rune({ open: 0, on: true }),
+      key: key(),
+      jumppad: cast(32, 14, jumppad),
+      altar: toFrame(altar, PLANE.ground),
+    },
+    candles: altar.fire.map(([x, y]) => [x - altar.ox, y - altar.oy]),
+  };
+}

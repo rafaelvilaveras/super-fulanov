@@ -1,11 +1,15 @@
 import Phaser from 'phaser';
+import { ITEM_SIZE, ITEMS_SHEET } from '../art/items';
 import type { Hit, Target } from '../combat/types';
 import { Vitals } from '../combat/Vitals';
 import { COLORS, ZOOM } from '../config';
+import { lightingOf } from '../systems/Lighting';
 
 const RESPAWN_MS = 2000;
 const W = 24;
 const H = 44;
+/** Linha do chão no quadro do boneco (scripts/art/relics.mjs) */
+const FEET = 55;
 
 /** Alvo de treino: parado, com vida 100 (e armadura, se pedido); mostra o dano e renasce. */
 export class Dummy extends Phaser.Physics.Arcade.Sprite implements Target {
@@ -22,11 +26,16 @@ export class Dummy extends Phaser.Physics.Arcade.Sprite implements Target {
     y: number,
     private startArmor = 0,
   ) {
-    super(scene, x, y, 'dummy');
+    super(scene, x, y, ITEMS_SHEET, `${startArmor ? 'dummy-armor' : 'dummy'}/0`);
     scene.add.existing(this);
     scene.physics.add.existing(this);
-    this.setOrigin(0.5, 1);
-    this.body.setSize(W, H).setAllowGravity(false).setImmovable(true);
+    lightingOf(scene)?.shade?.(this);
+    this.setOrigin(0.5, FEET / ITEM_SIZE);
+    this.body
+      .setSize(W, H)
+      .setOffset((ITEM_SIZE - W) / 2, FEET - H)
+      .setAllowGravity(false)
+      .setImmovable(true);
     this.vitals = new Vitals(100);
     this.vitals.armor = startArmor;
     this.bar = scene.add.graphics().setDepth(5);

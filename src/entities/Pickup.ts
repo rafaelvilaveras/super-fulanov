@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
-import { armorTexture, powerTexture, weaponTexture } from '../art/sprites';
-import { ZOOM } from '../config';
+import { ITEMS_SHEET, showItem } from '../art/items';
+import { weaponTexture } from '../art/sprites';
 import { ITEMS, POWER_DURATION, POWERS, type ItemDef } from '../data/items';
-import { ammoPackAmount, randomWeapon, WEAPONS, type WeaponId } from '../data/weapons';
+import { ammoPackAmount, randomWeapon, weaponAct, WEAPONS, type WeaponId } from '../data/weapons';
+import { GLOW_DEPTH, lightingOf } from '../systems/Lighting';
+import { addAura } from './Floating';
 import type { Player } from './Player';
 
 /** Item com a arma já definida (o sorteio de `w-random` já aconteceu) */
@@ -61,32 +63,38 @@ export function itemName(def: ResolvedItem) {
   }
 }
 
-function look(def: ResolvedItem): { texture: string; color: number; scale: number; label?: string } {
+/** Munição: uma caixa por arma; no Ato 2, uma oferenda por magia */
+const ammoLook = (id: WeaponId | 'all') => (weaponAct() === 2 ? `offering-${id}` : `ammo-${id}`);
+
+/** Desenho (item do atlas ou ícone da arma: art/items.ts) e cor do brilho */
+function lookOf(def: ResolvedItem): [look: string, color: number] {
   switch (def.kind) {
     case 'health':
-      if (def.amount >= 100) return { texture: powerTexture('mega'), color: 0xffffff, scale: 1 };
-      return { texture: def.amount <= 5 ? 'item-vial' : def.amount >= 50 ? 'item-health-50' : 'item-health', color: 0xffffff, scale: 1 };
+      return [def.amount <= 5 ? 'vial' : def.amount >= 100 ? 'mega' : def.amount >= 50 ? 'flasks' : 'flask', 0xff4a50];
     case 'armor':
-      return { texture: armorTexture(def.amount), color: 0xffffff, scale: 1 };
+      return [def.amount <= 5 ? 'shard' : def.amount >= 100 ? 'heavy' : 'vest', 0xb8c8e0];
     case 'weapon':
-      return { texture: weaponTexture(def.weapon), color: 0xffffff, scale: 1 };
+      return [weaponTexture(def.weapon), 0xffcd75];
     case 'ammo':
-      return { texture: 'item-ammo', color: WEAPONS[def.weapon].color, scale: 1, label: String(WEAPONS[def.weapon].slot) };
-    case 'power':
-      return { texture: powerTexture(def.power), color: 0xffffff, scale: 1 };
+      return [ammoLook(def.weapon), 0xffa04a];
     case 'ammoAll':
-      return { texture: 'item-ammo', color: 0xffcd75, scale: 1.25, label: '+' };
+      return [ammoLook('all'), 0xffcd75];
+    case 'power':
+      return [def.power, POWERS[def.power].color];
   }
 }
 
+/** Raio da luz que os poderes e a Mega espalham em volta */
+const BEACON_R = 90;
+
 /** Item no chão da arena. Quem pega é decidido pela cena (no PvP, o host). */
-export class Pickup extends Phaser.GameObjects.Image {
+export class Pickup extends Phaser.GameObjects.Sprite {
   declare body: Phaser.Physics.Arcade.StaticBody;
   readonly base: ItemDef;
   available = true;
   /** Arma sorteada (só em `w-random`) */
   rolled: WeaponId | null = null;
-  private label?: Phaser.GameObjects.Text;
+  private aura: Phaser.GameObjects.Image;
 
   constructor(
     scene: Phaser.Scene,
@@ -95,23 +103,21 @@ export class Pickup extends Phaser.GameObjects.Image {
     readonly id: string,
   ) {
     // Apoiado no ponto do mapa (pés no fundo da célula), flutuando um pouco
-    super(scene, x, y - 14, 'pixel');
+    super(scene, x, y - 17, ITEMS_SHEET);
     this.base = ITEMS[id];
     if (this.isRandom) this.rolled = randomWeapon();
-    const { label } = look(this.def);
+    const [, color] = lookOf(this.def);
+    this.aura = addAura(scene, this.x, this.y, color);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     this.body.setSize(24, 24);
     this.applyLook();
-    if (label) {
-      this.label = scene.add
-        .text(x, y - 2, label, { fontFamily: 'monospace', fontSize: '12px', color: '#f4f4f4', resolution: ZOOM })
-        .setOrigin(0.5);
-    }
-    scene.tweens.add({ targets: this, y: this.y - 4, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-    // Power-ups e Mega pulsam para chamar atenção
+    scene.tweens.add({ targets: [this, this.aura], y: this.y - 4, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    // Poderes e Mega: farol que pulsa e ilumina em volta (só existem nas arenas)
     if (this.base.kind === 'power' || (this.base.kind === 'health' && this.base.amount >= 100)) {
-      scene.tweens.add({ targets: this, scale: this.scale * 1.15, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.aura.setDepth(GLOW_DEPTH).setScale(0.75);
+      scene.tweens.add({ targets: this.aura, alpha: 0.5, scale: 1, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      lightingOf(scene)?.follow(this, () => (this.available ? BEACON_R : 0), 0, color);
     }
   }
 
@@ -126,8 +132,7 @@ export class Pickup extends Phaser.GameObjects.Image {
   }
 
   private applyLook() {
-    const { texture, color, scale } = look(this.def);
-    this.setTexture(texture).setTint(color).setScale(scale);
+    showItem(this, lookOf(this.def)[0]);
   }
 
   /** Some e volta depois do tempo de respawn do item (com nova arma, se for sorteado). */
@@ -144,7 +149,7 @@ export class Pickup extends Phaser.GameObjects.Image {
     if (on === this.available) return;
     this.available = on;
     this.setVisible(on);
-    this.label?.setVisible(on);
+    this.aura.setVisible(on);
     if (on) {
       this.setAlpha(0);
       this.scene.tweens.add({ targets: this, alpha: 1, duration: 300 });

@@ -113,7 +113,6 @@ export class Level {
     const { level, ground } = room;
     const st = (this.state = levelState(scene.registry, roomKey));
     const physics = scene.physics;
-    const painted = !!hooks.scenery;
 
     for (const t of level.torches) addTorch(scene, t.x, t.y);
 
@@ -131,7 +130,7 @@ export class Level {
 
     // Portões: bloqueiam até abrir; com chave, abrem ao encostar com ela
     for (const g of level.gates) {
-      const gate = new Gate(scene, g, g.id, g.key, g.boss, painted);
+      const gate = new Gate(scene, g, g.id, g.key, g.boss);
       this.gates.set(g.id, gate);
       // Portão de entrada da arena começa aberto; chefe já vencido: tudo aberto
       if (st.opened.includes(g.id) || (g.boss === 'entry' && !this.bossDone) || (g.boss && this.bossDone)) gate.open(true);
@@ -143,8 +142,8 @@ export class Level {
 
     // Alavancas e runas: acionam ao levar tiro (são alvos do combate); a alavanca também ao encostar
     const triggers = [
-      ...level.levers.map((l) => new Lever(scene, l.x, l.y, l.target, painted)),
-      ...level.runes.map((r) => new Rune(scene, r.x, r.y, r.target)),
+      ...level.levers.map((l) => new Lever(scene, l.x, l.y, l.target)),
+      ...level.runes.map((r) => new Rune(scene, r.x, r.y, r.target, player)),
     ];
     for (const t of triggers) {
       if (st.opened.includes(t.target)) t.markUsed();
@@ -172,7 +171,7 @@ export class Level {
     for (const k of level.keys) {
       const id = `key:${k.color}`;
       if (st.taken.includes(id)) continue;
-      const item = new KeyPickup(scene, k.x, k.y, k.color, painted);
+      const item = new KeyPickup(scene, k.x, k.y, k.color);
       physics.add.overlap(player, item, () => {
         if (!item.body.enable) return;
         item.collect();
@@ -204,7 +203,7 @@ export class Level {
 
     // Jump pads
     for (const p of level.jumppads) {
-      const pad = new JumpPad(scene, p, p.vx, p.vy, painted);
+      const pad = new JumpPad(scene, p, p.vx, p.vy);
       physics.add.overlap(player, pad, () => {
         if (!pad.ready(scene.time.now)) return;
         player.launch(pad.vx, pad.vy);

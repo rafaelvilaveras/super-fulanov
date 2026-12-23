@@ -18,7 +18,7 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 2. Luz por pixel, cenário e planta nova na Cripta (etapa 2): prontos, aguardando teste.
 3. Projéteis e efeitos de tiro, explosão e impacto; espinhos com contraste; save como lugar seguro: prontos (2026-12-22), aguardando teste.
 4. Efeitos sonoros (SFX): prontos no jogo inteiro (2026-12-22), aguardando o ouvido do usuário. Volumes em `src/audio/bank.ts`.
-5. Itens, power-ups, olho rúnico e estação de salvar.
+5. Itens, power-ups, olho rúnico e estação de salvar: prontos (2026-12-22), aguardando teste.
 6. As outras fases do Ato 1: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes`, `pnpm check:maps`.
    Cuidado com save antigo: `LevelSave.broken` guarda paredes rachadas por posição; se a planta mudar, ignorar as posições que não são mais parede rachada (senão abre buraco na rocha). A Cripta não tem nenhuma.
 7. Chefes (3 formas cada) e os 7 monstros do Ato 2.
@@ -28,7 +28,7 @@ Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; 
 
 O que conferir no teste da Cripta: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos na nave, os dois segredos (alçapão no ossuário e câmara no teto, acima da escadaria da saída), altares, portão com chave, alavanca do atalho, tiros e explosões, e LUZ: SIMPLES.
 
-Ainda no traço antigo: chefes, monstros e cenário do Ato 2, arenas, itens e o olho rúnico.
+Ainda no traço antigo: chefes, monstros e cenário do Ato 2, arenas.
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
 

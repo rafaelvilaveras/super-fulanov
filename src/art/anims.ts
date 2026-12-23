@@ -4,9 +4,10 @@ import { inAct } from '../data/weapons';
 import { TILE, tileFrame } from '../data/tiles';
 import { bodySound } from '../systems/BodySounds';
 import { createEffectFrames, loadEffects } from './effects';
+import { createItemAnims, loadItems } from './items';
 import { createRigFrames, loadRig } from './rig';
 import {
-  BOSS_FORM_FRAMES, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, ITEM_KEYS, MONSTER_FRAMES, monsterTexture, suitTexture, WEAPON_IDS, weaponTexture,
+  BOSS_FORM_FRAMES, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, MONSTER_FRAMES, monsterTexture, suitTexture, WEAPON_IDS, weaponTexture,
 } from './sprites';
 
 // Folhas PNG geradas por scripts/gen-sprites.mjs, uma por modelo × cor (braços e armas em punho: art/rig.ts).
@@ -33,7 +34,7 @@ export function loadSprites(scene: Phaser.Scene) {
     for (const level of [0, 1, 2]) scene.load.image(weaponTexture(id, level, 1, 'marine'), `assets/sprites/${weaponTexture(id, level, 1, 'marine')}.png`);
   for (const [kind, [w, h]] of Object.entries(MONSTER_FRAMES)) sheet(monsterTexture(kind as MonsterKind), w, h);
   for (const [key, [w, h]] of Object.entries(BOSS_FORM_FRAMES)) sheet(`monster-${key}`, w, h);
-  for (const key of ITEM_KEYS) scene.load.image(key, `assets/sprites/${key}.png`);
+  loadItems(scene);
   sheet('spikes', 32, 32);
   // Chamas dos cenários prontos (scripts/art/scene/flames.mjs)
   scene.load.spritesheet('flame', 'assets/scenes/flame.png', { frameWidth: 16, frameHeight: 26 });
@@ -47,6 +48,7 @@ const seq = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) =
 export function createAnims(scene: Phaser.Scene) {
   createRigFrames(scene);
   createEffectFrames(scene);
+  createItemAnims(scene);
   const anim = (key: string, sheet: string, frames: number[], frameRate: number, repeat = -1) =>
     scene.anims.create({ key, frames: frames.map((frame) => ({ key: sheet, frame })), frameRate, repeat });
   for (const key of FIGHTER_KEYS) {

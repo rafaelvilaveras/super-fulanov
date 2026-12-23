@@ -13,6 +13,8 @@ Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do me
 - Os pontos de salvar e o começo das fases são lugares seguros: nenhum inimigo por perto, monstro não entra nem enxerga quem está ali, e o tiro dele se desfaz na borda. Cerca de 40 inimigos mudaram de lugar; as antessalas do Covil e da Fenda ficaram mais compridas.
 - Som novo no jogo inteiro: 329 efeitos feitos em camadas (estampido, corpo, mecanismo, eco) no lugar dos antigos. Cada arma, magia, monstro, material atingido e piso tem o seu, e o som vem do lugar certo: fica mais fraco e abafado com a distância e atrás de parede. Cada fase tem eco e ambiente próprios (goteiras, correntes, sinos, trovões, baleias). Passos, pouso, coração com pouca vida, ouvido abafado debaixo d'água, portão trancado que chacoalha.
 - No PvP ouvem-se os passos, pulos, tiros e mortes dos outros jogadores, de onde vêm.
+- Itens redesenhados e animados: frascos de sangue, couraças, poderes em gaiolas de ferro que giram e iluminam em volta, tanque de vida, greva alada do pulo duplo. Cada arma tem a sua caixa de munição (no Ato 2, uma oferenda por magia), sem o número em cima. Bonecos de palha no treino.
+- O olho rúnico segue o jogador com o olhar, pisca e se fecha quando é acertado. Em todas as fases, o ponto de salvar é um altar e o portão sobe para dentro da pedra.
 - Corrigido: quando a tela tremia, sobrava uma faixa sem escuridão na borda, em todas as fases.
 - A mira e o nome do item apanhado ficam acima da escuridão: não somem mais nos cantos escuros, em nenhuma fase.
 - Ato 2: roupa nova do Fulanov, um traje de mergulho (neoprene, máscara, cilindro e nadadeiras) no lugar do Cavaleiro abissal; patentes I a III com colete laranja, dois cilindros com lanterna e placas brancas de fundo do mar.

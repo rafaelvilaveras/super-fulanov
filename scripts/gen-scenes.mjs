@@ -42,10 +42,11 @@ mkdirSync(ROOT, { recursive: true });
 save('flame.png', flameSheet());
 save('candle.png', candleSheet());
 // Portão, alavanca, chave...: atlas no formato do Phaser, com o ponto de apoio de cada peça
-const pieces = Object.entries(fittings());
+const { pieces: byName, candles } = fittings();
+const pieces = Object.entries(byName);
 const board = pack(
   pieces.map(([, f]) => f),
-  128,
+  256,
 );
 saveLit('fittings', board);
 saveJson('fittings.json', {
@@ -65,7 +66,7 @@ saveJson('fittings.json', {
       ];
     }),
   ),
-  meta: { size: { w: board.w, h: board.h } },
+  candles,
 });
 for (const job of jobs) {
   const dir = `${job.room}/`;

@@ -1,10 +1,10 @@
 // Gera as folhas de sprites a partir dos desenhos em scripts/art/.
-// Uso: pnpm gen:sprites  →  public/assets/sprites/*.png + rig.json + fx.json
+// Uso: pnpm gen:sprites  →  public/assets/sprites/*.png + rig.json + fx.json + items.json
 //      pnpm gen:sprites efeitos inimigos  →  só essas partes (personagens, efeitos, inimigos, itens)
 //
 // Personagens, armas, magias e inimigos do Ato 1 são esculturas 3D (sculpt.mjs) reveladas em pixel art de poucos tons
-// (develop.mjs), calculadas em paralelo por bake.mjs, assim como os efeitos (projéteis, clarões, explosões, gore:
-// effects.mjs). Chefes, monstros do Ato 2 e itens usam o pincel volumétrico de antes (volume.mjs).
+// (develop.mjs), calculadas em paralelo por bake.mjs, assim como os itens (relics.mjs) e os efeitos (projéteis, clarões,
+// explosões, gore: effects.mjs). Chefes e monstros do Ato 2 usam o pincel volumétrico de antes (volume.mjs).
 // Os PNGs podem ser retocados no Aseprite, mas rodar o script de novo sobrescreve.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { bounds, crop, pack, strip, trim } from './art/atlas.mjs';
@@ -12,9 +12,9 @@ import { AIMS, ARSENALS, FRAMES, MONSTERS, SHAPES, shoulderPath } from './art/ba
 import { BOSS_SHEETS } from './art/bosses.mjs';
 import { EFFECT_SHEETS } from './art/effects.mjs';
 import { HOLDS } from './art/figures.mjs';
-import { ITEM_SHEETS } from './art/items.mjs';
 import { MONSTER_SHEETS } from './art/monsters.mjs';
 import { MONSTER_SHEETS_2 } from './art/monsters2.mjs';
+import { RELIC_SIZE, RELICS } from './art/relics.mjs';
 import { spikeFrames } from './art/traps.mjs';
 import { colorSheetPng } from './art/volume.mjs';
 import { pngSmall } from './lib/png.mjs';
@@ -28,7 +28,7 @@ const save = (name, { w, h, px }) => write(name, pngSmall(w, h, px));
  * Folha de personagem: quem aparece nas fases com luz por pixel leva junto as normais, em <nome>-n.png (lista igual a
  * hasNormals em src/art/sprites.ts).
  */
-const LIT = /^(soldado|bastiao$|arms-(soldado|bastiao)$|guns-(weapon|marine)$|monster-|spikes$)/;
+const LIT = /^(soldado|bastiao$|arms-(soldado|bastiao)$|guns-(weapon|marine)$|monster-|spikes$|items$)/;
 const saveSheet = (name, { w, h, px, nor }) => {
   save(`${name}.png`, { w, h, px });
   if (LIT.test(name)) save(`${name}-n.png`, { w, h, px: nor });
@@ -56,6 +56,7 @@ const clothes = !asked('personagens') ? [] : SHAPES.map((shape, s) => ({
 }));
 const monsters = !asked('inimigos') ? [] : Object.entries(MONSTERS).map(([kind, { frames }]) => ({ kind, jobs: frames.map((_, i) => want('monster', kind, i)) }));
 const effects = !asked('efeitos') ? [] : Object.entries(EFFECT_SHEETS).map(([sheet, list]) => ({ sheet, jobs: list.map((_, i) => want('effect', sheet, i)) }));
+const items = !asked('itens') ? [] : Object.entries(RELICS).flatMap(([key, { frames }]) => range(frames).map((i) => ({ name: `${key}/${i}`, job: want('item', key, i) })));
 const baked = await runAll(new URL('./art/bake.mjs', import.meta.url), tasks);
 
 // ---------- personagens ----------
@@ -124,19 +125,34 @@ for (const { sheet, jobs } of effects) {
 }
 if (effects.length) write('fx.json', JSON.stringify(fx));
 
-// ---------- inimigos, armadilhas e itens ----------
+// ---------- itens ----------
+// items.json: atlas no formato do Phaser (cada quadro é o recorte de um quadrado igual para todos, com o item no meio) e,
+// por item, quantos quadros tem e se a animação vai e volta
+if (items.length) {
+  const atlas = pack(items.map(({ job }) => baked[job]), 512);
+  saveSheet('items', atlas);
+  const place = ([x, y, w, h, ox, oy]) => ({
+    frame: { x, y, w, h },
+    trimmed: true,
+    sourceSize: { w: RELIC_SIZE, h: RELIC_SIZE },
+    spriteSourceSize: { x: RELIC_SIZE / 2 - ox, y: RELIC_SIZE / 2 - oy, w, h },
+  });
+  const frames = Object.fromEntries(items.map(({ name }, i) => [name, place(atlas.places[i])]));
+  const anims = Object.fromEntries(Object.entries(RELICS).map(([key, { frames: n, yoyo }]) => [key, [n, yoyo]]));
+  write('items.json', JSON.stringify({ frames, anims }));
+}
+
+// ---------- inimigos e armadilhas ----------
 for (const { kind, jobs } of monsters) saveSheet(`monster-${kind}`, strip(jobs.map((job) => baked[job])));
 const drawn = asked('inimigos') ? Object.entries({ ...MONSTER_SHEETS, ...MONSTER_SHEETS_2, ...BOSS_SHEETS }) : [];
 for (const [key, { frames }] of drawn) write(`monster-${key}.png`, colorSheetPng(frames));
 if (asked('inimigos')) saveSheet('spikes', strip(spikeFrames()));
-const items = asked('itens') ? Object.entries(ITEM_SHEETS) : [];
-for (const [key, grid] of items) write(`${key}.png`, colorSheetPng([grid]));
 
 const count = Object.entries({
   roupas: Object.keys(rig.shoulders).length,
   'armas e magias': guns.length,
   inimigos: monsters.length + drawn.length,
   efeitos: effects.reduce((n, e) => n + Object.keys(fx[e.sheet].effects).length, 0),
-  itens: items.length,
+  itens: items.length && Object.keys(RELICS).length,
 }).filter(([, n]) => n);
 console.log(`sprites gerados em ${((Date.now() - start) / 1000).toFixed(0)} s: ${count.map(([what, n]) => `${n} ${what}`).join(', ')}`);

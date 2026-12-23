@@ -7,11 +7,11 @@ import type { WeaponId } from '../data/weapons';
 import { play } from '../systems/Audio';
 import { GLOW_DEPTH, LIGHT_DEPTH, lightingOf } from '../systems/Lighting';
 import type { Area } from '../systems/Rooms';
+import { Floating } from './Floating';
 
-// Peças das mecânicas de nível (montadas pelo systems/Level.ts a partir do Tiled). `painted` = a fase tem cenário
-// desenhado: a peça usa o desenho no mesmo traço (FITTINGS) e recebe a luz por pixel.
+// Peças das mecânicas de nível (montadas pelo systems/Level.ts a partir do Tiled).
 
-/** Cores das chaves (tint da textura 'key') */
+/** Cores das chaves (a chave e a fechadura são de metal neutro) */
 export const KEY_COLORS: Record<string, { tint: number; name: string }> = {
   ferro: { tint: 0xb0b8c4, name: 'CHAVE DE FERRO' },
   osso: { tint: 0xe8e0c8, name: 'CHAVE DE OSSO' },
@@ -63,18 +63,14 @@ export function liftSecretVeil(scene: Phaser.Scene, veil: Phaser.GameObjects.Con
   scene.tweens.add({ targets: veil, alpha: 0, duration: VEIL_FADE_MS, ease: 'Sine.out', onComplete: () => veil.destroy() });
 }
 
-/** Grade de tiles: encolhe de baixo para cima. Devolve quem a redesenha com `visible` px de altura */
-function grate(scene: Phaser.Scene, { x, y, w, h }: Area, tint: number | null) {
-  const bars = scene.add.tileSprite(x + w / 2, y, w, h, tileSheet(), tileFrame(TILE.GRATE)).setOrigin(0.5, 0);
-  if (tint !== null) bars.setTint(tint);
-  return (visible: number) => void bars.setSize(w, Math.max(1, visible)).setVisible(visible > 0);
-}
-
 /** Aberto, o portão levadiço ainda mostra as pontas no alto do vão */
 const GATE_TIPS = 10;
 /** Altura da fechadura no portão de chave */
 const LOCK_UP = 38;
-/** Portão levadiço: sobe inteiro para dentro da rocha, com a fechadura na cor da chave */
+/**
+ * Portão levadiço: sobe inteiro para dentro da rocha, com a fechadura na cor da chave. Devolve quem o redesenha com
+ * `visible` px de altura à mostra.
+ */
 function portcullis(scene: Phaser.Scene, { x, y, w }: Area, tint: number | null) {
   const add = (piece: string) => scene.add.image(x + w / 2, y, FITTINGS, piece);
   const parts = [{ image: add('gate'), up: 0 }];
@@ -109,13 +105,12 @@ export class Gate extends Phaser.GameObjects.Zone {
     readonly key: string,
     /** Papel na luta com o chefe: 'entry' começa aberto e fecha na luta; 'exit' abre quando o chefe morre */
     readonly boss = '',
-    painted = false,
   ) {
     super(scene, area.x + area.w / 2, area.y + area.h / 2, area.w, area.h);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     const tint = key ? (KEY_COLORS[key]?.tint ?? 0xffffff) : null;
-    this.show = (painted ? portcullis : grate)(scene, area, tint);
+    this.show = portcullis(scene, area, tint);
     this.show(area.h);
   }
 
@@ -158,14 +153,15 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Brilho vermelho pulsante enquanto não foi acionado */
   private aura: Phaser.GameObjects.Image;
 
-  /** `glowY`: centro do brilho em relação ao ponto do objeto; `frames`: antes e depois de acionado */
-  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, readonly target: string, glowY: number, private frames: [string | number, string | number] = [0, 1]) {
-    super(scene, x, y, texture, frames[0]);
+  /** `glowY`: centro do brilho em relação ao ponto do objeto; `idle` e `lit`: a peça antes e depois de acionada */
+  constructor(scene: Phaser.Scene, x: number, y: number, readonly target: string, glowY: number, idle: string, private lit: string) {
+    super(scene, x, y, FITTINGS, idle);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.body.setAllowGravity(false).setImmovable(true);
     this.body.moves = false;
     this.aura = addTargetGlow(scene, x, y + glowY, 0.55);
+    lightingOf(scene)?.shade?.(this);
     // Por cima da escuridão (e da grade da frente) até ser acionado: fica visível de longe
     this.setDepth(GLOW_DEPTH + 1);
   }
@@ -173,7 +169,7 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Já acionado (agora ou num save): apaga o destaque e volta à luz normal do mapa */
   markUsed() {
     this.used = true;
-    this.setFrame(this.frames[1]);
+    this.setFrame(this.lit);
     this.setDepth(0);
     this.scene.tweens.killTweensOf(this.aura);
     this.aura.setTint(0x73eff7).setAlpha(0.18).setScale(0.35);
@@ -200,10 +196,8 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
 export class Lever extends Trigger {
   readonly matter = 'metal';
 
-  constructor(scene: Phaser.Scene, x: number, y: number, target: string, painted = false) {
-    super(scene, x, y, painted ? FITTINGS : 'lever', target, painted ? -20 : -12, painted ? ['lever-0', 'lever-1'] : [0, 1]);
-    if (painted) lightingOf(scene)?.shade?.(this);
-    else this.setOrigin(0.5, 1);
+  constructor(scene: Phaser.Scene, x: number, y: number, target: string) {
+    super(scene, x, y, target, -20, 'lever-0', 'lever-1');
     this.body.setSize(20, 24);
   }
 
@@ -214,10 +208,33 @@ export class Lever extends Trigger {
   }
 }
 
-/** Olho rúnico: só aciona com tiro (costuma ficar atrás de grade, fora do alcance da mão) */
+/** O olho encara de frente quem está a menos disto para os lados */
+const RUNE_FRONT = 56;
+/** Piscada (ms): entreabre, fecha e entreabre; e o tempo entre uma e outra */
+const BLINK = { half: 60, shut: 170, end: 230, every: [1600, 5200] as const };
+
+/** Olho rúnico: só aciona com tiro (costuma ficar atrás de grade, fora do alcance da mão). Segue `prey` com o olhar */
 export class Rune extends Trigger {
-  constructor(scene: Phaser.Scene, x: number, y: number, target: string) {
-    super(scene, x, y - 16, 'rune', target, 0);
+  private blinkAt = 0;
+
+  constructor(scene: Phaser.Scene, x: number, y: number, target: string, private prey: { x: number }) {
+    super(scene, x, y - 16, target, 0, 'rune-front', 'rune-on');
+    this.body.setSize(28, 28);
+  }
+
+  override preUpdate(time: number, delta: number) {
+    super.preUpdate(time, delta);
+    if (this.used) return;
+    if (time > this.blinkAt + BLINK.end) this.blinkAt = time + Phaser.Math.Between(...BLINK.every);
+    const frame = `rune-${this.glance(time - this.blinkAt)}`;
+    if (this.frame.name !== frame) this.setFrame(frame);
+  }
+
+  /** `t` = ms desde o começo da piscada (negativo: ainda não piscou) */
+  private glance(t: number) {
+    if (t >= 0) return t < BLINK.half || t >= BLINK.shut ? 'half' : 'shut';
+    const dx = this.prey.x - this.x;
+    return Math.abs(dx) < RUNE_FRONT ? 'front' : dx < 0 ? 'left' : 'right';
   }
 
   override activate() {
@@ -227,41 +244,10 @@ export class Rune extends Trigger {
   }
 }
 
-/** Item flutuante (chave, arma): balança e tem aura */
-class Floating extends Phaser.Physics.Arcade.Image {
-  declare body: Phaser.Physics.Arcade.Body;
-  private aura: Phaser.GameObjects.Image;
-
-  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, auraTint: number, frame?: string) {
-    super(scene, x, y - 18, texture, frame);
-    this.aura = scene.add.image(this.x, this.y, 'glow').setTint(auraTint).setAlpha(0.3).setScale(0.45).setBlendMode(Phaser.BlendModes.ADD);
-    scene.add.existing(this);
-    scene.physics.add.existing(this);
-    this.body.setAllowGravity(false);
-    lightingOf(scene)?.shade?.(this);
-    scene.tweens.add({ targets: [this, this.aura], y: this.y - 5, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-  }
-
-  collect() {
-    this.body.enable = false;
-    this.scene.tweens.killTweensOf([this, this.aura]);
-    this.scene.tweens.add({
-      targets: [this, this.aura],
-      scale: 2,
-      alpha: 0,
-      duration: 250,
-      onComplete: () => {
-        this.aura.destroy();
-        this.destroy();
-      },
-    });
-  }
-}
-
 export class KeyPickup extends Floating {
-  constructor(scene: Phaser.Scene, x: number, y: number, readonly color: string, painted = false) {
+  constructor(scene: Phaser.Scene, x: number, y: number, readonly color: string) {
     const tint = KEY_COLORS[color]?.tint ?? 0xffffff;
-    super(scene, x, y, painted ? FITTINGS : 'key', tint, painted ? 'key' : undefined);
+    super(scene, x, y, FITTINGS, tint, 'key');
     this.setTint(tint);
     this.body.setSize(22, 12);
   }
@@ -273,11 +259,11 @@ export class WeaponPickup extends Floating {
   }
 }
 
-/** Tocha na parede: chama animada e luz que tremula */
 /** Raio do buraco de luz de uma tocha e do brilho quente por cima */
 const TORCH_LIGHT_R = 150;
 const TORCH_GLOW_R = 90;
 
+/** Tocha na parede: chama animada e luz que tremula */
 export function addTorch(scene: Phaser.Scene, x: number, y: number) {
   scene.add.sprite(x, y, tileSheet(), tileFrame(TILE.TORCH)).setOrigin(0.5, 1).play(torchAnim());
   // Brilho quente por cima da escuridão; o buraco de luz em si vem do Lighting
@@ -334,14 +320,14 @@ export class JumpPad extends Phaser.GameObjects.Zone {
   declare body: Phaser.Physics.Arcade.StaticBody;
   private cooldown = 0;
 
-  constructor(scene: Phaser.Scene, area: Area, readonly vx: number, readonly vy: number, painted = false) {
+  constructor(scene: Phaser.Scene, area: Area, readonly vx: number, readonly vy: number) {
     super(scene, area.x + area.w / 2, area.y + area.h / 2, area.w, area.h);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     const bottom = area.y + area.h;
     for (let x = area.x; x < area.x + area.w; x += 32) {
-      const slab = painted ? scene.add.image(x + 16, bottom, FITTINGS, 'jumppad') : scene.add.image(x + 16, bottom, 'jumppad').setOrigin(0.5, 1);
-      if (painted) lightingOf(scene)?.shade?.(slab);
+      const slab = scene.add.image(x + 16, bottom, FITTINGS, 'jumppad');
+      lightingOf(scene)?.shade?.(slab);
     }
     const glow = scene.add
       .image(this.x, bottom - 6, 'glow')
