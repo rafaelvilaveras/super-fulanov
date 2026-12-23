@@ -21,9 +21,9 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 5. Itens, power-ups, olho rúnico e estação de salvar: prontos (2026-12-22), aguardando teste.
 6. Planta, cenário e luz das outras 6 fases do Ato 1: prontos (2026-12-22), aguardando teste. Fase nova: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/rooms/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes <fase>`, `pnpm check:maps <fase>` (vale sozinho: já conta com o que as fases anteriores dão).
 7. Os 7 monstros do Ato 2 (2026-12-22) e os chefes na ordem nova, com cenas de passagem e IA refeita (2026-12-23): prontos, aguardando teste. Inclui os pedidos "nova ordem das formas" e "revisitar a IA dos chefes".
-8. Planta, cenário e água das 7 fases do Ato 2: prontos (2026-12-23), aguardando teste. Depois: título, telas, HUD, treino e arenas.
+8. Planta, cenário e água das 7 fases do Ato 2: prontos (2026-12-23), aguardando teste.
 9. **Animação de passagem** de uma fase da campanha para a outra (pedido em 2026-12-23): pronta, aguardando teste. "Fase" podia ser também a forma do chefe: as duas têm cena.
-10. **HUD e treino** (pedidos em 2026-12-23): melhorar o HUD; no treino, uma opção à vista para liberar as armas do Ato 2 e escolher o nível (Mk I/II/III).
+10. **Título, telas, HUD, treino e lobby** (HUD melhor e a opção do treino foram pedidos em 2026-12-23): prontos, aguardando teste. O treino tem um quadro à vista para o ato, o nível (Mk I/II/III) e a armadura.
 11. **Armas do MARINE** (pedido em 2026-12-23, por último): texturas mais próximas das do universo de Warhammer 40k.
 12. **Alternativas para o PvP** (pedido em 2026-12-23, para depois de tudo): sem custo e que funcionem em redes corporativas; sem TURN.
 
@@ -31,7 +31,7 @@ Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; 
 
 O que conferir no teste das 7 fases: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos, segredos, altares, portões, tiros e explosões, e LUZ: SIMPLES. Na Cripta, os segredos são o alçapão no ossuário e a câmara no teto, acima da escadaria da saída; no Covil, a luta com o chefe na arena nova (33 x 17 tiles, 6 vigas).
 
-Ainda no traço antigo: arenas, treino e telas.
+Ainda no traço antigo: o cenário das arenas e do treino.
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
 
@@ -69,7 +69,7 @@ Mecânicas novas: zonas de água (física mais lenta, pulo mais alto), correntes
 - **Seletor de fases** (título → FASES → ATO 1/2): libera até a fase mais adiantada do save (`unlockedPhases` em `Save.ts`); entrar não mexe no save até o próximo checkpoint/fim de fase. Cheat **LIBERARFASES** (fica no localStorage `super-fulanov:unlock-all`; NOCHEAT desliga). Console: **CLEAR**/CLS/LIMPAR.
 - **Novo Jogo+:** vencer o chefe final marca `cleared` no save → título mostra NOVO JOGO+n (`startNewGamePlus` em `State.ts`: Cripta, mantém power-ups menos a marca do Ato 2, zera armas/fases/mapa; `ngPlus` no save). Cada volta: inimigos ×(1+0,5n) de vida (`Enemy.hpMult`) e dano recebido ×(1+0,25n) (`Player.damageTakenMult`). Entrar no Ato 2 agora soma os tanques do Ato 2 já achados. Limitação: rejogar fase do Ato 1 pelo seletor depois de chegar ao Ato 2 usa o arsenal do Ato 2 (mesmas teclas).
 - **Catálogo:** `pnpm gen:catalog` → `docs/catalogo.html` (inimigos com animação, vida, dano e fases; armas e magias com Mk I/II/III).
-- **Treino:** tecla **T** troca entre as armas do Ato 1 e as magias do Ato 2 (Mk pelos cheats MK2/MK3).
+- **Treino:** tecla **T** troca entre as armas do Ato 1 e as magias do Ato 2; **R** o nível; **F** a armadura.
 - **SFX das magias:** versão 1 **"Líquido"** (escolha do usuário entre 3): `src/audio/sounds/magic.ts`, sons `magic.*`, quando `weaponAct() === 2` (PvP e Ato 1 seguem com o som das armas).
 
 Etapas:

@@ -1,12 +1,22 @@
 import Phaser from 'phaser';
-import { UI_HEIGHT, UI_WIDTH } from '../config';
-import { fixedCamera } from '../systems/View';
+import { UI_WIDTH } from '../config';
+import { mapName } from '../data/rooms';
+import { getSetting } from '../systems/Settings';
 import { initState } from '../systems/State';
-import { Menu, TEXT_STYLE } from '../ui/Menu';
+import { fixedCamera } from '../systems/View';
+import { Drips } from '../ui/Drips';
+import { HUD_PHASE, type HudPhase } from '../ui/hud';
+import { Menu } from '../ui/Menu';
+import { band } from '../ui/ornaments';
+import { dim, heading } from '../ui/panel';
+import { clock } from '../ui/PhaseMap';
+import { INK, write } from '../ui/type';
 import { backToTitle } from './PauseScene';
 
-/** Tela de game over: continua do último save (ou do início) ou volta ao título. */
+/** Fim de jogo: continua do último save (ou do início) ou volta ao título. */
 export class GameOverScene extends Phaser.Scene {
+  private drips: Drips | null = null;
+
   constructor() {
     super('GameOver');
   }
@@ -14,16 +24,20 @@ export class GameOverScene extends Phaser.Scene {
   create() {
     fixedCamera(this);
     const cx = UI_WIDTH / 2;
-    const shade = this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.75).setOrigin(0).setAlpha(0);
-    const title = this.add
-      .text(cx, 62, 'GAME OVER', { ...TEXT_STYLE, fontSize: '20px', color: '#b13e53', strokeThickness: 4 })
-      .setOrigin(0.5)
-      .setAlpha(0);
-    this.tweens.add({ targets: [shade, title], alpha: 1, duration: 400 });
+    const phase = this.registry.get(HUD_PHASE) as HudPhase | null | undefined;
+    const shade = dim(this, 0.78);
+    this.drips = getSetting('blood') ? new Drips(this) : null;
+    const g = this.add.graphics();
+    band(g, 78, 34, 0.7);
+    const title = heading(this, cx, 70, 'VOCÊ MORREU', 1, 104, INK.blood);
+    const parts: Phaser.GameObjects.GameObject[] = [shade, g, title];
+    if (phase) parts.push(write(this, cx, 88, `${mapName(phase.room)}  ·  ${clock(phase.stats().timeMs)}`, { color: INK.dim, align: 0.5 }));
+    for (const o of parts) (o as unknown as { alpha: number }).alpha = 0;
+    this.tweens.add({ targets: parts, alpha: 1, duration: 450 });
 
-    // Espera o fade antes de aceitar teclas (evita pular a tela sem querer)
-    this.time.delayedCall(500, () => {
-      new Menu(this, cx, 98, [
+    // Espera um pouco antes de aceitar teclas (evita pular a tela sem querer)
+    this.time.delayedCall(550, () => {
+      const items = [
         {
           label: 'CONTINUAR',
           action: () => {
@@ -32,7 +46,12 @@ export class GameOverScene extends Phaser.Scene {
           },
         },
         { label: 'TELA DE TÍTULO', back: true, action: () => backToTitle(this) },
-      ]);
+      ];
+      new Menu(this, cx, 112, items, 0, { accent: INK.blood, align: 0.5 });
     });
+  }
+
+  update(_time: number, delta: number) {
+    this.drips?.update(delta);
   }
 }

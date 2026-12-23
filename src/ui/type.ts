@@ -27,6 +27,7 @@ export const PIECES = 'pecas';
 export function loadType(scene: Phaser.Scene) {
   for (const face of Object.keys(FACES)) scene.load.bitmapFont(face, `assets/ui/${face}.png`, `assets/ui/${face}.xml`);
   scene.load.atlas(PIECES, `assets/ui/${PIECES}.png`, `assets/ui/${PIECES}.json`);
+  for (const layer of ['longe', 'amanhecer', 'perto', 'perto-amanhecer']) scene.load.image(`titulo-${layer}`, `assets/ui/titulo-${layer}.png`);
 }
 
 export interface Hand {

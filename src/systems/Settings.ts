@@ -57,10 +57,3 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
     // Sem localStorage: vale só nesta sessão
   }
 }
-
-/** Texto da opção de sangue nos menus */
-export const bloodLabel = () => (getSetting('blood') ? 'SANGUE: LIGADO' : 'SANGUE: DESLIGADO');
-export const toggleBlood = () => setSetting('blood', !getSetting('blood'));
-/** Texto da opção de luz nos menus */
-export const lightLabel = () => (getSetting('light') ? 'LUZ: COMPLETA' : 'LUZ: SIMPLES');
-export const toggleLight = () => setSetting('light', !getSetting('light'));

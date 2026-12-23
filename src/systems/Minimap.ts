@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { actOf } from '../data/rooms';
 
 // Minimapa: canvas com 1 pixel por bloco, desenhado pela cena do jogo e mostrado pelo HUD.
 // - Canto da tela: recorte da sala atual em volta do jogador.
@@ -9,18 +10,24 @@ import Phaser from 'phaser';
 const REDRAW_MS = 100;
 
 type RGBA = readonly [number, number, number, number];
-const C_EMPTY: RGBA = [26, 28, 44, 220];
-const C_SOLID: RGBA = [86, 108, 134, 255];
-const C_EDGE: RGBA = [148, 176, 194, 255];
-const C_DOOR: RGBA = [255, 205, 117, 255];
-const C_SAVE: RGBA = [115, 239, 247, 255];
+/** A planta: vazio, rocha e a beira dela, na cor de cada ato */
+const ROCK: Record<number, { empty: RGBA; solid: RGBA; edge: RGBA }> = {
+  1: { empty: [20, 15, 24, 225], solid: [62, 53, 68, 255], edge: [158, 143, 130, 255] },
+  2: { empty: [6, 22, 30, 225], solid: [28, 62, 68, 255], edge: [128, 184, 168, 255] },
+};
+/** O que se marca nela (0xRRGGBB) */
+export const MAP_COLORS = { exit: 0xf2c46a, save: 0x7ff0e0, gate: 0xe0484e, me: 0xffffff } as const;
+const rgba = (color: number): RGBA => [color >> 16, (color >> 8) & 255, color & 255, 255];
+const C_DOOR = rgba(MAP_COLORS.exit);
+const C_SAVE = rgba(MAP_COLORS.save);
+const C_WATER: RGBA = [16, 70, 84, 235];
 const C_FOG: RGBA = [0, 0, 0, 235];
 
 export interface MapDot {
   x: number;
   y: number;
   color: number;
-  /** Jogador local: pisca */
+  /** Jogador local: branco, pisca (a cor dele aparece entre as piscadas) */
   me?: boolean;
 }
 
@@ -42,6 +49,8 @@ interface RoomPlan {
   pixels: Uint8ClampedArray;
   /** Portas em blocos */
   doors: (Rect & { to: string })[];
+  /** Cor da rocha: a do que ainda está tapado */
+  solid: RGBA;
 }
 
 interface TiledJSON {
@@ -65,6 +74,7 @@ function roomPlan(scene: Phaser.Scene, key: string): RoomPlan {
   const ground = json.layers.find((l) => l.name === 'ground')?.data ?? [];
   const objects = json.layers.find((l) => l.name === 'objects')?.objects ?? [];
 
+  const rock = ROCK[actOf(key)];
   const solid = (x: number, y: number) => x < 0 || y < 0 || x >= w || y >= h || ground[y * w + x] > 0;
   const px = new Uint8ClampedArray(w * h * 4);
   const set = (x: number, y: number, c: RGBA) => {
@@ -72,16 +82,21 @@ function roomPlan(scene: Phaser.Scene, key: string): RoomPlan {
   };
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!solid(x, y)) set(x, y, C_EMPTY);
+      if (!solid(x, y)) set(x, y, rock.empty);
       // Borda das paredes (sólido encostado em espaço livre) mais clara: o desenho da sala fica legível
-      else if (!solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1)) set(x, y, C_EDGE);
-      else set(x, y, C_SOLID);
+      else if (!solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1)) set(x, y, rock.edge);
+      else set(x, y, rock.solid);
     }
   }
 
   const doors: RoomPlan['doors'] = [];
   for (const o of objects) {
-    if (o.type === 'door') {
+    if (o.type === 'water') {
+      // Só o que é vazio se enche: a rocha e a beira dela continuam por cima
+      for (let y = Math.round(o.y / t); y < Math.round((o.y + (o.height ?? 0)) / t); y++)
+        for (let x = Math.round(o.x / t); x < Math.round((o.x + (o.width ?? 0)) / t); x++) if (!solid(x, y)) set(x, y, C_WATER);
+    }
+    if (o.type === 'door' || o.type === 'exit') {
       const d = {
         x: Math.round(o.x / t),
         y: Math.round(o.y / t),
@@ -89,16 +104,28 @@ function roomPlan(scene: Phaser.Scene, key: string): RoomPlan {
         h: Math.max(1, Math.round((o.height ?? 0) / t)),
         to: String(o.properties?.find((p) => p.name === 'to')?.value ?? ''),
       };
-      doors.push(d);
+      if (o.type === 'door') doors.push(d);
       for (let y = d.y; y < d.y + d.h; y++) for (let x = d.x; x < d.x + d.w; x++) set(x, y, C_DOOR);
     } else if (o.type === 'save') {
       set(Math.floor(o.x / t), Math.floor((o.y - 1) / t), C_SAVE);
     }
   }
 
-  const plan = { key, w, h, tile: t, pixels: px, doors };
+  const plan = { key, w, h, tile: t, pixels: px, doors, solid: rock.solid };
   plans.set(key, plan);
   return plan;
+}
+
+/** A planta de um mapa como imagem (1 px por bloco), para as telas */
+export function planImage(scene: Phaser.Scene, room: string) {
+  const { w, h, pixels } = roomPlan(scene, room);
+  const key = `planta-${room}`;
+  if (!scene.textures.exists(key)) {
+    const tex = scene.textures.createCanvas(key, w, h)!;
+    tex.getContext().putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), 0, 0);
+    tex.refresh();
+  }
+  return { key, w, h };
 }
 
 // ---------- Mundo da campanha: cada sala encaixada na vizinha pela porta ----------
@@ -158,6 +185,10 @@ export interface MinimapOptions {
   explored?: (room: string, size: number) => Uint8Array;
   /** Campanha: sala de início do mundo (o M mostra todas as salas ligadas a ela) */
   worldStart?: string;
+  /** Este bloco ("x,y") ainda está atrás da rocha que tapa um segredo? (aparece como rocha) */
+  veiled?: (cell: string) => boolean;
+  /** Portões ainda fechados (px do mundo) */
+  gates?: () => { x: number; y: number; w: number; h: number }[];
 }
 
 let active: Minimap | null = null;
@@ -223,8 +254,14 @@ export class Minimap {
 
   /** Copia o bloco i da planta (ou a névoa) para a imagem da sala */
   private paint(i: number, visible: boolean) {
-    if (visible) this.view.data.set(this.plan.pixels.subarray(i * 4, i * 4 + 4), i * 4);
-    else this.view.data.set(C_FOG, i * 4);
+    const { data } = this.view;
+    if (!visible) data.set(C_FOG, i * 4);
+    else if (this.opts.veiled?.(`${i % this.w},${Math.floor(i / this.w)}`)) data.set(this.plan.solid, i * 4);
+    else data.set(this.plan.pixels.subarray(i * 4, i * 4 + 4), i * 4);
+  }
+  /** Um segredo foi achado: o que ele tapava aparece */
+  repaint() {
+    for (let i = 0; i < this.w * this.h; i++) this.paint(i, !this.explored || !!this.explored[i]);
   }
 
   /** Marca como descoberto o que a câmera está vendo */
@@ -232,6 +269,7 @@ export class Minimap {
     const ex = this.explored;
     if (!ex) return;
     const v = cam.worldView;
+    if (!v.width) return; // antes do primeiro quadro, a câmera ainda não olha para nada
     const t = this.plan.tile;
     const x0 = Math.max(0, Math.floor(v.x / t));
     const y0 = Math.max(0, Math.floor(v.y / t));
@@ -262,6 +300,7 @@ export class Minimap {
 
     const ctx = this.tex.getContext();
     ctx.putImageData(this.view, 0, 0);
+    this.drawGates(ctx, 0, 0);
     this.drawDots(ctx, 0, 0);
     this.tex.refresh();
 
@@ -269,11 +308,22 @@ export class Minimap {
     if (this.wantFull && this.world) this.drawWorld();
   }
 
+  /** Portões fechados já vistos */
+  private drawGates(ctx: CanvasRenderingContext2D, ox: number, oy: number) {
+    const t = this.plan.tile;
+    ctx.fillStyle = `#${MAP_COLORS.gate.toString(16)}`;
+    for (const g of this.opts.gates?.() ?? []) {
+      const [x, y] = [Math.round(g.x / t), Math.round(g.y / t)];
+      if (this.explored && !this.explored[y * this.w + x]) continue;
+      ctx.fillRect(ox + x, oy + y, Math.max(1, Math.round(g.w / t)), Math.max(1, Math.round(g.h / t)));
+    }
+  }
+
   private drawDots(ctx: CanvasRenderingContext2D, ox: number, oy: number) {
     const t = this.plan.tile;
     const blink = Math.floor(this.scene.time.now / 300) % 2 === 0;
     for (const d of this.dots) {
-      ctx.fillStyle = d.me && blink ? '#f4f4f4' : `#${d.color.toString(16).padStart(6, '0')}`;
+      ctx.fillStyle = d.me && blink ? '#ffffff' : `#${d.color.toString(16).padStart(6, '0')}`;
       ctx.fillRect(ox + Math.floor(d.x / t) - 1, oy + Math.floor((d.y - 1) / t) - 1, 2, 2);
     }
   }
@@ -290,13 +340,16 @@ export class Minimap {
         for (let x = 0; x < plan.w; x++) {
           const i = y * plan.w + x;
           if (!seen[i]) continue;
-          out.set(plan.pixels.subarray(i * 4, i * 4 + 4), ((pos.y + y) * data.w + pos.x + x) * 4);
+          // A sala de agora como ela está (com o que ainda tapa os segredos)
+          const from = key === this.plan.key ? this.view.data : plan.pixels;
+          out.set(from.subarray(i * 4, i * 4 + 4), ((pos.y + y) * data.w + pos.x + x) * 4);
         }
       }
     }
     const ctx = tex.getContext();
     ctx.putImageData(image, 0, 0);
     const here = data.at.get(this.plan.key)!;
+    this.drawGates(ctx, here.x, here.y);
     this.drawDots(ctx, here.x, here.y);
     tex.refresh();
   }

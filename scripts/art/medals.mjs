@@ -4,7 +4,7 @@ import { develop, mat } from './develop.mjs';
 import { model, noise3, render, rotM, scale } from './sculpt.mjs';
 
 const glow = (base, light, shadow) => mat(base, { glow: true, light, shadow, warm: 0.7, cool: 0.5 });
-const MATS = {
+export const MATS = {
   ferro: mat(0x5a5f6c, { spec: 0.5, gloss: 14, warm: 0.1 }),
   fundo: mat(0x272630, { spec: 0.15, gloss: 8 }),
   aco: mat(0x9aa4b2, { spec: 0.65, gloss: 18, warm: 0.08 }),

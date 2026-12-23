@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import { ITEM_SIZE, ITEMS_SHEET } from '../art/items';
 import type { Hit, Target } from '../combat/types';
 import { Vitals } from '../combat/Vitals';
-import { COLORS, ZOOM } from '../config';
-import { lightingOf } from '../systems/Lighting';
+import { COLORS } from '../config';
+import { lightingOf, OVERLAY_DEPTH } from '../systems/Lighting';
+import { INK } from '../ui/type';
 
 const RESPAWN_MS = 2000;
 const W = 24;
@@ -67,16 +68,10 @@ export class Dummy extends Phaser.Physics.Arcade.Sprite implements Target {
   /** Número de dano subindo e sumindo */
   private popNumber(amount: number, head: boolean) {
     const t = this.scene.add
-      .text(this.x + Phaser.Math.Between(-8, 8), this.y - H - 8, head ? `${amount}!` : String(amount), {
-        fontFamily: 'monospace',
-        fontSize: head ? '20px' : '16px',
-        color: head ? '#ef7d57' : '#ffcd75',
-        stroke: '#1a1c2c',
-        strokeThickness: 4,
-        resolution: ZOOM,
-      })
+      .bitmapText(this.x + Phaser.Math.Between(-8, 8), this.y - H - 12, head ? 'titulo' : 'menu', head ? `${amount}!` : String(amount))
       .setOrigin(0.5)
-      .setDepth(11);
+      .setDepth(OVERLAY_DEPTH)
+      .setTint(head ? INK.ember : INK.gold);
     this.scene.tweens.add({ targets: t, y: t.y - 28, alpha: 0, duration: 700, onComplete: () => t.destroy() });
   }
 

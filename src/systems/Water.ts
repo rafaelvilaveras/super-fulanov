@@ -4,10 +4,10 @@ import type { Target } from '../combat/types';
 import { PLAYER } from '../config';
 import type { Missile } from '../entities/Missile';
 import type { Player } from '../entities/Player';
-import { TOAST } from '../scenes/UIScene';
 import { play, submerge } from './Audio';
 import type { Fx } from './Fx';
 import type { Area, WaterArea } from './Rooms';
+import { TOAST } from '../ui/Toasts';
 import { WATER_DEPTH, WaterLook, type Pool, type Swimmer } from './WaterLook';
 
 // Água do Ato 2: corpos d'água com a superfície móvel (comporta por alavanca/runa, maré que sobe por gatilho),

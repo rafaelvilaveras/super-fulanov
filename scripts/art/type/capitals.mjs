@@ -146,7 +146,7 @@ const LETTERS = {
   Y: [stem(10, 0, 48, 58, { f1: 0 }), stem(86, 0, 48, 58, { w: 8, f1: 0 }), stem(48, 48, 48, 100, { f0: 0 })],
   Z: [arm(74, 10, 3, { down: 22 }), stem(68, 2, 16, 98, { f0: 0, f1: 0, w: 15 }), arm(8, 76, 97, { up: 24 })],
   0: [bowl(38, 50, 34, 52)],
-  1: [stem(28, 0), brush([26, 4, 9], [16, 14, 7], [4, 18, 3])],
+  1: [stem(30, 0, 30, 100, { f0: 0 }), poly([24, 0], [38, 0], [30, 16], [5, 31], [3, 22]), arm(30, 8, 97, { up: 6 }), arm(30, 52, 97, { up: 6 })],
   2: [brush([8, 26, 5], [12, 8, 9], [32, 1, 9], [54, 12, 16], [54, 34, 17], [34, 62, 12], [10, 94, 8]), gem(12, 26, 8), arm(6, 66, 96, { up: 22 })],
   3: [
     brush([10, 16, 5], [24, 3, 8], [44, 5, 13], [54, 22, 15], [42, 40, 11], [24, 47, 7]),
@@ -209,7 +209,7 @@ const ACCENTS = {
 const ACCENTED = 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ';
 
 /** Letras prontas: caractere → { inside(x, y), box: [x0, y0, x1, y1] } em unidades da caixa alta */
-function shapes() {
+function shapes(only) {
   const all = new Map();
   const add = (char, parts) => {
     const inside = (x, y) => parts.some((p) => p(x, y));
@@ -218,7 +218,8 @@ function shapes() {
       for (let x = -40; x <= 160; x += 1) if (inside(x, y)) [x0, y0, x1, y1] = [min(x0, x), min(y0, y), max(x1, x), max(y1, y)];
     all.set(char, { inside, box: [x0, y0, x1 + 1, y1 + 1] });
   };
-  for (const [char, parts] of Object.entries(LETTERS)) add(char, parts);
+  for (const [char, parts] of Object.entries(LETTERS)) if (!only || only.includes(char)) add(char, parts);
+  if (only) return all;
   for (const char of ACCENTED) {
     const [base, accent] = char.normalize('NFD');
     const [x0, , x1] = all.get(base).box;
@@ -230,12 +231,13 @@ function shapes() {
 
 /**
  * Letras em pixels, na altura `cap` (px): caractere → { w, h, x, y, on, height }. `on` = tinta (0/1), `height` = distância até a
- * borda (px), que `carve` transforma em relevo; x/y = canto a partir do começo da letra e do topo da caixa alta.
+ * borda (px), que `carve` transforma em relevo; x/y = canto a partir do começo da letra e do topo da caixa alta. `only` = só
+ * estas letras (sem acento).
  */
-export function capitals(cap, over = 5) {
+export function capitals(cap, only, over = 5) {
   const unit = 100 / cap;
   const out = new Map();
-  for (const [char, { inside, box }] of shapes()) {
+  for (const [char, { inside, box }] of shapes(only)) {
     const x0 = Math.floor(box[0] / unit);
     const y0 = Math.floor(box[1] / unit);
     const w = Math.ceil(box[2] / unit) - x0;

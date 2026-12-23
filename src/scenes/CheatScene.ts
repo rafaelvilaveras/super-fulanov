@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
-import { UI_WIDTH } from '../config';
+import { UI_SCALE, UI_WIDTH, ZOOM } from '../config';
 import { fixedCamera } from '../systems/View';
-import { TEXT_STYLE } from '../ui/Menu';
 import { setTyping } from '../ui/typing';
 
 export interface CheatData {
@@ -49,7 +48,8 @@ export class CheatScene extends Phaser.Scene {
     fixedCamera(this);
     this.add.rectangle(0, 0, UI_WIDTH, HEIGHT, 0x05060a, 0.95).setOrigin(0);
     this.add.rectangle(0, HEIGHT, UI_WIDTH, 1, 0xffcd75, 0.6).setOrigin(0);
-    const style = { ...TEXT_STYLE, fontSize: '7px', strokeThickness: 0, lineSpacing: 1 };
+    // Letra de máquina, na resolução real da tela: é um terminal
+    const style = { fontFamily: 'monospace', resolution: ZOOM * UI_SCALE, fontSize: '7px', lineSpacing: 1 };
     this.lines = this.add.text(4, 3, '', { ...style, color: '#94b0c2', wordWrap: { width: UI_WIDTH - 8 } });
     this.prompt = this.add.text(4, HEIGHT - 11, '', { ...style, color: '#ffcd75' });
     this.time.addEvent({ delay: 450, loop: true, callback: () => this.drawPrompt(this.prompt.getData('blink') !== true) });

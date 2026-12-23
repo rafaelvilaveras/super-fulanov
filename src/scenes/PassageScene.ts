@@ -16,6 +16,7 @@ import { fixedCamera } from '../systems/View';
 import { BacklitHero, type HeroLook } from '../ui/BacklitHero';
 import { Curtain } from '../ui/Curtain';
 import { Gloom } from '../ui/Gloom';
+import { Motes } from '../ui/motes';
 import { band, rule } from '../ui/ornaments';
 import { INK, piece, PIECES, PX, write } from '../ui/type';
 import { backToTitle } from './PauseScene';
@@ -787,29 +788,10 @@ export class PassageScene extends Phaser.Scene {
   }
 
   /** Brasas que sobem (ou bolhas e plâncton, na água), sempre no ar */
-  private motes(water: boolean, count = 26) {
-    const g = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-    this.stage.add(g);
-    const spawn = (y = between(0, UI_HEIGHT)) => ({
-      x: between(-20, UI_WIDTH + 20),
-      y,
-      v: between(5, 17),
-      phase: between(0, 6),
-      size: Math.random() < 0.25 ? 1 : 0.5,
-      color: water ? 0x5fd8cc : Math.random() < 0.4 ? 0xffc060 : 0xe05a20,
-    });
-    const list = Array.from({ length: count }, () => spawn());
-    let t = 0;
-    this.painters.push((delta) => {
-      t += delta / 1000;
-      g.clear();
-      list.forEach((m, i) => {
-        m.y -= (m.v * delta) / 1000;
-        if (m.y < -4) list[i] = spawn(UI_HEIGHT + 4);
-        const x = Math.round((m.x + Math.sin(t * 0.9 + m.phase) * 5) * 2) / 2;
-        g.fillStyle(m.color, 0.35 + 0.35 * Math.sin(t * 3 + m.phase * 3)).fillRect(x, Math.round(m.y * 2) / 2, m.size, m.size);
-      });
-    });
+  private motes(water: boolean, count?: number) {
+    const motes = new Motes(this, water, count);
+    this.stage.add(motes.image);
+    this.painters.push((delta) => motes.update(delta));
   }
 
   /** Punhado de faíscas (ou gotas) que saltam de um ponto */

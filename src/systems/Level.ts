@@ -8,7 +8,8 @@ import { inAct, weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { applyWeaponLevels } from './State';
 import { addCrackedGlow, addPool, addSecretVeil, addSpikes, addTorch, FAKE_WALL_DEPTH, Gate, isPool, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
-import { TOAST } from '../scenes/UIScene';
+import { HUD_PHASE, type HudPhase } from '../ui/hud';
+import { TOAST } from '../ui/Toasts';
 import { play } from './Audio';
 import type { Fx } from './Fx';
 import type { Area, Room } from './Rooms';
@@ -128,6 +129,8 @@ export class Level {
   ) {
     const { level, ground } = room;
     const st = (this.state = levelState(scene.registry, roomKey));
+    scene.registry.set(HUD_PHASE, { room: roomKey, stats: () => this.stats(), keys: () => st.keys } satisfies HudPhase);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.registry.set(HUD_PHASE, null));
     const physics = scene.physics;
 
     for (const t of level.torches) addTorch(scene, t.x, t.y);
@@ -395,6 +398,11 @@ export class Level {
     const act = actOf(this.roomKey);
     const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => inAct(id, act) && weaponPhase(id, act) === this.roomKey);
     return weapons.map((id) => weaponName(id, this.player.arsenal.levelOf(id))).join(' e ');
+  }
+
+  /** Portões ainda fechados, para o mapa: área (px) e cor da chave que os abre */
+  get barriers() {
+    return [...this.gates.values()].filter((g) => !g.opened).map((g) => ({ x: g.x - g.width / 2, y: g.y - g.height / 2, w: g.width, h: g.height, key: g.key }));
   }
 
   stats(): LevelStats {

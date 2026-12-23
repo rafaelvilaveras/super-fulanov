@@ -80,21 +80,120 @@ function lostHelm(m) {
   return { ...wet(soldier(3).mats), luz: mat(0x0a1c26) };
 }
 
+// ---------------------------------------------------------------- o herói do título
+/** Cores da roupa contra o eclipse: quase apagadas, com a luz em brasa */
+const dusk = (mats) =>
+  Object.fromEntries(
+    Object.entries(mats).map(([id, m]) => [
+      id,
+      m.glow
+        ? m
+        : mat(mixLab(m.base, 0x24121e, id === 'lenco' ? 0.12 : 0.46), {
+            spec: m.spec * 0.8,
+            gloss: m.gloss,
+            hard: m.hard,
+            light: 0xffa868,
+            shadow: 0x080614,
+            warm: 0.85,
+            cool: 0.7,
+            span: 1.4,
+          }),
+    ]),
+  );
+/** A luz vem do eclipse: de cima, à esquerda e um pouco de trás */
+const ECLIPSE = {
+  key: V.norm([-0.72, -0.5, 0.02]),
+  style: { base: 0.12, amb: 0.3, key: 0.8, rim: { dir: [-0.86, -0.5], k: 1, color: 0xffc088, mix: 0.75 } },
+};
+
+const LOOKOUT = { lean: 7, head: -9, twist: 6, x: 0, front: { t: 62, k: 68, p: -6 }, back: { t: -19, k: 4, p: 0 } };
+/** De costas para quem olha, com um pé na pedra mais alta e a arma baixa */
+const lookout = () => rig(LOOKOUT, { ...soldier(0).rig, yaw: 206 });
+function onGuard(m) {
+  const outfit = soldier(0);
+  const R = lookout();
+  outfit.body(m, R, 0);
+  m.groups.findLast((g) => g.mat === 'lenco').prims.pop();
+  const hand = V.add(R.shN, [-5.4, 11.4, 1]);
+  const rest = V.add(hand, [-9.6, 5.2, 3.4]);
+  outfit.arm(m, R, R.shN, hand, [1, 0.5, 0.2], 1);
+  outfit.arm(m, R, R.shF, rest, [0.6, 0.8, 0.8], -1);
+  m.push(rotM(0, 200, 0), V.add(hand, [0, 0, 1.6]));
+  gun(m, 'mg', 0, [0, 0, 0], 30, -14);
+  m.pop();
+  return dusk({ ...GUN_MATS(0), ...outfit.mats });
+}
+/** Tons do lenço contra a luz, da dobra funda à beira acesa */
+const CLOTH = [0x18060e, 0x340c16, 0x58141c, 0x7e2220, 0xa83c2a, 0xd8703e, 0xffb878];
+/**
+ * As duas pontas do lenço no vento, soltas do corpo: tiras que saem de (ox, oy) para a direita e ondulam (`k` = de 0 a 1);
+ * a dobra que olha para a luz clareia. Pintado direto em px.
+ */
+function scarf(k, w, h, ox, oy) {
+  const grid = () => Array.from({ length: h }, () => Array(w).fill(null));
+  const color = grid();
+  const tails = [
+    { dy: 5, long: 66, rise: 0.16, wide: 4.4, turn: 1.7, dark: 0.16 },
+    { dy: 0, long: 92, rise: -0.2, wide: 5.6, turn: 0, dark: 0 },
+  ];
+  for (const { dy, long, rise, wide, turn, dark } of tails) {
+    const phase = k * TAU + turn;
+    const mid = (s) => oy + dy + rise * long * s + Math.sin(phase - s * 6.6) * (1 + s * 10);
+    for (let x = 0; x < long; x++) {
+      const s = x / long;
+      const half = wide * (0.62 + 0.5 * Math.sin(Math.min(1, s * 1.5) * 1.57)) * (1 + 0.24 * Math.sin(phase * 1 - s * 9));
+      const slope = Math.cos(phase - s * 6.6);
+      for (let y = Math.floor(mid(s) - half); y <= mid(s) + half; y++) {
+        const u = (y + 0.5 - mid(s)) / half;
+        const X = Math.round(ox + x);
+        if (Math.abs(u) > 1 || X < 1 || y < 1 || X >= w - 1 || y >= h - 1) continue;
+        // Ponta desfiada: cada fio acaba num lugar
+        const thread = Math.sin(Math.floor((u + 1) * 3.2) * 12.9 + turn) * 0.5 + 0.5;
+        if (s > 0.9 + thread * 0.1) continue;
+        const fold = Math.sin(u * 2.6 + s * 15 - phase * 0.6) * 0.16;
+        const edge = u < -1 + 2.2 / half ? 0.3 : u > 1 - 2.2 / half ? -0.16 : 0;
+        const v = 0.4 + slope * 0.24 + fold + edge * (0.6 + 0.4 * slope) - dark - s * 0.06;
+        color[y][X] = CLOTH[Math.max(0, Math.min(CLOTH.length - 1, Math.round(v * (CLOTH.length - 1))))];
+      }
+    }
+  }
+  // Contorno escuro, como nas peças esculpidas
+  const line = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (
+        color[y][x] === null &&
+        [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ].some(([i, j]) => color[y + j]?.[x + i] != null)
+      )
+        line.push([x, y]);
+  for (const [x, y] of line) color[y][x] = 0x0e0509;
+  return { color, normal: grid(), glow: grid() };
+}
+
 const SINK_FRAMES = 8;
-/** Peça → [desenho (devolve os materiais), vezes o tamanho do jogo, tela, apoio] */
+const WAVE_FRAMES = 8;
+const frames = (n, name, draw) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${name}-${i}`, draw(i / n)]));
+/** Peça → [desenho (devolve os materiais), vezes o tamanho do jogo, tela, apoio, luz] */
 const PORTRAITS = {
-  ...Object.fromEntries(
-    Array.from({ length: SINK_FRAMES }, (_, i) => [`afunda-${i}`, [(m) => sinking(m, i / SINK_FRAMES), 2.3, [150, 132], [84, 84]]]),
-  ),
+  heroi: [onGuard, 3, [200, 160], [92, 6], ECLIPSE],
+  ...frames(SINK_FRAMES, 'afunda', (k) => [(m) => sinking(m, k), 2.3, [150, 132], [84, 84]]),
   'perdida-mg': [lostGun('mg', 38, 20), 2, [120, 120], [48, 48]],
   'perdida-shotgun': [lostGun('shotgun', -58, -14), 2, [120, 120], [48, 72]],
   'perdida-rocket': [lostGun('rocket', 122, 24), 2, [120, 120], [66, 48]],
   'perdido-elmo': [lostHelm, 2.6, [56, 56], [28, 28]],
 };
-export const PORTRAIT_NAMES = Object.keys(PORTRAITS);
+/** O que é pintado direto, sem escultura */
+const PAINTED = frames(WAVE_FRAMES, 'lenco', (k) => ({ ...scarf(k, 110, 84, 6, 44), w: 110, h: 84, ox: 6, oy: 44 }));
+export const PORTRAIT_NAMES = [...Object.keys(PORTRAITS), ...Object.keys(PAINTED)];
 
 export function portrait(name) {
-  const [draw, k, [w, h], [ox, oy]] = PORTRAITS[name];
+  if (PAINTED[name]) return PAINTED[name];
+  const [draw, k, [w, h], [ox, oy], { key, style } = {}] = PORTRAITS[name];
   const m = model();
   const mats = draw(m);
   // As estampas da roupa são escritas no tamanho do jogo
@@ -109,5 +208,5 @@ export function portrait(name) {
   }
   scale(m, k);
   move(m, ox, oy);
-  return { ...develop(render(m, w, h, { ss: 3, shadowLen: 16 * k }), mats), w, h, ox, oy };
+  return { ...develop(render(m, w, h, { ss: 3, key, shadowLen: 16 * k }), mats, style), w, h, ox, oy };
 }

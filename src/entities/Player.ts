@@ -7,7 +7,7 @@ import { Arsenal } from '../combat/Arsenal';
 import type { Combat } from '../combat/Combat';
 import type { Hit, Target } from '../combat/types';
 import { Vitals } from '../combat/Vitals';
-import { PLAYER } from '../config';
+import { GRAVITY, PLAYER } from '../config';
 import { TILE } from '../data/tiles';
 import { type PowerId } from '../data/items';
 import type { WeaponId } from '../data/weapons';
@@ -36,6 +36,8 @@ export interface PlayerOptions {
   hitGraceMs?: number;
 }
 
+/** Clarão no corpo de quem morre */
+const DEAD_FLASH_MS = 110;
 /** Empurrões maiores que isto tiram o controle por um instante (senão o atrito anula o empurrão) */
 const STUN_KNOCK = 300;
 const WEAPON_STUN_MS = 120;
@@ -222,6 +224,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.anims.stop();
     this.setTexture(key, this.frame.name);
     this.rig.setSheet(key);
+    this.emit('dressed');
   }
 
   /** Último ponto em que esteve em chão seguro (marcado pelo Level; para voltar de um abismo no godmode) */
@@ -508,7 +511,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (input.shoot && this.arsenal.ready && this.combat) {
       const def = this.arsenal.def;
       const spent = this.combat.fire(this, def, this.x, this.muzzleY, this.aim);
-      if (def.kind !== 'beam') this.rig.kick();
+      if (def.kind !== 'beam') {
+        this.rig.kick();
+        this.emit('shot');
+      }
       if (def.whip) (this.lash ??= new WhipLash(this.scene)).start(def.level ?? 0, def.range ?? 112, this.aim);
       this.arsenal.fired(spent, this.hasPower('haste') ? 1 / HASTE : 1);
       this.protectTimer = 0;
@@ -654,6 +660,23 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       if (t?.collides && t.index !== TILE.BEAM) return true;
     }
     return false;
+  }
+
+  /** O corpo sem vida: um clarão vermelho e, com a física parada (`fall`), a queda até o chão mais próximo */
+  collapse(fall = false) {
+    const { scene } = this;
+    this.setAlpha(1).setTint(0xb13e53).setTintMode(Phaser.TintModes.FILL);
+    scene.time.delayedCall(DEAD_FLASH_MS, () => this.clearTint().setTintMode(Phaser.TintModes.MULTIPLY));
+    const layer = this.groundLayer;
+    if (!fall || !layer) return;
+    const tile = layer.tilemap.tileHeight;
+    const first = Math.floor((this.y + 1) / tile);
+    for (let row = first; row < layer.tilemap.height; row++) {
+      if (!layer.getTileAtWorldXY(this.x, (row + 0.5) * tile)?.collideUp) continue;
+      const drop = row * tile - this.y;
+      if (drop > 1) scene.tweens.add({ targets: this, y: row * tile, duration: 1000 * Math.sqrt((2 * drop) / GRAVITY), ease: 'Quad.easeIn' });
+      return;
+    }
   }
 
   /** Apoiado só em viga (nenhum bloco sólido embaixo dos pés) */

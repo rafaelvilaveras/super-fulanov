@@ -17,7 +17,7 @@ const hash = (a, b = 0) => {
 };
 /** Cor do time: [clara, escura] (mesma ordem de SKINS em src/art/sprites.ts) */
 const TEAMS = { '': [0x2c5288, 0x1e3a64], '-r': [0x8a2a2c, 0x5e1c20], '-g': [0x3a6a3a, 0x264a2a], '-y': [0xa07a28, 0x70541c] };
-const MATS = (cor) => ({
+export const MATS = (cor) => ({
   ...COMMON,
   cor: mat(TEAMS[cor][0], { spec: 0.08 }),
   cor2: mat(TEAMS[cor][1]),
@@ -56,7 +56,7 @@ const pernaPlaca = (m, R, a, b, f = 1) => {
     m.part(b, { k: 0.8 }, (g) => g.cone(V.add(l.ankle, [-0.8, 0.4, 0]), V.add(toe, [0, 0.6, 0]), 1.65 * f, 1.25 * f));
   }
 };
-const pernaPano = (m, R, c, b, f = 1) => {
+export const pernaPano = (m, R, c, b, f = 1) => {
   for (const [l] of [[R.far], [R.near]]) {
     m.part(c, { k: 1.6, bump: [0.35, 0.5] }, (g) => g.cone(l.hip, l.knee, 3 * f, 2.2 * f).cone(l.knee, V.mix(l.knee, l.ankle, 0.5), 2.2 * f, 2 * f));
     const toe = V.add(l.ankle, V.mul(l.toe, 3.9));
@@ -66,7 +66,7 @@ const pernaPano = (m, R, c, b, f = 1) => {
     m.part('couro2', {}, (g) => g.ring(V.mix(l.knee, l.ankle, 0.44), V.sub(l.ankle, l.knee), 2.2, 0.4));
   }
 };
-const capa = (m, c, c2, bal, comp = 20, larg = 1.9) =>
+export const capa = (m, c, c2, bal, comp = 20, larg = 1.9) =>
   m.part(c, { k: 1.2, bump: [0.4, 0.32], paint: (p) => (n3(p, 0.22, 14) > 0.66 ? c2 : null) }, (g) => {
     for (let i = 0; i < 6; i++) {
       const z = (i - 2.5) * larg;

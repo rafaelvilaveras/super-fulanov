@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
-import { UI_HEIGHT, UI_WIDTH } from '../config';
-import type { ScoreRow } from '../net/protocol';
+import { teamColor } from '../art/sprites';
+import { UI_WIDTH } from '../config';
 import { fixedCamera } from '../systems/View';
-import { Menu, TEXT_STYLE } from '../ui/Menu';
+import { Champion } from '../ui/Champion';
+import type { HudMatch } from '../ui/hud';
+import { Menu, type MenuItem } from '../ui/Menu';
+import { dim, heading } from '../ui/panel';
+import { byRank, scoreTable } from '../ui/scoreTable';
+import { INK, write } from '../ui/type';
 import { backToTitle } from './PauseScene';
 
 export interface ScoreData {
-  scores: ScoreRow[];
+  scores: HudMatch['rows'];
   me: string;
   /** Só o host pode pedir revanche */
   host: boolean;
@@ -14,7 +19,10 @@ export interface ScoreData {
   rematch?: () => void;
 }
 
-/** Fim de partida: placar final, revanche (host) ou sair. */
+/** Meio da coluna do placar */
+const COLUMN = 214;
+
+/** Fim de partida: quem venceu em corpo inteiro, o placar final, revanche (host) ou sair. */
 export class ScoreScene extends Phaser.Scene {
   constructor() {
     super('Score');
@@ -23,36 +31,24 @@ export class ScoreScene extends Phaser.Scene {
   create({ scores, me, host, rematch }: ScoreData) {
     fixedCamera(this);
     this.input.setDefaultCursor('default');
-    const cx = UI_WIDTH / 2;
-    this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000, 0.75).setOrigin(0);
+    // O HUD sai de cena (a revanche o usa de novo)
+    this.scene.setVisible(false, 'UI');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scene.setVisible(true, 'UI'));
 
-    const rows = [...scores].sort((a, b) => b.frags - a.frags);
-    const winner = rows[0];
-    this.add
-      .text(cx, 24, winner?.id === me ? 'VOCÊ VENCEU!' : `${winner?.name ?? '?'} VENCEU`, {
-        ...TEXT_STYLE,
-        fontSize: '16px',
-        color: '#ffcd75',
-      })
-      .setOrigin(0.5);
+    const [first, second] = [...scores].sort(byRank);
+    const tie = !!second && byRank(first, second) === 0;
+    // No empate no alto do placar, quem joga aqui aparece se for um dos dois
+    const winner = tie && second.id === me ? second : first;
+    const won = !tie && winner.id === me;
+    dim(this, 0.86);
+    new Champion(this, 54, 146).wear(winner.sheet).enter();
+    write(this, 54, 157, winner.name.toUpperCase(), { face: 'menu', color: teamColor(winner.sheet), align: 0.5 });
+    heading(this, UI_WIDTH / 2, 22, tie ? 'EMPATE' : won ? 'VITÓRIA' : `${winner.name.toUpperCase()} VENCEU`, 1, 120, won ? INK.gold : INK.bone);
+    scoreTable(this, COLUMN, 50, scores, me);
 
-    const table = [
-      '   JOGADOR           FRAGS  MORTES',
-      ...rows.map(
-        (r, i) =>
-          `${i + 1}${r.id === me ? '>' : ' '} ${r.name.padEnd(18)}${String(r.frags).padStart(5)}${String(r.deaths).padStart(8)}`,
-      ),
-    ];
-    this.add.text(cx, 46, table.join('\n'), { ...TEXT_STYLE, fontSize: '8px', lineSpacing: 3 }).setOrigin(0.5, 0);
-
-    if (host && rematch) {
-      new Menu(this, cx, 130, [
-        { label: 'REVANCHE', action: rematch },
-        { label: 'SAIR', back: true, action: () => backToTitle(this) },
-      ]);
-    } else {
-      this.add.text(cx, 122, 'Aguardando o host...', { ...TEXT_STYLE, fontSize: '7px', color: '#94b0c2' }).setOrigin(0.5);
-      new Menu(this, cx, 142, [{ label: 'SAIR', back: true, action: () => backToTitle(this) }]);
-    }
+    const items: MenuItem[] = [{ label: 'SAIR', back: true, action: () => backToTitle(this) }];
+    if (host && rematch) items.unshift({ label: 'REVANCHE', action: rematch });
+    else write(this, COLUMN, 143, 'Quem criou a sala decide a revanche', { color: INK.dim, align: 0.5 });
+    new Menu(this, COLUMN, 168 - items.length * 12, items, 0, { align: 0.5, line: 12 });
   }
 }

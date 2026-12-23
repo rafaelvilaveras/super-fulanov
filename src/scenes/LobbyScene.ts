@@ -1,26 +1,37 @@
 import Phaser from 'phaser';
-import { FIGHTER_ORIGIN, fighterKey, MODELS, orderName, SKINS } from '../art/sprites';
+import { fighterKey, MODELS, orderName, SKINS } from '../art/sprites';
 import { UI_WIDTH } from '../config';
 import { ARENAS } from '../data/rooms';
-import { ArmRig } from '../entities/ArmRig';
 import { inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
-import type { HostMsg, LobbyPlayer } from '../net/protocol';
+import { MAX_PLAYERS, type HostMsg, type LobbyPlayer } from '../net/protocol';
 import { play } from '../systems/Audio';
-import { arenaGuns, readyMenus } from '../systems/SoundCast';
 import { loadProfile, NAME_MAX, saveProfile, type Profile } from '../systems/Profile';
+import { arenaGuns, readyMenus } from '../systems/SoundCast';
 import { fixedCamera } from '../systems/View';
-import { Menu, TEXT_STYLE } from '../ui/Menu';
+import { arenaCard } from '../ui/arenaCard';
+import { Champion } from '../ui/Champion';
+import { Gloom } from '../ui/Gloom';
+import { LetterPlates } from '../ui/LetterPlates';
+import { Menu, type MenuItem, type MenuLook } from '../ui/Menu';
+import { Motes } from '../ui/motes';
+import { heading, panel, type Screen } from '../ui/panel';
+import { INK, write, type Hand } from '../ui/type';
 import { setTyping } from '../ui/typing';
 import { backToTitle } from './PauseScene';
 
 const CODE_LEN = 4;
+const CX = UI_WIDTH / 2;
+/** Tela de escolha: o chão do personagem e o meio da coluna do menu */
+const HERO = { x: 76, y: 126 } as const;
+const COLUMN = { x: 229, w: 142 } as const;
+/** Sala de espera: o primeiro jogador e a distância entre eles */
+const SQUAD = { x: 50, gap: 73.5, y: 122 } as const;
 
 /** Sala de espera do PvP: criar partida (mostra o código), entrar com código ou jogar solo. */
 export class LobbyScene extends Phaser.Scene {
-  /** Braços e arma da prévia do personagem */
-  private rig?: ArmRig;
-  private view: Phaser.GameObjects.GameObject[] = [];
-  private menu?: Menu;
+  private view: Screen[] = [];
+  private gloom!: Gloom;
+  private motes!: Motes;
   /** Digitando o código da sala ou o nome */
   private typingField: 'code' | 'name' | null = null;
   /** Campo sendo digitado; enquanto houver um, N (som) e M (mapa) não disparam */
@@ -32,8 +43,8 @@ export class LobbyScene extends Phaser.Scene {
     setTyping(field !== null);
   }
   private typed = '';
+  private drawTyped: () => void = () => {};
   private profile!: Profile;
-  private codeText?: Phaser.GameObjects.Text;
   private unbind: (() => void)[] = [];
 
   constructor() {
@@ -42,173 +53,142 @@ export class LobbyScene extends Phaser.Scene {
 
   /** `code`: entra direto nesta sala (link de convite) */
   create(data: { code?: string }) {
+    this.view = [];
+    this.unbind = [];
     fixedCamera(this);
     this.profile = loadProfile();
     readyMenus(this.arena, arenaGuns());
-    this.add.text(UI_WIDTH / 2, 22, 'PVP', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
+    this.gloom = new Gloom(this, false, 0.75);
+    this.motes = new Motes(this, false, 24);
     this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.onType(e));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unbindNet();
       this.typing = null;
     });
+    this.cameras.main.fadeIn(250, 0, 0, 0);
 
     if (data.code) void this.join(data.code);
     else this.showMenu();
   }
 
+  update(_time: number, delta: number) {
+    this.gloom.update();
+    this.motes.update(delta);
+  }
+
   // ---------- Telas ----------
 
   private clear() {
-    this.rig?.destroy();
-    this.rig = undefined;
-    this.menu?.destroy();
-    this.menu = undefined;
     this.view.forEach((o) => o.destroy());
     this.view = [];
     this.typing = null;
     this.unbindNet();
   }
 
-  private text(y: number, content: string, color = '#f4f4f4', size = 8) {
-    const t = this.add
-      .text(UI_WIDTH / 2, y, content, { ...TEXT_STYLE, fontSize: `${size}px`, color, align: 'center' })
-      .setOrigin(0.5, 0);
-    this.view.push(t);
-    return t;
+  private keep<T extends Screen>(o: T) {
+    this.view.push(o);
+    return o;
+  }
+  private text(x: number, y: number, content: string, hand: Hand = {}) {
+    return this.keep(write(this, x, y, content, { align: 0.5, ...hand }));
+  }
+  private menu(x: number, y: number, items: MenuItem[], selected = 0, look: MenuLook = {}) {
+    return this.keep(new Menu(this, x, y, items, selected, { align: 0.5, line: 11.5, ...look }));
   }
 
   private showMenu(error?: string, selected = 0) {
     this.clear();
     setNet(null);
-    if (error) this.text(38, error, '#b13e53');
-    const { name, skin, model } = this.profile;
-    // Prévia do jogador com o modelo e a cor escolhidos
-    const key = fighterKey(model, skin);
-    const preview = this.add
-      .sprite(UI_WIDTH / 2 - 110, 128, key, 0)
-      .setOrigin(...FIGHTER_ORIGIN)
-      .setDepth(1)
-      .play(`${key}-idle`);
-    this.view.push(preview);
-    this.rig = new ArmRig(this, key).setDepth(1).setVisible(true).setWeapon('mg').follow(preview, 0.35);
-    // Modelos com ordens (Bastião): o nome da ordem da cor escolhida embaixo da prévia
-    const order = orderName(model, skin);
-    if (order)
-      this.view.push(
-        this.add
-          .text(preview.x, preview.y + 4, order.toUpperCase(), { ...TEXT_STYLE, fontSize: '6px', color: '#94b0c2', align: 'center', wordWrap: { width: 80 } })
-          .setOrigin(0.5, 0),
-      );
-    this.menu = new Menu(
-      this,
-      UI_WIDTH / 2,
-      62,
+    const p = this.profile;
+    const hero = this.keep(new Champion(this, HERO.x, HERO.y)).enter();
+    const model = this.text(HERO.x, HERO.y + 17, '', { face: 'titulo', color: INK.gold });
+    const order = this.text(HERO.x, HERO.y + 31, '', { color: INK.dim });
+    this.keep(heading(this, COLUMN.x, 16, 'PVP', 1, 56));
+    const card = this.keep(arenaCard(this, COLUMN.x - 54, 128, 108, 46, this.arena));
+    const dress = () => {
+      hero.wear(fighterKey(p.model, p.skin));
+      model.setText(MODELS[p.model].name.toUpperCase());
+      // Modelos com ordens (Bastião): cada cor é uma
+      order.setText(orderName(p.model, p.skin) ?? '');
+    };
+    const swap = (field: 'model' | 'skin' | 'arena', count: number) => (dir: -1 | 1) => {
+      p[field] = Phaser.Math.Wrap(p[field] + dir, 0, count);
+      saveProfile(p);
+      if (field !== 'arena') return dress();
+      card.show(this.arena);
+      readyMenus(this.arena, arenaGuns());
+    };
+    dress();
+    if (error) this.text(COLUMN.x, 121.5, error, { color: INK.ember });
+    const back = () => backToTitle(this);
+    this.menu(
+      COLUMN.x - COLUMN.w / 2,
+      36,
       [
         { label: 'CRIAR PARTIDA', action: () => void this.host() },
         { label: 'ENTRAR COM CÓDIGO', action: () => this.askCode() },
-        { label: `NOME: ${name}`, action: () => this.askName() },
-        { label: `MODELO: ${MODELS[model].name.toUpperCase()}`, action: () => this.nextModel() },
-        { label: `COR: ${SKINS[skin].name.toUpperCase()}`, action: () => this.nextSkin() },
-        { label: `MAPA: ${ARENAS[this.profile.arena].name.toUpperCase()}`, action: () => this.nextArena() },
         { label: 'SOLO (ALVOS)', action: () => this.startArena('solo', this.arena) },
-        { label: 'VOLTAR', back: true, action: () => backToTitle(this) },
+        { label: 'NOME', value: () => p.name, action: () => this.askName() },
+        { label: 'MODELO', value: () => MODELS[p.model].name.toUpperCase(), turn: swap('model', MODELS.length) },
+        { label: 'COR', value: () => SKINS[p.skin].name.toUpperCase(), turn: swap('skin', SKINS.length) },
+        { label: 'MAPA', value: () => ARENAS[p.arena].name.toUpperCase(), turn: swap('arena', ARENAS.length) },
+        { label: 'VOLTAR', back: true, action: back },
       ],
       selected,
+      { align: 0, width: COLUMN.w, escape: back },
     );
-  }
-
-  private nextModel() {
-    this.profile.model = (this.profile.model + 1) % MODELS.length;
-    saveProfile(this.profile);
-    this.showMenu(undefined, 3);
-  }
-
-  private nextSkin() {
-    this.profile.skin = (this.profile.skin + 1) % SKINS.length;
-    saveProfile(this.profile);
-    this.showMenu(undefined, 4);
-  }
-
-  private nextArena() {
-    this.profile.arena = (this.profile.arena + 1) % ARENAS.length;
-    saveProfile(this.profile);
-    this.showMenu(undefined, 5);
   }
 
   private get arena() {
     return ARENAS[this.profile.arena].key;
   }
 
+  /** Quadro no meio da tela com um título */
+  private box(title: string, hint: string) {
+    this.keep(panel(this, CX - 92, 46, 184, 88));
+    this.keep(heading(this, CX, 62, title, 1, 74));
+    return this.text(CX, 124, hint, { color: INK.dim });
+  }
+
   private askName() {
     this.clear();
-    this.text(50, 'SEU NOME', '#94b0c2');
-    this.codeText = this.text(66, '', '#ffcd75', 16);
-    this.text(96, 'Enter confirma  ·  Esc volta', '#94b0c2', 7);
+    this.box('SEU NOME', 'Enter confirma  ·  Esc volta');
+    const line = this.keep(this.add.graphics());
+    const label = this.text(CX, 96, '', { face: 'titulo' });
     this.typed = this.profile.name;
     this.typing = 'name';
+    this.drawTyped = () => {
+      label.setText(this.typed);
+      line
+        .clear()
+        .fillStyle(INK.iron)
+        .fillRect(CX - 62, 107, 124, 0.5);
+      // Uma marca por letra que ainda cabe
+      for (let i = 0; i < NAME_MAX; i++) line.fillStyle(i < this.typed.length ? INK.gold : INK.iron).fillRect(CX - 60 + i * 12.2, 109, 10, 1);
+    };
     this.drawTyped();
-  }
-
-  private async host() {
-    this.clear();
-    this.text(70, 'Criando sala...');
-    try {
-      const net = await NetHost.create(this.profile);
-      setNet(net);
-      this.showHosting(net);
-    } catch (e) {
-      this.showMenu((e as Error).message);
-    }
-  }
-
-  private showHosting(net: NetHost) {
-    this.clear();
-    this.text(38, 'CÓDIGO DA SALA', '#94b0c2');
-    this.text(48, net.code, '#ffcd75', 16);
-    const copied = this.text(68, 'Passe o código ou o link para os amigos', '#94b0c2', 7);
-    void navigator.clipboard
-      ?.writeText(inviteLink(net.code))
-      .then(() => copied.setText('Link de convite copiado!'))
-      .catch(() => undefined);
-    this.text(76, `MAPA: ${ARENAS[this.profile.arena].name.toUpperCase()}`, '#94b0c2', 7);
-    const list = this.text(88, '');
-    const refresh = (players: LobbyPlayer[]) => list.setText(this.roster(players));
-    refresh(net.players);
-    this.bindNet(net, 'lobby', refresh);
-
-    this.menu = new Menu(this, UI_WIDTH / 2, 142, [
-      {
-        label: 'INICIAR',
-        action: () => {
-          net.started = true;
-          net.broadcast({ t: 'start', map: this.arena });
-          this.startArena('host', this.arena);
-        },
-      },
-      { label: 'CANCELAR', back: true, action: () => this.showMenu() },
-    ]);
   }
 
   private askCode() {
     this.clear();
-    this.text(50, 'DIGITE O CÓDIGO DA SALA', '#94b0c2');
-    this.codeText = this.text(66, '', '#ffcd75', 16);
-    this.text(96, 'Enter entra  ·  Esc volta', '#94b0c2', 7);
+    this.box('CÓDIGO DA SALA', 'Enter entra  ·  Esc volta');
+    const plates = this.keep(new LetterPlates(this, CX, 95, CODE_LEN));
     this.typed = '';
     this.typing = 'code';
+    this.drawTyped = () => plates.show(this.typed, true);
     this.drawTyped();
   }
 
   private onType(e: KeyboardEvent) {
     if (!this.typing) return;
     const name = this.typing === 'name';
-    if (e.key === 'Escape') return this.showMenu(undefined, name ? 2 : 1);
+    if (e.key === 'Escape') return this.showMenu(undefined, name ? 3 : 1);
     if (e.key === 'Enter') {
       if (!name && this.typed.length === CODE_LEN) return void this.join(this.typed);
       if (name && this.typed.trim()) {
         this.profile.name = this.typed.trim();
         saveProfile(this.profile);
-        return this.showMenu(undefined, 2);
+        return this.showMenu(undefined, 3);
       }
       return;
     }
@@ -221,50 +201,113 @@ export class LobbyScene extends Phaser.Scene {
     this.drawTyped();
   }
 
-  private drawTyped() {
-    if (this.typing === 'name') this.codeText?.setText(this.typed.padEnd(NAME_MAX, '_'));
-    else this.codeText?.setText(this.typed.padEnd(CODE_LEN, '_').split('').join(' '));
+  /** Espera da rede: três losangos que acendem em fila */
+  private busy(title: string, note: string) {
+    this.clear();
+    this.box(title, note);
+    const beads = [-1, 0, 1].map((i) => this.keep(this.add.rectangle(CX + i * 10, 94, 4, 4, INK.gold).setAngle(45)));
+    beads.forEach((targets, i) => {
+      targets.setAlpha(0.2);
+      this.tweens.add({ targets, alpha: 1, duration: 420, delay: i * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    });
+  }
+
+  private async host() {
+    this.busy('CRIANDO SALA', 'Falando com o servidor de salas');
+    try {
+      const net = await NetHost.create(this.profile);
+      setNet(net);
+      this.showHosting(net);
+    } catch (e) {
+      this.showMenu((e as Error).message);
+    }
+  }
+
+  private showHosting(net: NetHost) {
+    const note = this.showRoom(net, 'Passe o código ou o link para os amigos');
+    void navigator.clipboard
+      ?.writeText(inviteLink(net.code))
+      .then(() => note.active && note.setText('Link de convite copiado!'))
+      .catch(() => undefined);
+    this.keep(arenaCard(this, 214, 5, 96, 42, this.arena));
+    this.text(262, 52, ARENAS[this.profile.arena].name, { color: INK.dim });
+    const cancel = () => this.showMenu();
+    this.menu(
+      CX,
+      158,
+      [
+        {
+          label: 'INICIAR',
+          action: () => {
+            net.started = true;
+            net.broadcast({ t: 'start', map: this.arena });
+            this.startArena('host', this.arena);
+          },
+        },
+        { label: 'CANCELAR', back: true, action: cancel },
+      ],
+      0,
+      { escape: cancel },
+    );
+  }
+
+  /** A sala: o código em cima e os quatro lugares, com quem já chegou */
+  private showRoom(net: Net, note: string) {
+    this.clear();
+    this.text(80, 8, 'CÓDIGO DA SALA', { color: INK.dim });
+    this.keep(new LetterPlates(this, 80, 27, CODE_LEN)).show(net.code);
+    const slots = Array.from({ length: MAX_PLAYERS }, (_, i) => {
+      const x = SQUAD.x + i * SQUAD.gap;
+      const body = this.keep(new Champion(this, x, SQUAD.y));
+      const name = this.text(x, SQUAD.y + 11, '', { face: 'menu' });
+      const tag = this.text(x, SQUAD.y + 21, '', { color: INK.dim });
+      let last: string | null | undefined;
+      return (p: LobbyPlayer | undefined) => {
+        const sheet = p ? fighterKey(p.model, p.skin) : null;
+        body.wear(sheet);
+        if (sheet && last !== undefined && !last) play('ui.confirm');
+        if (sheet !== last) body.enter(last === undefined ? i * 70 : 0);
+        last = sheet;
+        name.setText(p?.name ?? '').setTint(p ? (SKINS[p.skin] ?? SKINS[0]).dot : INK.iron);
+        const role = [p?.id === 'h' && 'criou a sala', p?.id === net.myId && 'você'].filter((s) => !!s).join('  ·  ');
+        tag.setText(p ? role : 'esperando').setTint(p ? INK.dim : INK.iron);
+      };
+    });
+    const refresh = (players: LobbyPlayer[]) => slots.forEach((show, i) => show(players[i]));
+    refresh(net.players);
+    this.bindNet(net, 'lobby', refresh);
+    return this.text(80, 45, note, { color: INK.dim });
   }
 
   private async join(code: string) {
-    this.clear();
-    this.text(70, `Entrando na sala ${code}...`);
+    this.busy(`SALA ${code}`, 'Procurando quem criou a sala');
     try {
       const net = await NetClient.join(code, this.profile);
       setNet(net);
       this.showWaiting(net);
     } catch (e) {
       this.clear();
-      this.text(50, (e as Error).message, '#b13e53');
-      this.menu = new Menu(this, UI_WIDTH / 2, 80, [
-        { label: 'TENTAR DE NOVO', action: () => void this.join(code) },
-        { label: 'VOLTAR', back: true, action: () => this.showMenu() },
-      ]);
+      this.box('NÃO DEU', (e as Error).message).setTint(INK.ember);
+      const back = () => this.showMenu();
+      this.menu(
+        CX,
+        86,
+        [
+          { label: 'TENTAR DE NOVO', action: () => void this.join(code) },
+          { label: 'VOLTAR', back: true, action: back },
+        ],
+        0,
+        { line: 14, escape: back },
+      );
     }
   }
 
   private showWaiting(net: NetClient) {
-    this.clear();
-    this.text(38, `SALA ${net.code}`, '#ffcd75', 12);
-    const list = this.text(60, '');
-    const refresh = (players: LobbyPlayer[]) => list.setText(this.roster(players, net.myId));
-    refresh(net.players);
-    this.text(122, 'Aguardando o host iniciar...', '#94b0c2', 7);
-    this.bindNet(net, 'lobby', refresh);
+    this.showRoom(net, 'Quem criou a sala começa a partida');
     this.bindNet(net, 'msg', (msg: HostMsg) => msg.t === 'start' && this.startArena('client', msg.map));
     this.bindNet(net, 'closed', (reason: string) => this.showMenu(reason));
-    this.menu = new Menu(this, UI_WIDTH / 2, 142, [{ label: 'SAIR', back: true, action: () => this.showMenu() }]);
-  }
-
-  private roster(players: LobbyPlayer[], me = 'h') {
-    return players
-      .map(
-        (p) =>
-          `${p.id === me ? '> ' : '  '}${p.name.padEnd(NAME_MAX)} ${(MODELS[p.model]?.name ?? '').padEnd(10)}` +
-          `${(SKINS[p.skin]?.name ?? '').padEnd(8)}${p.id === 'h' ? ' host' : '     '}`,
-      )
-      .concat(players.length < 2 ? ['', 'Esperando jogadores...'] : [])
-      .join('\n');
+    const leave = () => this.showMenu();
+    this.menu(CX, 164, [{ label: 'SAIR', back: true, action: leave }], 0, { escape: leave });
   }
 
   // ---------- Rede ----------
@@ -286,4 +329,3 @@ export class LobbyScene extends Phaser.Scene {
     this.scene.launch('UI');
   }
 }
-

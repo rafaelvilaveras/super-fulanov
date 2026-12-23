@@ -50,6 +50,9 @@ export const orderName = (model: number, skin: number): string | null => {
 /** Chave da folha de um modelo numa cor (ex.: 'fulanov', 'cacador-r'). Índices inválidos caem no padrão. */
 export const fighterKey = (model: number, skin: number) => `${(MODELS[model] ?? MODELS[0]).id}${(SKINS[skin] ?? SKINS[0]).suffix}`;
 
+/** A cor do time numa folha de `fighterKey` */
+export const teamColor = (sheet: string) => (SKINS.find((s) => s.suffix && sheet.endsWith(s.suffix)) ?? SKINS[0]).dot;
+
 /**
  * Armaduras da campanha (Fulanov, níveis 0 a 3). Ato 1: fuzileiro soldado, -a1, -a2, -a3 (scripts/art/soldier.mjs).
  * Ato 2: traje de mergulho fulanov-b0 (início) e as patentes -b1, -b2, -b3.

@@ -30,13 +30,6 @@ export class BootScene extends Phaser.Scene {
     rect(0xffffff, 0, 0, 2, 2);
     texture('pixel', 2, 2);
 
-    // Mira do mouse
-    rect(0xf4f4f4, 3, 0, 1, 2);
-    rect(0xf4f4f4, 3, 5, 1, 2);
-    rect(0xf4f4f4, 0, 3, 2, 1);
-    rect(0xf4f4f4, 5, 3, 2, 1);
-    texture('crosshair', 7, 7);
-
     g.destroy();
   }
 }

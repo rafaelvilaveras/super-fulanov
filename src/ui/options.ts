@@ -1,75 +1,71 @@
-// Submenu OPÇÕES (título e pausa): volumes, sangue e luz.
+// Tela OPÇÕES (título e pausa): volumes, sangue, luz e a tela dos controles.
+import type Phaser from 'phaser';
 import { applyVolumes } from '../systems/Audio';
-import { bloodLabel, getSetting, lightLabel, setSetting, toggleBlood, toggleLight, VOLUME_MAX, type VolumeKey } from '../systems/Settings';
-import Phaser from 'phaser';
-import { CONTROLS_TABLE } from './controls';
-import { Menu, TEXT_STYLE, type MenuItem } from './Menu';
+import { getSetting, setSetting, VOLUME_MAX, type VolumeKey } from '../systems/Settings';
+import { controlsScreen } from './controls';
+import { Menu, type MenuItem } from './Menu';
+import { accentOf, panel, type Screen } from './panel';
+import { write } from './type';
 
-const bar = (v: number) => '■'.repeat(v) + '□'.repeat(VOLUME_MAX - v);
-
-function volumeItem(name: string, key: VolumeKey): MenuItem {
-  const prefix = name.padEnd(8);
-  const label = () => `${prefix}${bar(getSetting(key))}`;
-  const set = (value: number) => {
-    setSetting(key, Math.min(VOLUME_MAX, Math.max(0, value)));
-    applyVolumes();
-    return label();
-  };
-  const adjust = (dir: -1 | 1) => set(getSetting(key) + dir);
-  return {
-    label: label(),
-    action: () => adjust(1),
-    adjust,
-    slider: { prefix, cells: VOLUME_MAX, get: () => getSetting(key), set },
-  };
-}
-
-/**
- * Tela CONTROLES: a tabela de teclas e VOLTAR. Devolve o Menu (destruir o menu também apaga a tabela),
- * para a cena guardar no lugar do menu atual.
- */
-export function controlsScreen(scene: Phaser.Scene, cx: number, back: () => void): Menu {
-  const style = { ...TEXT_STYLE, fontSize: '7px', strokeThickness: 2 };
-  const top = 30;
-  const texts = [
-    scene.add.text(cx, 16, 'CONTROLES', { ...TEXT_STYLE, fontSize: '10px', color: '#ffcd75' }).setOrigin(0.5),
-    ...CONTROLS_TABLE.flatMap(([action, keys], i) => [
-      scene.add.text(cx - 6, top + i * 10, action, { ...style, color: '#94b0c2' }).setOrigin(1, 0),
-      scene.add.text(cx + 6, top + i * 10, keys, { ...style, color: '#f4f4f4' }).setOrigin(0, 0),
-    ]),
-  ];
-  const menu = new Menu(scene, cx, top + CONTROLS_TABLE.length * 10 + 12, [{ label: 'VOLTAR', back: true, action: () => back() }]);
-  const destroy = menu.destroy.bind(menu);
-  menu.destroy = () => {
-    texts.forEach((t) => t.destroy());
-    destroy();
-  };
-  return menu;
-}
-
-/** Itens do submenu; `back` volta ao menu de onde veio; `controls` abre a tela CONTROLES */
-export function optionsItems(back: () => void, controls?: () => void): MenuItem[] {
-  return [
-    volumeItem('GERAL', 'volMaster'),
-    volumeItem('MÚSICA', 'volMusic'),
-    volumeItem('EFEITOS', 'volSfx'),
-    {
-      label: bloodLabel(),
-      action: () => toggleBlood(),
-      adjust: () => {
-        toggleBlood();
-        return bloodLabel();
-      },
+const volume = (label: string, key: VolumeKey): MenuItem => ({
+  label,
+  slider: {
+    cells: VOLUME_MAX,
+    get: () => getSetting(key),
+    set: (value) => {
+      setSetting(key, value);
+      applyVolumes();
     },
-    {
-      label: lightLabel(),
-      action: () => toggleLight(),
-      adjust: () => {
-        toggleLight();
-        return lightLabel();
-      },
-    },
-    ...(controls ? [{ label: 'CONTROLES', action: controls }] : []),
-    { label: 'VOLTAR', back: true, action: back },
-  ];
+  },
+});
+const toggle = (label: string, key: 'blood' | 'light', [on, off]: [string, string]): MenuItem => ({
+  label,
+  value: () => (getSetting(key) ? on : off),
+  turn: () => setSetting(key, !getSetting(key)),
+});
+
+const LINE = 12;
+const WIDTH = 158;
+
+/** As opções num quadro com o canto em (x, y); `back` volta ao menu de onde vieram; `wide` = abriu ou fechou uma tela inteira */
+export function optionsScreen(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  act: number,
+  back: () => void,
+  wide: (on: boolean) => void = () => {},
+): Screen {
+  const accent = accentOf(act);
+  let parts: { destroy(): void }[] = [];
+  const clear = () => {
+    for (const o of parts) o.destroy();
+    parts = [];
+  };
+  const main = (selected = 0) => {
+    clear();
+    wide(false);
+    const items: MenuItem[] = [
+      volume('GERAL', 'volMaster'),
+      volume('MÚSICA', 'volMusic'),
+      volume('EFEITOS', 'volSfx'),
+      toggle('SANGUE', 'blood', ['LIGADO', 'DESLIGADO']),
+      toggle('LUZ', 'light', ['COMPLETA', 'SIMPLES']),
+      { label: 'CONTROLES', action: controls },
+      { label: 'VOLTAR', back: true, action: back },
+    ];
+    parts = [
+      panel(scene, x, y, WIDTH + 30, items.length * LINE + 20, act),
+      write(scene, x + 20, y + 7, 'OPÇÕES', { color: accent }),
+      new Menu(scene, x + 20, y + 19, items, selected, { accent, line: LINE, width: WIDTH, escape: back }),
+    ];
+  };
+  const controls = () => {
+    clear();
+    wide(true);
+    parts = [controlsScreen(scene, act, () => main(5))];
+  };
+  main();
+  return { destroy: clear };
 }
+export const OPTIONS_SIZE = [WIDTH + 30, 7 * LINE + 20] as const;

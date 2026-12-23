@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { aimed, effectOf, showEffect, type Effect } from '../art/effects';
 import { HEAT, type Heat } from '../art/heat';
-import { ZOOM } from '../config';
+import { INK, type Face } from '../ui/type';
 import { OVERLAY_DEPTH, SHOT_DEPTH } from './Lighting';
 import { PixelFx } from './PixelFx';
 
@@ -287,12 +287,10 @@ export class Fx {
   }
 
   /** Texto curto subindo e sumindo (item pego, dano) */
-  popText(x: number, y: number, text: string, color = '#f4f4f4') {
-    const t = this.scene.add
-      .text(x, y, text, { fontFamily: 'monospace', fontSize: '14px', color, stroke: '#1a1c2c', strokeThickness: 4, resolution: ZOOM })
-      .setOrigin(0.5)
-      .setDepth(OVERLAY_DEPTH);
-    this.scene.tweens.add({ targets: t, y: y - 24, alpha: 0, delay: 300, duration: 600, onComplete: () => t.destroy() });
+  popText(x: number, y: number, text: string, color: number = INK.bone, face: Face = 'texto') {
+    const t = this.scene.add.bitmapText(x, y, face, text).setOrigin(0.5).setDepth(OVERLAY_DEPTH).setTint(color);
+    this.scene.tweens.add({ targets: t, y: y - 24, duration: 900, ease: 'Cubic.easeOut' });
+    this.scene.tweens.add({ targets: t, alpha: 0, delay: 500, duration: 400, onComplete: () => t.destroy() });
   }
 }
 

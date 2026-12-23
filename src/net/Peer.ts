@@ -206,7 +206,7 @@ export class NetClient extends Phaser.Events.EventEmitter {
   ) {
     super();
     conn.on('data', (data) => this.receive(data as HostMsg));
-    conn.on('close', () => this.fail('O host saiu da partida'));
+    conn.on('close', () => this.fail('Quem criou a sala saiu da partida'));
     peer.on('error', (err) => this.fail(errorText(err.type)));
   }
 
@@ -216,7 +216,7 @@ export class NetClient extends Phaser.Events.EventEmitter {
     return new Promise((resolve, reject) => {
       const peer = makePeer();
       let settled = false;
-      const timer = window.setTimeout(() => fail('O host não respondeu'), CONNECT_TIMEOUT_MS);
+      const timer = window.setTimeout(() => fail('Quem criou a sala não respondeu'), CONNECT_TIMEOUT_MS);
       const fail = (reason: string) => {
         if (settled) return;
         settled = true;

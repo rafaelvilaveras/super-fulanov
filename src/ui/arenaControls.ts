@@ -1,19 +1,11 @@
 import Phaser from 'phaser';
-import { OVERLAY_DEPTH } from '../systems/Lighting';
 
-/** Troca o cursor por uma mira no mundo. Retorna a função que reposiciona a mira (chamar no update). */
+/** Esconde o cursor durante o jogo: quem mostra a mira é o HUD (ui/Crosshair.ts) */
 export function setupMouseAim(scene: Phaser.Scene) {
-  const crosshair = scene.add.image(0, 0, 'crosshair').setDepth(OVERLAY_DEPTH);
   scene.input.mouse?.disableContextMenu();
   scene.input.setDefaultCursor('none');
   scene.events.on(Phaser.Scenes.Events.RESUME, () => scene.input.setDefaultCursor('none'));
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.input.setDefaultCursor('default'));
-
-  return () => {
-    const pointer = scene.input.activePointer;
-    const world = scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    crosshair.setPosition(Math.round(world.x), Math.round(world.y));
-  };
 }
 
 /**

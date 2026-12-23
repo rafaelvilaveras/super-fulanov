@@ -6,7 +6,7 @@ import type { Hit, Target } from '../combat/types';
 import { VisualRenderer, type Visual } from '../combat/visuals';
 import { ARENA_ZOOM } from '../config';
 import { ITEMS, POWERS } from '../data/items';
-import { arenaKey } from '../data/rooms';
+import { arenaKey, mapName } from '../data/rooms';
 import { WEAPONS, type WeaponId } from '../data/weapons';
 import { Dummy } from '../entities/Dummy';
 import { addTorch, JumpPad } from '../entities/LevelProps';
@@ -45,10 +45,11 @@ import { Minimap, type MapDot } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, type Area } from '../systems/Rooms';
 import { arenaGuns, sceneSounds } from '../systems/SoundCast';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
-import { bindHud, FEED, HUD_MATCH, type HudMatch } from '../ui/hud';
+import { bindHud, FEED, type FeedLine, HUD_MATCH, type HudMatch } from '../ui/hud';
 import { backToTitle } from './PauseScene';
 import type { ScoreData } from './ScoreScene';
-import { TOAST } from './UIScene';
+import { HIT_MARK } from '../ui/Crosshair';
+import { TOAST } from '../ui/Toasts';
 
 /** Todo mundo nasce com a Metralhadora (100 balas, na mão) e a Serra de reserva */
 const START_WEAPONS: WeaponId[] = ['mg', 'pistol'];
@@ -111,7 +112,6 @@ export class ArenaScene extends Phaser.Scene {
   private pickups: Pickup[] = [];
   private spawnPoints: Phaser.Math.Vector2[] = [];
   private ground!: Phaser.Tilemaps.TilemapLayer;
-  private updateAim!: () => void;
   private minimap!: Minimap;
 
   private timeLeft = 0;
@@ -190,7 +190,7 @@ export class ArenaScene extends Phaser.Scene {
     this.registry.set(HUD_MATCH, null);
     this.pushMatchHud();
 
-    this.updateAim = setupMouseAim(this);
+    setupMouseAim(this);
     setupPause(this, () => !this.ended, this.mode !== 'solo');
 
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
@@ -204,7 +204,7 @@ export class ArenaScene extends Phaser.Scene {
       this.mode === 'solo'
         ? 'Pegue armas, vida e armadura; os itens voltam com o tempo'
         : `Primeiro a ${FRAG_LIMIT} frags vence · TAB mostra o placar`;
-    this.time.delayedCall(300, () => this.game.events.emit(TOAST, 'ARENA', hint));
+    this.time.delayedCall(300, () => this.game.events.emit(TOAST, mapName(this.mapKey), hint));
   }
 
   update(_time: number, delta: number) {
@@ -215,7 +215,6 @@ export class ArenaScene extends Phaser.Scene {
 
     if (this.client) this.updateClient(local, delta);
     else this.updateSim(local, delta);
-    this.updateAim();
     this.minimap.update(delta, this.me, this.mapDots());
   }
 
@@ -689,7 +688,9 @@ export class ArenaScene extends Phaser.Scene {
         return;
       case 'hitmark':
         // O golpe comum já soa no sangue (visual)
-        if (e.to === this.myId && e.head) play('hit.skull');
+        if (e.to !== this.myId) return;
+        if (e.head) play('hit.skull');
+        this.game.events.emit(HIT_MARK, { head: !!e.head });
         return;
       case 'left':
         this.game.events.emit(FEED, `${this.nameOf(e.id)} saiu`);
@@ -713,6 +714,12 @@ export class ArenaScene extends Phaser.Scene {
     return dots;
   }
 
+  /** Folha da roupa de um jogador (o retrato no placar) */
+  private sheetOf(id: PlayerId) {
+    const lp = this.roster.find((p) => p.id === id);
+    return fighterKey(lp?.model ?? 0, lp?.skin ?? 0);
+  }
+
   private nameOf(id: PlayerId) {
     if (id === this.myId) return 'Você';
     return this.roster.find((p) => p.id === id)?.name ?? '?';
@@ -722,10 +729,14 @@ export class ArenaScene extends Phaser.Scene {
     if (this.mode === 'solo') return;
     const fall = weapon === 'fall';
     const w = fall ? 'queda' : weapon in WEAPONS ? WEAPONS[weapon as WeaponId].name : '';
-    const text = killer
-      ? `${this.nameOf(killer)} > ${this.nameOf(victim)} (${w})`
-      : `${this.nameOf(victim)} ${fall ? 'caiu no abismo' : 'se explodiu'}`;
-    this.game.events.emit(FEED, text);
+    const line: FeedLine =
+      killer && weapon in WEAPONS
+        ? { killer: this.nameOf(killer), weapon: weapon as WeaponId, victim: this.nameOf(victim), mine: killer === this.myId ? 'kill' : victim === this.myId ? 'death' : undefined }
+        : killer
+          ? `${this.nameOf(killer)} jogou ${this.nameOf(victim)} no abismo`
+          : `${this.nameOf(victim)} ${fall ? 'caiu no abismo' : 'se explodiu'}`;
+    this.game.events.emit(FEED, line);
+    if (killer === this.myId) this.game.events.emit(HIT_MARK, { died: true });
     if (victim === this.myId) {
       const by = killer ? `${this.nameOf(killer)} · ${w}` : fall ? 'Caiu no abismo' : 'Sua própria explosão';
       this.game.events.emit(TOAST, 'VOCÊ MORREU', `${by} · renasce em ${RESPAWN_MS / 1000} s`);
@@ -741,7 +752,7 @@ export class ArenaScene extends Phaser.Scene {
       timeLeft: Math.max(0, Math.ceil(this.timeLeft / 1000)),
       fragLimit: FRAG_LIMIT,
       me: this.myId,
-      rows: [...this.scores.values()].map((s) => ({ ...s, name: this.nameOf(s.id) })),
+      rows: [...this.scores.values()].map((s) => ({ ...s, name: this.nameOf(s.id), sheet: this.sheetOf(s.id) })),
     };
     this.registry.set(HUD_MATCH, hud);
   }
@@ -750,7 +761,7 @@ export class ArenaScene extends Phaser.Scene {
     play('toll');
     const host = this.host;
     const data: ScoreData = {
-      scores: scores.map((s) => ({ ...s, name: this.nameOf(s.id) })),
+      scores: scores.map((s) => ({ ...s, name: this.nameOf(s.id), sheet: this.sheetOf(s.id) })),
       me: this.myId,
       host: !!host,
       rematch: host

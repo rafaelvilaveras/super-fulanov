@@ -2,6 +2,8 @@ import type Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
 import type { Hit, Target } from '../combat/types';
 import type { Player } from '../entities/Player';
+import { HIT_MARK, type HitMark } from '../ui/Crosshair';
+import { HEARTBEAT } from '../ui/hud';
 import { play } from './Audio';
 import { wireBody } from './BodySounds';
 import type { Fx } from './Fx';
@@ -23,7 +25,10 @@ export function wireJuice(scene: Phaser.Scene, combat: Combat | null, fx: Fx, pl
     const { hp, maxHp } = player.vitals;
     const left = hp / (maxHp * LOW_HP);
     const weak = player.alive && left <= 1;
-    if (weak) play('heartbeat');
+    if (weak) {
+      play('heartbeat');
+      scene.game.events.emit(HEARTBEAT);
+    }
     scene.time.delayedCall(weak ? BEAT_MS[0] + (BEAT_MS[1] - BEAT_MS[0]) * left : 300, beat);
   };
   beat();
@@ -32,6 +37,7 @@ export function wireJuice(scene: Phaser.Scene, combat: Combat | null, fx: Fx, pl
   // Quem não sangra explode ao morrer; a morte de jogadores, no PvP, é tratada pela arena.
   combat?.on('hit', (target: Target, hit: Hit, died: boolean) => {
     if (target === player || hit.attacker !== player) return;
+    scene.game.events.emit(HIT_MARK, { died, head: !!hit.head } satisfies HitMark);
     const at = target.body.center;
     if (hit.head) play('hit.skull', at);
     if (!died || target.blood !== undefined) return;

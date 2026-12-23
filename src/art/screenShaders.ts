@@ -165,3 +165,118 @@ void main() {
   gl_FragColor = vec4(uWater > .5 ? abyss(p) : embers(p), 1.);
 }
 `;
+
+/** O eclipse do título: centro e raio (px) e a linha do mar; as mesmas medidas de scripts/art/cover.mjs */
+export const ECLIPSE = { x: 478, y: 116, r: 42, sea: 262 } as const;
+
+/**
+ * Céu e mar da tela de título: o sol negro entre nuvens que passam, a trilha de luz na água e, no fundo dela, o brilho da
+ * cidade afogada. Para quem venceu o jogo (`uDawn`), o sol de volta, ao amanhecer.
+ */
+export const TITLE_FRAGMENT = `${HEAD}
+uniform float uDawn;
+// Quantos px o céu anda para o lado (acompanha o mouse)
+uniform float uShift;
+const vec2 SUN = vec2(${ECLIPSE.x}., ${ECLIPSE.y}.);
+const float R = ${ECLIPSE.r}.;
+const float SEA = ${ECLIPSE.sea}.;
+
+float fbm(vec2 p) {
+  float v = 0.;
+  float a = .5;
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.; a *= .5; }
+  return v / .9375;
+}
+vec3 mixed(vec3 a, vec3 b, float from, float to, float v) { return mix(a, b, clamp((v - from) / (to - from), 0., 1.)); }
+// Do breu à luz do sol, em degraus com pontilhado
+vec3 ramp(float v, float grain) {
+  v = clamp(floor(clamp(v, .01, .99) * 17. + grain - .5 + .5) / 17., 0., 1.);
+  vec3 night = mixed(vec3(.022, .01, .03), vec3(.1, .026, .058), 0., .16, v);
+  night = mixed(night, vec3(.25, .058, .085), .16, .32, v);
+  night = mixed(night, vec3(.44, .105, .095), .32, .48, v);
+  night = mixed(night, vec3(.68, .22, .11), .48, .62, v);
+  night = mixed(night, vec3(.92, .45, .18), .62, .76, v);
+  night = mixed(night, vec3(1., .74, .38), .76, .88, v);
+  night = mixed(night, vec3(1., .95, .78), .88, 1., v);
+  if (uDawn < .5) return night;
+  vec3 dawn = mixed(vec3(.09, .06, .15), vec3(.2, .13, .27), 0., .16, v);
+  dawn = mixed(dawn, vec3(.38, .21, .34), .16, .32, v);
+  dawn = mixed(dawn, vec3(.61, .33, .38), .32, .48, v);
+  dawn = mixed(dawn, vec3(.83, .5, .4), .48, .62, v);
+  dawn = mixed(dawn, vec3(.96, .72, .47), .62, .76, v);
+  dawn = mixed(dawn, vec3(1., .88, .64), .76, .88, v);
+  return mixed(dawn, vec3(1., .98, .88), .88, 1., v);
+}
+
+// Força da luz do sol em volta dele
+float halo(vec2 p) {
+  vec2 off = p - SUN;
+  float d = length(off);
+  vec2 dir = off / max(d, 1.);
+  float flare = .55 + .9 * noise(dir * 2.4 + vec2(uTime * .06, 4.));
+  float streak = noise(dir * 8. + vec2(7., uTime * .035)) * noise(dir * 17. + uTime * .02);
+  float out0 = max(0., d - R);
+  return exp(-out0 / (15. * flare)) * .62 + exp(-out0 / 92.) * .36 + streak * streak * exp(-out0 / 70.) * 1.5;
+}
+float sky(vec2 p) {
+  float d = length(p - SUN);
+  // Nuvens esticadas, que se torcem devagar
+  vec2 q = vec2(p.x * .0062 + uTime * .0055, p.y * .021);
+  float warp = fbm(q * 1.4 + vec2(5., uTime * .008));
+  float cloud = fbm(q * vec2(1., 1.25) + warp * 1.5);
+  float thick = smoothstep(.46, .72, cloud);
+  float lining = exp(-pow((cloud - .5) / .035, 2.));
+  float near = exp(-max(0., d - R) / 110.);
+  float v = .13 + .2 * smoothstep(-20., SEA, p.y) + (cloud - .5) * .1;
+  float light = halo(p) * (uDawn > .5 ? .8 : 1.);
+  if (uDawn > .5) v += .16 + .12 * smoothstep(60., SEA, p.y);
+  v += light * (1. - thick * .5) + lining * near * .2;
+  v -= thick * (.05 + .1 * near);
+  if (d < R) {
+    if (uDawn > .5) v = .97 - thick * .2;
+    else {
+      // Disco negro, com o fio de fogo na beira
+      v = d > R - 1.6 ? .93 : .015 + .02 * smoothstep(R - 12., R, d);
+      v = mix(v, .2, thick * .35);
+    }
+  }
+  return v;
+}
+float water(vec2 p, float grain) {
+  float y = p.y - SEA;
+  float near = y / (SIZE.y - SEA);
+  // Ondas: longas e juntas no horizonte, largas perto de quem olha
+  float wide = 9. + near * 62.;
+  float tall = 1.7 + near * 11.;
+  vec2 q = vec2(p.x / wide, y / tall);
+  float wave = noise(q + vec2(uTime * .22, -uTime * .5)) * .6 + noise(q * vec2(2.3, 1.9) + vec2(-uTime * .34, uTime * .2)) * .4;
+  float crest = smoothstep(.5, .74, wave);
+  float side = (p.x - SUN.x) / (17. + near * 120.);
+  float path = exp(-side * side);
+  float v = .1 + .07 * (1. - near) + crest * (.05 + .05 * near);
+  v += path * (.1 + smoothstep(.4, .62, wave) * (.62 - near * .3));
+  if (uDawn > .5) v += .1;
+  // Linha do horizonte
+  if (y < 1.5) v += .1;
+  return v;
+}
+void main() {
+  vec2 p = floor(vec2(outTexCoord.x, 1. - outTexCoord.y) * SIZE);
+  p.x += floor(uShift);
+  float grain = dither(p);
+  vec3 c = ramp(p.y < SEA ? sky(p) : water(p, grain), grain);
+  if (p.y >= SEA) {
+    // A cidade afogada ainda acesa, lá embaixo
+    float lamps = 0.;
+    for (int i = 0; i < 5; i++) {
+      float n = float(i);
+      vec2 at = vec2(70. + n * 79. + hash(vec2(n, 3.)) * 40., SEA + 34. + hash(vec2(n, 8.)) * 50.);
+      vec2 off = (p - at + vec2(sin(p.y * .5 + uTime * 1.4 + n) * 2.5, 0.)) / vec2(34., 12.);
+      lamps += exp(-dot(off, off)) * (.62 + .38 * sin(uTime * (.4 + n * .11) + n * 2.));
+    }
+    lamps = floor(lamps * 7. + grain) / 7. * (1. - uDawn * .7);
+    c += vec3(.02, .2, .2) * lamps;
+  }
+  gl_FragColor = vec4(c, 1.);
+}
+`;

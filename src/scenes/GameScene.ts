@@ -57,7 +57,8 @@ import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
 import { inAct, MAGIC, setWeaponAct, WEAPON_LEVEL_MULT, weaponName, type WeaponId } from '../data/weapons';
 import type { PassageData } from './PassageScene';
-import { TOAST } from './UIScene';
+import { TOAST } from '../ui/Toasts';
+import { INK } from '../ui/type';
 
 /** Invencibilidade depois de levar tiro, só na campanha (no PvP não vale) */
 const HIT_GRACE_MS = 500;
@@ -76,7 +77,7 @@ export class GameScene extends Phaser.Scene {
   private combat!: Combat;
   private controls!: Input;
   private roomKey = '';
-  private minimap!: Minimap;
+  private minimap: Minimap | null = null;
   private level!: Level;
   private transitioning = false;
   /** Câmera mostrando o que uma alavanca/olho rúnico abriu: o jogo fica congelado */
@@ -88,7 +89,6 @@ export class GameScene extends Phaser.Scene {
   private pixelLight: PixelLight | null = null;
   /** Quanto a câmera olha acima dos pés do jogador */
   private lookUp = 0;
-  private updateAim!: () => void;
   private enemies!: Phaser.Physics.Arcade.Group;
   private ambience!: Ambience;
   private cinema!: Cinema;
@@ -107,6 +107,8 @@ export class GameScene extends Phaser.Scene {
 
   create(data: Partial<RoomTarget>) {
     const target: RoomTarget = data.room ? (data as RoomTarget) : START;
+    // A cena é reaproveitada: o mapa da fase anterior já foi destruído
+    this.minimap = null;
     // Primeira entrada no Ato 2: perde armas e upgrades (antes de criar o jogador); a queda é contada pela PassageScene
     enterRoomAct(this.registry, target.room);
     // Ato 2: as armas viram magias (nomes, desenhos e números); fora da campanha volta tudo ao Ato 1
@@ -240,6 +242,7 @@ export class GameScene extends Phaser.Scene {
             },
             unveil: (at, instant) => {
               backdrop.unveil(at, instant);
+              this.minimap?.repaint();
               this.pixelLight?.kindle(at);
               this.pixelLight?.refreshRock();
             },
@@ -317,6 +320,8 @@ export class GameScene extends Phaser.Scene {
     this.minimap = new Minimap(this, target.room, {
       explored: (key, size) => getExplored(this.registry, key, size),
       worldStart: target.room, // fases contínuas: o mapa mostra só a fase atual
+      veiled: (cell) => !!backdrop?.veiled(cell),
+      gates: () => this.level.barriers,
     });
 
     // Portas
@@ -329,7 +334,7 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    this.updateAim = setupMouseAim(this);
+    setupMouseAim(this);
     setupPause(this, () => !this.transitioning && !this.player.dead);
 
     // F9: apaga o save e recomeça do zero
@@ -359,8 +364,7 @@ export class GameScene extends Phaser.Scene {
     this.level.update(delta);
     this.combat.update();
     this.cinema.update(delta);
-    this.updateAim();
-    this.minimap.update(delta, this.player, [{ x: this.player.x, y: this.player.y, color: 0xffcd75, me: true }]);
+    this.minimap?.update(delta, this.player, [{ x: this.player.x, y: this.player.y, color: 0xa89c90, me: true }]);
     this.updateMusic(delta);
   }
 
@@ -385,7 +389,7 @@ export class GameScene extends Phaser.Scene {
       item.setAvailable(false);
       onTake?.();
       play(itemSound(item.def));
-      this.fx.popText(item.x, item.y - 10, itemName(item.def), '#ffcd75');
+      this.fx.popText(item.x, item.y - 10, itemName(item.def), INK.gold);
     });
   }
 
@@ -498,11 +502,11 @@ export class GameScene extends Phaser.Scene {
     } satisfies PassageData);
   }
 
-  /** Morte: congela, tinge de vermelho e abre o game over. */
+  /** Morte: tudo congela, o corpo cai e abre o game over. */
   private onPlayerDied() {
     this.transitioning = true;
     this.physics.pause();
-    this.player.setAlpha(1).setTint(0xb13e53).setTintMode(Phaser.TintModes.FILL);
+    this.player.collapse(true);
     this.cameras.main.shake(250, 0.012);
     this.time.delayedCall(700, () => this.scene.launch('GameOver'));
   }

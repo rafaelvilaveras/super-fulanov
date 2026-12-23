@@ -56,8 +56,12 @@ export class BossHud {
     this.bar = scene.add.graphics();
     this.name = write(scene, UI_WIDTH / 2, BAR.y - 6, '', { align: 0.5 });
     this.rules = scene.add.graphics().setDepth(2);
-    this.title = write(scene, UI_WIDTH / 2, 0, '', { face: 'titulo', align: 0.5 }).setDepth(2).setAlpha(0);
-    this.line = write(scene, UI_WIDTH / 2, 0, '', { align: 0.5 }).setDepth(2).setAlpha(0);
+    this.title = write(scene, UI_WIDTH / 2, 0, '', { face: 'titulo', align: 0.5 })
+      .setDepth(2)
+      .setAlpha(0);
+    this.line = write(scene, UI_WIDTH / 2, 0, '', { align: 0.5 })
+      .setDepth(2)
+      .setAlpha(0);
     [this.titleY, this.lineY] = [this.title.y, this.line.y];
     const { events } = scene.game;
     events.on(CINEMA, this.roll, this).on(CARD, this.deal, this);
@@ -75,8 +79,14 @@ export class BossHud {
   private deal(card: Card) {
     this.card = { ...card, t: 0 };
     const y = CARD_Y[card.place ? 'place' : 'boss'];
-    this.title.setText(card.title).setTint(card.color).setY(this.titleY + y);
-    this.line.setText(card.line).setTint(INK.bone).setY(this.lineY + y + 16.5);
+    this.title
+      .setText(card.title)
+      .setTint(card.color)
+      .setY(this.titleY + y);
+    this.line
+      .setText(card.line)
+      .setTint(INK.bone)
+      .setY(this.lineY + y + 16.5);
   }
 
   update(delta: number) {
