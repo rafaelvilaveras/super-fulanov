@@ -40,6 +40,15 @@ const camo = (p) => {
 };
 const pano = { k: 1.6, bump: [0.3, 0.55], paint: camo };
 
+/** Elmo fechado da armadura III, com o rosto para +x */
+export function closedHelm(m) {
+  m.part('elmo', { k: 0.8 }, (g) => g.ball([-0.1, -0.5, 0], [4, 3.9, 3.8]).ball([1.6, 2, 0], [2.4, 1.9, 2.4]));
+  m.part('placa2', { k: 0.4 }, (g) => g.ball([-0.4, 0.9, 3.2], [1.5, 1.7, 0.9]).box([2.9, 2.6, 0], [1.1, 0.9, 1.5], 0.4));
+  m.part('luz', {}, (g) => g.box([3.1, -0.3, 0], [1.05, 0.75, 2.7], 0.35));
+  m.part('placa2', {}, (g) => g.box([-0.6, -4.2, 0], [2.6, 0.5, 0.6], 0.3));
+  m.spot([-1.2, -2.6, 3.6], CIANO);
+}
+
 function body(m, R, t) {
   const { N, F, U } = R;
   // ---------- pernas ----------
@@ -165,14 +174,7 @@ function body(m, R, t) {
       m.part('metal', {}, (g) => g.cyl([-0.4, -2.2, 3.4], [1.9, -2.2, 3.4], 0.65));
       m.spot([2.2, -2.3, 4], 0xfff2c0);
     }
-  } else {
-    // elmo fechado
-    m.part('elmo', { k: 0.8 }, (g) => g.ball([-0.1, -0.5, 0], [4, 3.9, 3.8]).ball([1.6, 2, 0], [2.4, 1.9, 2.4]));
-    m.part('placa2', { k: 0.4 }, (g) => g.ball([-0.4, 0.9, 3.2], [1.5, 1.7, 0.9]).box([2.9, 2.6, 0], [1.1, 0.9, 1.5], 0.4));
-    m.part('luz', {}, (g) => g.box([3.1, -0.3, 0], [1.05, 0.75, 2.7], 0.35));
-    m.part('placa2', {}, (g) => g.box([-0.6, -4.2, 0], [2.6, 0.5, 0.6], 0.3));
-    m.spot([-1.2, -2.6, 3.6], CIANO);
-  }
+  } else closedHelm(m);
   m.pop();
   // lenço vermelho: marca do herói
   if (t < 3) {

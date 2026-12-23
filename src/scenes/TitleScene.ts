@@ -12,7 +12,9 @@ import { CAMPAIGN, mapName, START } from '../data/rooms';
 import { controlsScreen, optionsItems } from '../ui/options';
 import { initState } from '../systems/State';
 import { codeFromUrl } from '../net/Peer';
+import type { RoomTarget } from '../systems/Rooms';
 import { addVersionLabel, Menu, TEXT_STYLE, type MenuItem } from '../ui/Menu';
+import type { PassageData } from './PassageScene';
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -60,10 +62,12 @@ export class TitleScene extends Phaser.Scene {
       .play(`${sheet}-idle`);
     new ArmRig(this, sheet).setDepth(1).setVisible(true).setWeapon('shotgun').follow(hero, 0.35);
 
-    const start = () => {
-      this.scene.start('Game', initState(this.registry));
-      this.scene.launch('UI');
+    // Entra no jogo pela PassageScene: a tela queima (ou alaga) e se abre na fase
+    const enter = (to: RoomTarget) => {
+      menu.destroy();
+      this.scene.launch('Passage', { to } satisfies PassageData);
     };
+    const start = () => enter(initState(this.registry));
     // Save de uma versão antiga do jogo: não dá para continuar dele (avisa uma vez)
     if (takeDiscardNotice()) {
       this.add
@@ -150,8 +154,7 @@ export class TitleScene extends Phaser.Scene {
     };
     const play = (room: string) => {
       initState(this.registry);
-      this.scene.start('Game', { room, spawn: 'start' });
-      this.scene.launch('UI');
+      enter({ room, spawn: 'start' });
     };
     const options = () => {
       menu.destroy();

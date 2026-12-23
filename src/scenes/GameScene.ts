@@ -17,13 +17,13 @@ import { airOf, Ambience } from '../systems/Ambience';
 import { play, setMusicIntensity, startMusic } from '../systems/Audio';
 import { Fx } from '../systems/Fx';
 import { wireJuice } from '../systems/Juice';
-import { Input } from '../systems/Input';
+import { Input, NO_INPUT, type InputState } from '../systems/Input';
 import { setupCheats } from '../systems/Cheats';
 import { campaignArsenal, enemyId, Level } from '../systems/Level';
 import { DARKNESS, Lighting, type Lights } from '../systems/Lighting';
 import { Backdrop } from '../systems/Backdrop';
 import { Beacon } from '../systems/Beacon';
-import { Cinema } from '../systems/Cinema';
+import { Cinema, CINEMA } from '../systems/Cinema';
 import { PixelLight } from '../systems/PixelLight';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
@@ -52,10 +52,11 @@ import {
   setMaxHp,
 } from '../systems/State';
 import { loadScene, sceneData } from '../art/scenes';
-import { WEAPON_IDS } from '../art/sprites';
+import { WEAPON_IDS, weaponTexture } from '../art/sprites';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
 import { inAct, MAGIC, setWeaponAct, WEAPON_LEVEL_MULT, weaponName, type WeaponId } from '../data/weapons';
+import type { PassageData } from './PassageScene';
 import { TOAST } from './UIScene';
 
 /** Invencibilidade depois de levar tiro, só na campanha (no PvP não vale) */
@@ -80,6 +81,8 @@ export class GameScene extends Phaser.Scene {
   private transitioning = false;
   /** Câmera mostrando o que uma alavanca/olho rúnico abriu: o jogo fica congelado */
   private revealing = false;
+  /** Fase vencida: ele segue correndo sozinho para fora enquanto a tela se fecha */
+  private leaving: InputState | null = null;
   private lighting!: Lights;
   /** Luz por pixel (só nas fases com cenário desenhado) */
   private pixelLight: PixelLight | null = null;
@@ -104,8 +107,8 @@ export class GameScene extends Phaser.Scene {
 
   create(data: Partial<RoomTarget>) {
     const target: RoomTarget = data.room ? (data as RoomTarget) : START;
-    // Primeira entrada no Ato 2: perde armas e upgrades (antes de criar o jogador) e mostra o texto da queda
-    const actStart = enterRoomAct(this.registry, target.room);
+    // Primeira entrada no Ato 2: perde armas e upgrades (antes de criar o jogador); a queda é contada pela PassageScene
+    enterRoomAct(this.registry, target.room);
     // Ato 2: as armas viram magias (nomes, desenhos e números); fora da campanha volta tudo ao Ato 1
     const act = actOf(target.room);
     setWeaponAct(act);
@@ -127,6 +130,7 @@ export class GameScene extends Phaser.Scene {
     this.roomKey = target.room;
     this.transitioning = false;
     this.revealing = false;
+    this.leaving = null;
     this.lighting = lighting;
 
     // Estações de save (criadas antes do jogador para ficarem atrás dele)
@@ -341,16 +345,6 @@ export class GameScene extends Phaser.Scene {
       .startFollow(this.player, true, 0.15, 0.15, 0, this.lookUp)
       .setDeadzone(48, 32);
     fadeInRoom(this);
-    if (actStart) {
-      this.transitioning = true;
-      this.physics.pause();
-      this.scene.launch('ActIntro', {
-        done: () => {
-          this.transitioning = false;
-          this.physics.resume();
-        },
-      });
-    }
     if (scenery?.look.weather) new Weather(this, this.fx, scenery.look.weather, ground, scenery.open, () => this.pixelLight?.pools ?? []);
     const flames = scenery?.flames.filter(([, , kind]) => kind === 1).map(([x, y]) => ({ x, y }));
     this.ambience = new Ambience(this, target.room, room, () => this.player.body.center, { flames, falls: backdrop?.cascades });
@@ -359,6 +353,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    if (this.leaving) this.player.update(this.leaving, delta);
     if (this.transitioning || this.revealing) return;
     this.player.update(this.controls.read(this.player), delta);
     this.level.update(delta);
@@ -477,16 +472,30 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Chegou à saída: salva já no começo da próxima fase (continuar cai lá) e abre a tela de fim
-   * de fase com as estatísticas. Sem próxima fase, a tela leva de volta ao título.
+   * Chegou à saída: salva já no começo da próxima fase (continuar cai lá) e passa a vez à PassageScene, que fecha a tela
+   * enquanto ele corre para fora. Sem próxima fase, é o fim do jogo.
    */
   private finishLevel(to: string) {
+    if (this.transitioning) return;
     this.transitioning = true;
-    this.physics.pause();
-    play('toll');
+    const { player } = this;
+    const side = player.x < this.physics.world.bounds.centerX ? -1 : 1;
+    this.leaving = { ...NO_INPUT, moveX: side, aim: side > 0 ? 0.1 : Math.PI - 0.1 };
+    // Ninguém mais o alcança
+    this.combat.targets.delete(player);
+    this.combat.hush();
+    for (const e of this.enemies.getChildren()) {
+      e.setActive(false);
+      (e.body as Phaser.Physics.Arcade.Body).enable = false;
+    }
+    this.game.events.emit(CINEMA, true);
     if (to) saveGame(this.registry, to, 'start');
     else markGameCleared(); // venceu o jogo: o título oferece o NOVO JOGO+
-    this.scene.launch('LevelEnd', { room: this.roomKey, to, stats: this.level.stats() });
+    const { current } = player.arsenal;
+    this.scene.launch('Passage', {
+      to: { room: to, spawn: 'start' },
+      done: { room: this.roomKey, stats: this.level.stats(), side, hero: { sheet: player.texture.key, weapon: weaponTexture(current, player.arsenal.levelOf(current)) } },
+    } satisfies PassageData);
   }
 
   /** Morte: congela, tinge de vermelho e abre o game over. */

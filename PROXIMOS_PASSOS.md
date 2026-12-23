@@ -22,8 +22,10 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 6. Planta, cenário e luz das outras 6 fases do Ato 1: prontos (2026-12-22), aguardando teste. Fase nova: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/rooms/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes <fase>`, `pnpm check:maps <fase>` (vale sozinho: já conta com o que as fases anteriores dão).
 7. Os 7 monstros do Ato 2 (2026-12-22) e os chefes na ordem nova, com cenas de passagem e IA refeita (2026-12-23): prontos, aguardando teste. Inclui os pedidos "nova ordem das formas" e "revisitar a IA dos chefes".
 8. Planta, cenário e água do Ato 2: Porto, Canais, Mercado, Farol, Cisternas e Palácio prontos (2026-12-23), aguardando teste. **Falta a Fenda**; depois arenas, treino, título, telas e HUD.
-9. **Animação de passagem** de uma fase da campanha para a outra (pedido em 2026-12-23).
-10. **Alternativas para o PvP** (pedido em 2026-12-23, para depois de tudo): sem custo e que funcionem em redes corporativas; sem TURN.
+9. **Animação de passagem** de uma fase da campanha para a outra (pedido em 2026-12-23): pronta, aguardando teste. "Fase" podia ser também a forma do chefe: as duas têm cena.
+10. **HUD e treino** (pedidos em 2026-12-23): melhorar o HUD; no treino, uma opção à vista para liberar as armas do Ato 2 e escolher o nível (Mk I/II/III).
+11. **Armas do MARINE** (pedido em 2026-12-23, por último): texturas mais próximas das do universo de Warhammer 40k.
+12. **Alternativas para o PvP** (pedido em 2026-12-23, para depois de tudo): sem custo e que funcionem em redes corporativas; sem TURN.
 
 Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.
 

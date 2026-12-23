@@ -44,7 +44,11 @@ export class ArmRig {
 
   /** `level`: nível de upgrade (muda só o desenho) */
   setWeapon(id: WeaponId, level = 0) {
-    this.weapon = weaponTexture(id, level);
+    return this.hold(weaponTexture(id, level));
+  }
+  /** A arma pelo nome do desenho (art/sprites.ts: weaponTexture) */
+  hold(weapon: string) {
+    this.weapon = weapon;
     return this;
   }
 

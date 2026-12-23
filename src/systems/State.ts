@@ -147,6 +147,7 @@ export const armorLevel = (registry: Registry) => {
 
 /** Marca de que o jogador já passou para o Ato 2 (fica nos power-ups e vai no save) */
 const ACT2_FLAG = 'act2';
+export const crossedToAct2 = (registry: Registry) => hasPowerup(registry, ACT2_FLAG);
 /**
  * Entrando numa sala: guarda o ato no registry. Na primeira entrada no Ato 2 o Fulanov perde as armas,
  * os upgrades de vida e a armadura (as habilidades, como o pulo duplo, ficam). Devolve true nessa primeira vez.

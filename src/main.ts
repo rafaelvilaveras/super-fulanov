@@ -3,11 +3,10 @@ import { COLORS, GAME_HEIGHT, GAME_WIDTH, GRAVITY, ZOOM } from './config';
 import { ArenaScene } from './scenes/ArenaScene';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
-import { LevelEndScene } from './scenes/LevelEndScene';
-import { ActIntroScene } from './scenes/ActIntroScene';
 import { CheatScene } from './scenes/CheatScene';
 import { GameScene } from './scenes/GameScene';
 import { LobbyScene } from './scenes/LobbyScene';
+import { PassageScene } from './scenes/PassageScene';
 import { PauseScene } from './scenes/PauseScene';
 import { PreloadScene } from './scenes/PreloadScene';
 import { ScoreScene } from './scenes/ScoreScene';
@@ -36,5 +35,5 @@ new Phaser.Game({
     default: 'arcade',
     arcade: { gravity: { x: 0, y: GRAVITY }, debug: false },
   },
-  scene: [BootScene, PreloadScene, TitleScene, GameScene, LobbyScene, TrainingScene, ArenaScene, UIScene, PauseScene, GameOverScene, LevelEndScene, ScoreScene, CheatScene, ActIntroScene],
+  scene: [BootScene, PreloadScene, TitleScene, GameScene, LobbyScene, TrainingScene, ArenaScene, UIScene, PauseScene, GameOverScene, ScoreScene, CheatScene, PassageScene],
 });

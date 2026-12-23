@@ -4,6 +4,7 @@ import { loadSceneBasics } from '../art/scenes';
 import { TILE_SIZE } from '../config';
 import { loadingBar } from '../systems/View';
 import { MAP_KEYS } from '../data/rooms';
+import { loadType } from '../ui/type';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -21,6 +22,7 @@ export class PreloadScene extends Phaser.Scene {
     for (const key of MAP_KEYS) this.load.tilemapTiledJSON(key, `assets/maps/${key}.json`);
     loadSprites(this);
     loadSceneBasics(this);
+    loadType(this);
   }
 
   create() {

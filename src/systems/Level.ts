@@ -4,7 +4,7 @@ import { TILE, tileFrame, tileSheet } from '../data/tiles';
 import { TILE_SIZE as TS } from '../config';
 import { weaponPhase, WEAPON_PHASE } from '../data/campaign';
 import { actOf } from '../data/rooms';
-import { weaponName, WEAPONS, type WeaponId } from '../data/weapons';
+import { inAct, weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { applyWeaponLevels } from './State';
 import { addCrackedGlow, addPool, addSecretVeil, addSpikes, addTorch, FAKE_WALL_DEPTH, Gate, isPool, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
@@ -75,13 +75,15 @@ export function levelState(registry: Phaser.Data.DataManager, room: string): Lev
   return levels[room];
 }
 
-/** Estatísticas da fase para a tela de fim */
+/** Estatísticas da fase para os resultados (PassageScene) */
 export interface LevelStats {
   timeMs: number;
   kills: number;
   enemies: number;
   secrets: number;
   totalSecrets: number;
+  /** As armas que os 100% desta fase deixam mais fortes (vazio: nenhuma) */
+  prize: string;
 }
 
 /** Armas pegas na campanha: { id → munição }, para continuarem com o jogador depois de morrer */
@@ -384,11 +386,15 @@ export class Level {
     if (st.complete || this.player.dead) return;
     if (this.uniqueKills < this.room.enemies.length || st.secrets.length < this.room.level.secrets.length) return;
     st.complete = true;
-    const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => weaponPhase(id, actOf(this.roomKey)) === this.roomKey);
     applyWeaponLevels(this.scene.registry, this.player.arsenal);
-    const names = weapons.map((id) => weaponName(id, this.player.arsenal.levelOf(id)));
     play('item.relic');
-    this.scene.game.events.emit(TOAST, 'FASE 100%', names.length ? names.join(' e ') : 'Tudo encontrado');
+    this.scene.game.events.emit(TOAST, 'FASE 100%', this.prize || 'Tudo encontrado');
+  }
+  /** Nomes das armas desta fase, no nível de agora */
+  private get prize() {
+    const act = actOf(this.roomKey);
+    const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => inAct(id, act) && weaponPhase(id, act) === this.roomKey);
+    return weapons.map((id) => weaponName(id, this.player.arsenal.levelOf(id))).join(' e ');
   }
 
   stats(): LevelStats {
@@ -398,6 +404,7 @@ export class Level {
       enemies: this.room.enemies.length,
       secrets: this.state.secrets.length,
       totalSecrets: this.room.level.secrets.length,
+      prize: this.prize,
     };
   }
 

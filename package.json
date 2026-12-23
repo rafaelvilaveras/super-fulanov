@@ -13,6 +13,7 @@
     "check:maps": "node scripts/check-maps.mjs",
     "check:sounds": "node scripts/check-sounds.mjs",
     "map:ascii": "node scripts/map-ascii.mjs",
+    "gen:ui": "node scripts/gen-ui.mjs",
     "gen:catalog": "node scripts/gen-catalog.mjs"
   },
   "dependencies": {

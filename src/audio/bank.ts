@@ -11,6 +11,7 @@ import * as body from './sounds/body';
 import * as guns from './sounds/guns';
 import * as hits from './sounds/hits';
 import * as magic from './sounds/magic';
+import * as passage from './sounds/passage';
 import * as world from './sounds/world';
 
 export interface Sound {
@@ -171,6 +172,13 @@ add('sluice', -16, 1, world.sluice, { sway: 0, echo: 0.35 });
 add('vent', -23, 3, world.vent);
 add('toll', -16, 1, world.toll, { sway: 0, echo: 0.5 });
 add('frag', -20, 2, world.frag);
+
+// ---------- a passagem entre as fases
+add('passage.burn', -17, 1, passage.burn, { echo: 0.3 });
+add('passage.flood', -16, 1, passage.flood, { echo: 0.35 });
+add('passage.medal', -15, 1, passage.medal, { sway: 0, echo: 0.5 });
+add('passage.seal', -17, 1, passage.seal, { sway: 0, echo: 0.5 });
+add('passage.links', -20, 1, passage.links, { sway: 0, echo: 0.5 });
 
 // ---------- menus
 add('ui.tick', -31, 4, world.tick, { echo: 0.1 });

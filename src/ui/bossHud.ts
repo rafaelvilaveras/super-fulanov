@@ -3,10 +3,11 @@ import { HEAT, type Heat } from '../art/heat';
 import { UI_HEIGHT, UI_WIDTH } from '../config';
 import { HUD_BOSS, type HudBoss } from '../entities/enemies/FormBoss';
 import { CARD, CINEMA, type Card } from '../systems/Cinema';
-import { TEXT_STYLE } from './Menu';
+import { band, diamond, rule } from './ornaments';
+import { INK, write } from './type';
 
 // O que o chefe põe no HUD: a barra de vida embaixo, no meio (em cima, ela cobria a munição), as faixas de cinema das cenas
-// dele e o cartão com o nome de cada forma. Medidas no espaço de UI (320x180).
+// dele e o cartão com o nome de cada forma; o mesmo cartão dá o nome da fase. Medidas no espaço de UI (320x180).
 
 const BAR = { w: 184, h: 4, y: 157 } as const;
 /** O pedaço perdido fica claro por um instante (ms) e escorre (fração da barra por segundo) */
@@ -15,22 +16,24 @@ const LAG = { wait: 380, speed: 0.5 } as const;
 const BAND = { h: 15, ms: 300 } as const;
 /** Cartão: tempos (ms) para entrar, ficar e sair */
 const CARD_MS = { rise: 320, stay: 1500, fall: 420 } as const;
-const CARD_Y = 133;
+/** Altura do nome de um chefe e a de um lugar */
+const CARD_Y = { boss: 133, place: 50 } as const;
 /** Largura de cada filete ao lado do cartão */
-const RULE = 74;
+const RULE = 82;
+/** Folga (px da folha) entre as letras do nome quando ele aparece; elas se juntam */
+const SPREAD = 9;
 
 const { Clamp: clamp } = Phaser.Math;
 const ease = (k: number) => 1 - (1 - k) ** 3;
-const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 /** Cor da rampa de um calor: 1 = quase branca, 5 = quase preta */
 const shade = (heat: Heat, i: number) => HEAT[heat][i][1];
 
 export class BossHud {
   private bands: Phaser.GameObjects.Rectangle[];
   private bar: Phaser.GameObjects.Graphics;
-  private name: Phaser.GameObjects.Text;
-  private title: Phaser.GameObjects.Text;
-  private line: Phaser.GameObjects.Text;
+  private name: Phaser.GameObjects.BitmapText;
+  private title: Phaser.GameObjects.BitmapText;
+  private line: Phaser.GameObjects.BitmapText;
   private rules: Phaser.GameObjects.Graphics;
   private rolling = false;
   private open = 0;
@@ -38,6 +41,9 @@ export class BossHud {
   private ghost = 0;
   private wait = 0;
   private card: (Card & { t: number }) | null = null;
+  /** Onde cada texto do cartão fica com ele na altura 0 */
+  private titleY: number;
+  private lineY: number;
 
   constructor(private scene: Phaser.Scene) {
     // As faixas ficam atrás do resto do HUD (quem chama cria isto primeiro)
@@ -48,16 +54,11 @@ export class BossHud {
         .setDepth(-1),
     );
     this.bar = scene.add.graphics();
-    const text = (size: number, y: number) =>
-      scene.add.text(UI_WIDTH / 2, y, '', { ...TEXT_STYLE, fontFamily: 'Georgia, "Times New Roman", serif', fontSize: `${size}px` }).setOrigin(0.5);
-    this.name = text(7, BAR.y - 7);
+    this.name = write(scene, UI_WIDTH / 2, BAR.y - 6, '', { align: 0.5 });
     this.rules = scene.add.graphics().setDepth(2);
-    this.title = text(13, CARD_Y).setDepth(2).setAlpha(0);
-    this.line = text(7.5, CARD_Y + 13)
-      .setDepth(2)
-      .setColor('#d8d2c8')
-      .setFontStyle('italic')
-      .setAlpha(0);
+    this.title = write(scene, UI_WIDTH / 2, 0, '', { face: 'titulo', align: 0.5 }).setDepth(2).setAlpha(0);
+    this.line = write(scene, UI_WIDTH / 2, 0, '', { align: 0.5 }).setDepth(2).setAlpha(0);
+    [this.titleY, this.lineY] = [this.title.y, this.line.y];
     const { events } = scene.game;
     events.on(CINEMA, this.roll, this).on(CARD, this.deal, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => events.off(CINEMA, this.roll, this).off(CARD, this.deal, this));
@@ -73,8 +74,9 @@ export class BossHud {
   }
   private deal(card: Card) {
     this.card = { ...card, t: 0 };
-    this.title.setText(card.title).setColor(css(card.color));
-    this.line.setText(card.line);
+    const y = CARD_Y[card.place ? 'place' : 'boss'];
+    this.title.setText(card.title).setTint(card.color).setY(this.titleY + y);
+    this.line.setText(card.line).setTint(INK.bone).setY(this.lineY + y + 16.5);
   }
 
   update(delta: number) {
@@ -102,17 +104,12 @@ export class BossHud {
     const inn = ease(clamp(card.t / rise, 0, 1));
     const late = ease(clamp((card.t - rise * 0.7) / rise, 0, 1));
     const out = clamp((card.t - rise - stay) / fall, 0, 1);
-    title.setAlpha(inn * (1 - out)).setScale(0.94 + 0.06 * inn, 1);
+    title.setAlpha(inn * (1 - out)).setLetterSpacing(Math.round(SPREAD * (1 - inn)));
     line.setAlpha(late * (1 - out));
-    // Filetes que correm do meio para os lados e terminam em losango
-    const y = CARD_Y + 7.5;
-    g.setAlpha(1 - out).fillStyle(card.color, 0.9);
-    for (const side of [-1, 1]) {
-      const [from, to] = [UI_WIDTH / 2 + side * 5, UI_WIDTH / 2 + side * (5 + RULE * inn)];
-      g.fillRect(Math.min(from, to), y, Math.abs(to - from), 0.5);
-      diamond(g, to, y + 0.25, 1.5);
-    }
-    diamond(g, UI_WIDTH / 2, y + 0.25, 2);
+    const y = CARD_Y[card.place ? 'place' : 'boss'];
+    g.setAlpha(1 - out);
+    band(g, y + 5, 30, (card.place ? 0.62 : 0.4) * inn);
+    rule(g, UI_WIDTH / 2, y + 9.5, RULE, card.color, inn);
   }
 
   private drawBar(delta: number) {
@@ -129,7 +126,7 @@ export class BossHud {
       this.ghost = k;
       this.wait = LAG.wait;
     } else if ((this.wait -= delta) < 0) this.ghost = Math.max(k, this.ghost - (LAG.speed * delta) / 1000);
-    this.name.setText(b.name).setColor(css(shade(b.heat, 1)));
+    this.name.setText(b.name).setTint(shade(b.heat, 1));
 
     const { w, h, y } = BAR;
     const x = (UI_WIDTH - w) / 2;
@@ -154,8 +151,4 @@ export class BossHud {
       diamond(g, at, y + h / 2, 1.5);
     }
   }
-}
-
-function diamond(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number) {
-  g.fillTriangle(x - r, y, x, y - r, x + r, y).fillTriangle(x - r, y, x, y + r, x + r, y);
 }

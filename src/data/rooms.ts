@@ -25,7 +25,7 @@ export const TEST_MAP = urlMap && (MAP_KEYS as readonly string[]).includes(urlMa
 
 export const START = { room: TEST_MAP ?? CAMPAIGN[0], spawn: 'start' } as const;
 
-/** Nome de cada fase (tela de fim de fase) */
+/** Nome de cada mapa */
 const MAP_NAMES: Record<string, string> = {
   cripta: 'Cripta dos Esquecidos',
   masmorras: 'Masmorras de Ferro',
@@ -45,3 +45,22 @@ const MAP_NAMES: Record<string, string> = {
   fenda: 'Fenda Abissal',
 };
 export const mapName = (key: string) => MAP_NAMES[key] ?? key;
+
+/** A frase de cada fase, embaixo do nome dela */
+const MAP_LINES: Record<string, string> = {
+  cripta: 'Onde ninguém devia acordar',
+  masmorras: 'Três andares de ferro e esquecimento',
+  catedral: 'O sino ainda chama os mortos',
+  fosso: 'O que cai aqui não volta',
+  fundicao: 'O fogo que nunca pediu lenha',
+  claustro: 'Os que rezaram pela coisa errada',
+  covil: 'Tudo aqui está vivo',
+  porto: 'Onde os navios vêm para morrer',
+  canais: 'A cidade respira pelos ralos',
+  mercado: 'Ainda há quem venda, ninguém compra',
+  farol: 'A luz que chamava para as pedras',
+  cisternas: 'A água guarda o que a cidade esqueceu',
+  palacio: 'A corte continua dançando',
+  fenda: 'Mais fundo que o mar',
+};
+export const mapLine = (key: string) => MAP_LINES[key] ?? '';

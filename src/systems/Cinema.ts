@@ -14,6 +14,8 @@ export interface Card {
   title: string;
   line: string;
   color: number;
+  /** Nome de um lugar: em cima, no meio (o de um chefe fica embaixo, longe do corpo dele) */
+  place?: boolean;
 }
 
 /** Tempo (ms) que a câmera leva para ir e para voltar */
