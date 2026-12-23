@@ -201,6 +201,77 @@ function brick(R, look, { w, inside, top, bottom }, [x0, y0, x1, y1]) {
 /** Pedra bruta no meio da alvenaria (recife, fundo do mar) */
 const cave = (R, look, fields) => caveRock(R, { ...look, seed: look.seed + 7 }, fields);
 
+/** Assoalho entre dois andares: as tábuas (o piso), as pontas das vigas e, embaixo, o forro */
+const JOIST = { step: 30, wide: 17 };
+function storey(R, look, { w, inside, top, bottom }, [x0, y0, x1, y1]) {
+  const seed = look.seed + 601;
+  R.area(x0, y0, x1, y1, (x, y) => {
+    const i = y * w + x;
+    if (!inside[i]) return;
+    const [v, up] = [top[i], bottom[i]];
+    if (up <= 5) return R.set(x, y, 5.4 - (up === 5 ? 1 : 0) - (up === 1 ? 1.4 : 0) + (noise(x * 0.14, y * 1.3, 2, seed) - 0.5), 'madeira2', up === 5 ? 0.08 : -0.04);
+    const s = x - x0 + 8;
+    const [k, u] = [Math.floor(s / JOIST.step), s % JOIST.step];
+    if (u >= JOIST.wide || up <= 7) return R.set(x, y, -2.4, 'breu', 0.06);
+    // Topo da viga: anéis da madeira e a racha do meio
+    const [dx, dy] = [u - JOIST.wide / 2 + 0.5 + (hash(k, 1, seed) - 0.5) * 6, v - 19 + (hash(k, 2, seed) - 0.5) * 5];
+    const ring = Math.sin(Math.hypot(dx, dy * 1.1) * 2.1 + fbm(x, y, 5, seed + k) * 4);
+    const split = Math.abs(dx - dy * (hash(k, 3, seed) - 0.5) * 2) < 0.6 && hash(k, 4, seed) < 0.6;
+    const edge = Math.min(u, JOIST.wide - 1 - u);
+    R.set(x, y, 3.4 + ring * 0.5 - (edge < 1 ? 1.4 : 0) - (split ? 1.8 : 0), split ? 'breu' : ring > 0.3 ? 'madeira2' : 'madeira', (edge < 1 ? -0.08 : 0) - (v < 14 ? 0.14 : 0) + (hash(k, 5, seed) - 0.5) * 0.1);
+  });
+}
+
+/**
+ * Cúpula de cobre (o trecho inteiro é ela; a base fica embaixo): chapas entre nervuras que se juntam no alto, com
+ * azinhavre escorrido; fora do contorno dela, o céu. Perto de um vão aparece a grossura do forro.
+ */
+function dome(R, look, { w, inside, bottom }, [x0, y0, x1, y1]) {
+  const seed = look.seed + 701;
+  const [cx, half, rise] = [(x0 + x1) / 2, (x1 - x0) / 2, (y1 - y0) * 1.1];
+  R.area(x0, y0, x1, y1, (x, y) => {
+    const i = y * w + x;
+    const d = inside[i];
+    if (!d) return;
+    const up = y1 - 1 - y;
+    // Beiral: calha de latão com rebites e a sombra debaixo dela
+    if (up < 15) {
+      const rivet = up > 5 && up < 9 && (x - x0 + 5) % 16 < 3 ? 1.6 : 0;
+      return R.set(x, y, 8 + (up > 11 ? 1.4 : 0) - (up < 3 ? 2.4 : 0) + rivet, up < 3 ? 'ferroPintado' : fbm(x, y, 16, seed) > 0.6 ? 'azinhavre' : 'latao', (up === 14 ? 0.14 : 0) + (up < 3 ? -0.1 : 0));
+    }
+    const wide = half * 0.985 * Math.sqrt(Math.max(0, 1 - ((up - 15) / rise) ** 2));
+    const u = (x + 0.5 - cx) / wide;
+    if (Math.abs(u) > 1) return;
+    // Em volta de uma câmara: chapas de dentro, rebitadas
+    if (d < 11 && !(bottom[i] > 0 && bottom[i] === d && up - d < 15)) {
+      const rivet = d > 4 && d < 7 && (x + y) % 14 < 2 ? 1.4 : 0;
+      return R.set(x, y, 5 + rivet - (d < 2 ? 1.6 : 0), 'ferroPintado', d > 9 ? -0.16 : -0.02);
+    }
+    const bend = Math.sqrt(1 - u * u);
+    const turn = (Math.asin(u) / Math.PI) * 20 + 50; // nervuras
+    const rib = Math.abs(turn - Math.round(turn)) * (Math.PI / 20) * wide * Math.max(0.35, bend);
+    const row = Math.floor((up - 15) / 38 + (Math.floor(turn + 0.5) % 2) * 0.5);
+    const seam = ((up - 15 + (Math.floor(turn + 0.5) % 2) * 19) % 38) < 1.4;
+    const run = fbm(x * 1.7, y * 0.16, 14, seed + 2); // escorrido
+    const bare = run > 0.62 || fbm(x, y, 24, seed + 3) > 0.66;
+    const id = hash(Math.floor(turn + 0.5), row, seed);
+    if (rib < 3.6) return R.set(x, y, 5 + bend * 6 + (3.6 - rib) * 0.9, bare ? 'cobre' : 'azinhavre', 0.05 - u * 0.12);
+    R.set(x, y, 2 + bend * 6 - (seam ? 1.6 : 0) + (id - 0.5) * 1.2 + (fbm(x, y, 9, seed) - 0.5) * 1.3, bare ? 'cobre' : 'azinhavre', -0.04 - u * 0.16 + (id - 0.5) * 0.14 - (rib < 6 ? 0.08 : 0));
+  });
+}
+/** Montante de ferro da vidraça, visto de lado: duas cantoneiras e a alma rebitada */
+function mullion(R, look, { w, inside }, [x0, y0, x1, y1]) {
+  const seed = look.seed + 801;
+  R.area(x0, y0, x1, y1, (x, y) => {
+    if (!inside[y * w + x]) return;
+    const edge = Math.min(x - x0, x1 - 1 - x);
+    const plate = (y - y0) % 74 < 9;
+    const rivet = plate && (y - y0) % 74 > 2 && (y - y0) % 74 < 6 && (x - x0) % 8 > 2 && (x - x0) % 8 < 5 ? 1.6 : 0;
+    const h = edge < 8 ? 7 - Math.abs(edge - 3.5) * 0.4 : plate ? 6 + rivet : 1.4;
+    R.set(x, y, h + (fbm(x, y, 9, seed) - 0.5) * 0.8, fbm(x, y * 0.6, 14, seed + 1) > 0.63 ? 'ferrugem' : 'ferroPintado', edge < 8 || plate ? 0 : -0.1);
+  });
+}
+
 export const SKINS = {
   hull: { rock: hull, floor: 'planks' },
   house: { rock: house, floor: null },
@@ -208,6 +279,11 @@ export const SKINS = {
   brick: { rock: brick, floor: 'tiles' },
   /** O mesmo tijolo com assoalho de tábuas */
   loft: { rock: brick, floor: 'planks' },
+  storey: { rock: storey, floor: 'planks' },
+  dome: { rock: dome, floor: 'planks' },
+  mullion: { rock: mullion, floor: null },
+  /** Laje de tijolo com ladrilho preto e branco */
+  lantern: { rock: brick, floor: 'tiles' },
 };
 
 // ---------- pisos ----------

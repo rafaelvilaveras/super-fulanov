@@ -27,6 +27,8 @@ export interface LevelHooks {
   scenery?: {
     /** Segredo em `at` ("x,y") achado agora (ou antes: `instant`) */
     unveil(at: string, instant?: boolean): void;
+    /** Portão aberto agora (ou antes): o que acende com ele */
+    kindle(group: string): void;
     /** Paredes que caíram (agora ou num save): blocos "x,y" em tiles */
     crumble(cells: string[]): void;
     water: WaterScenery;
@@ -295,6 +297,7 @@ export class Level {
     this.currents = level.currents.filter((c) => !st.opened.includes(c.until)).map((c) => ({ ...c, calm: fx.stream(c, 'tide') }));
 
     // Segredos: câmaras no breu, com só um fio de poeira na entrada; contam na tela de fim de fase
+    for (const id of st.opened) scenery?.kindle(id);
     const known = level.secrets.map((sec) => `${sec.x},${sec.y}`);
     st.secrets = st.secrets.filter((id) => known.includes(id)); // a planta mudou desde o save
     for (const sec of level.secrets) {
@@ -443,6 +446,7 @@ export class Level {
     if (!gate || gate.opened) return;
     gate.open();
     if (!this.state.opened.includes(id)) this.state.opened.push(id);
+    this.hooks.scenery?.kindle(id);
   }
 
   /** Ato 2: água (física do Player), correntes (empurram; a investida atravessa) e coral (a investida quebra) */

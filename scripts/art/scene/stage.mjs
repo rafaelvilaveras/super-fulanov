@@ -27,6 +27,7 @@ export class Stage {
     this.painters = [];
     this.hangers = [];
     this.halls = [];
+    this.solids = [];
     for (const list of ['back', 'front', 'torches', 'lights', 'shafts', 'silhouettes', 'falls', 'living']) this[list] = [];
     const { w, h } = this.plan;
     if (w % chunks[0] || h % chunks[1]) throw new Error(`${room}: ${w}×${h} px não se divide em ${chunks.join(' × ')} pedaços iguais`);
@@ -58,6 +59,11 @@ export class Stage {
   /** Pendurado na frente da parede */
   hang(box, draw) {
     this.hangers.push({ box, draw });
+    return this;
+  }
+  /** Bloco sólido da planta (um dos `tombs`) desenhado em relevo, na frente da parede */
+  block(box, draw) {
+    this.solids.push({ box, draw });
     return this;
   }
   /** Parede do fundo inteira (chamado por compose.mjs) */
@@ -183,8 +189,9 @@ export class Stage {
     this.lights.push([x, y - 10, 215, 'torch', 1]);
     return this;
   }
-  light(x, y, r, kind = 'candle', force = 1) {
-    this.lights.push([Math.round(x), Math.round(y), Math.round(r), kind, force]);
+  /** `group` = só acende quando ele acender: "x,y" de um segredo ou o nome de um portão que se abriu */
+  light(x, y, r, kind = 'candle', force = 1, group = undefined) {
+    this.lights.push([Math.round(x), Math.round(y), Math.round(r), kind, force, ...(group ? [group] : [])]);
     return this;
   }
   /**

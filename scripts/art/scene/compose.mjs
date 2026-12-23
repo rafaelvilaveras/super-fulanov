@@ -73,6 +73,7 @@ export function paintWindow(scene, plan, win) {
   const [back, front] = [scene.back.filter(near), scene.front.filter(near)];
   const [planks, frame] = [relief(), relief()];
   scaffold(planks, frame, plan, look);
+  for (const { box, draw } of scene.solids) if (planks.touches(...box)) draw(planks);
 
   // Sombra na parede de tudo que fica na frente dela
   const shadow = new ShadowMask(win);

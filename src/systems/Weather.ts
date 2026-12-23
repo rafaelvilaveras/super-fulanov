@@ -15,6 +15,8 @@ import type { Pool } from './WaterLook';
 const DROPS = 280;
 const FALL_SPEED = [430, 720] as const;
 const RAIN = 0xa9cbe0;
+/** Chuva ao longe, vista pelas vidraças (`behind`): riscos na tela, velocidade (px/s) e quanto acompanham a câmera */
+const DISTANT = { drops: 150, speed: 520, alpha: 0.3, follow: 0.6 };
 /** Folga em volta da vista onde a chuva também cai: o fim dela não aparece quando a câmera anda */
 const PAD = 40;
 /** Pingo ao bater: quadros de alguns pontos, em volta de onde caiu */
@@ -80,6 +82,7 @@ export class Weather {
   private bolt?: Phaser.GameObjects.Graphics;
   private flash?: Phaser.GameObjects.Rectangle;
   private stormIn: number;
+  private distant?: Phaser.GameObjects.Graphics;
 
   constructor(
     private scene: Phaser.Scene,
@@ -102,6 +105,7 @@ export class Weather {
       near: Math.random() ** 1.4,
       last: Infinity,
     }));
+    if (look.behind) this.distant = scene.add.graphics().setDepth(FAR_DEPTH + 0.3);
     this.stormIn = look.storm ? between(...look.storm) * 500 : Infinity;
     fx.pixels.paint('matter', Infinity, (pen, _k, ms) => this.rain(pen, ms));
     const { UPDATE, SHUTDOWN } = Phaser.Scenes.Events;
@@ -144,7 +148,24 @@ export class Weather {
     });
   }
 
+  /** Atrás do cenário, até a linha `behind` */
+  private far(end: number) {
+    const g = this.distant!;
+    const { x, y, width, height } = this.scene.cameras.main.worldView;
+    g.clear().setVisible(y < end);
+    if (!g.visible) return;
+    g.setPosition(Math.floor(x), Math.floor(y)).fillStyle(RAIN, DISTANT.alpha);
+    const [w, h, t] = [width + PAD, height + PAD, this.scene.time.now / 1000];
+    for (let i = 0; i < DISTANT.drops; i++) {
+      const fallen = t * DISTANT.speed * (0.8 + ((i * 7) % 10) / 25);
+      const py = Math.floor(wrap(((i * 0.618) % 1) * h + fallen - y * DISTANT.follow, h));
+      const px = Math.floor(wrap(((i * 0.382 + (i % 9) * 0.1) % 1) * w + fallen * this.look.wind - x * DISTANT.follow, w));
+      for (let k = 0; k < 6; k += 2) if (y + py + k < end) g.fillRect(Math.round(px + this.look.wind * k), py + k, 1, 2);
+    }
+  }
+
   private update(_time: number, delta: number) {
+    if (this.look.behind) this.far(this.look.behind);
     this.stormIn -= delta;
     if (this.stormIn <= 0) this.strike();
     const lights = lightingOf(this.scene);

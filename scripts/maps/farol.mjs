@@ -1,63 +1,71 @@
 // Fase 11 — Farol Afundado. Magias: Rajada de Granizo (Escopeta Dupla) e Torpedo de Tinta (Lança-foguetes).
-// Ao entrar na torre, a maré começa a subir pelo poço do térreo. A torre tem 9 andares; o buraco para o de cima
-// fica alternadamente de um lado e do outro, então quem demora tem de achar o buraco nadando, com o fôlego
-// acabando. No alto, o olho rúnico da lanterna (atrás da grade) abre o portão da saída.
+// Só a lanterna do farol ficou fora d'água. Ao entrar na torre o mar arromba as vigias, e a maré sobe atrás de quem sobe:
+// casa da caldeira, depósito de óleo, quarto dos faroleiros e a casa das máquinas, cada andar com o buraco para o de cima
+// no lado oposto. No alto, o olho rúnico dentro da lente (as grades deixam passar tiros) acende o farol e abre a varanda.
 import { createMap } from './lib.mjs';
 
 export default function farol() {
-  const m = createMap('farol', 44, 74, { carved: true });
+  const m = createMap('farol', 48, 80, { carved: true });
 
-  // Térreo (piso na linha 68) e o poço alagado da torre (fundo na linha 71)
-  m.carve(1, 63, 9, 5);
-  m.spawn('start', 3, 67);
-  m.checkpoint(5, 67);
-  m.torch(2, 64);
-  m.weapon('dshotgun', 7, 67);
-  // Câmara no teto do térreo: Mk II da Rajada de Granizo
-  m.beam(3, 65, 3).carve(2, 60, 5, 2).beam(4, 62, 2).secret(2, 60, 5, 2).powerup('mkm-dshotgun', 5, 61);
+  // Cais de chegada, na rocha (piso na linha 74)
+  m.carve(1, 69, 10, 5);
+  m.spawn('start', 3, 73);
+  m.checkpoint(6, 73);
+  m.weapon('dshotgun', 9, 73);
+  // Câmara no teto do cais: Mk II da Rajada de Granizo
+  m.beam(3, 71, 3).carve(2, 66, 5, 2).beam(4, 68, 2).secret(2, 66, 5, 2).powerup('mkm-dshotgun', 5, 67);
 
-  // Torre (x 10 a 37), aberta da linha 9 ao fundo do poço
-  m.carve(10, 9, 28, 62);
-  // Maré: começa no poço (linha 69) e sobe até a linha 15, logo abaixo do último andar
-  m.water(1, 69, 37, 2, { id: 'mare', to: 15, rise: 1.2 });
-  m.trigger('mare', 10, 63, 4, 5);
-  m.enemy('eel', 22, 70).enemy('jelly', 28, 66, { air: true });
-  // Andares: laje com buraco de 3 tiles, alternando leste/oeste; viga embaixo do buraco
-  const slabs = [62, 56, 50, 44, 38, 32, 26, 20, 14];
-  slabs.forEach((r, k) => {
-    const hole = k % 2 === 0 ? 34 : 11;
-    m.solid(10, r, 28, 1).carve(hole, r, 3, 1);
-    m.beam(k % 2 === 0 ? 31 : 13, r + 3, 4);
-  });
-  // Monstros e suprimentos pelos andares (de baixo para cima)
-  m.enemy('barnacle', 16, 61).enemy('drowned', 24, 55).enemy('jelly', 20, 46, { air: true }).enemy('crab', 30, 49);
-  m.enemy('barnacle', 22, 43).enemy('banshee', 26, 34, { air: true }).enemy('drowned', 18, 31);
-  m.enemy('crab', 28, 25).enemy('jelly', 34, 16, { air: true }).enemy('barnacle', 26, 19);
-  m.item('a-dshotgun', 20, 55).item('health25', 26, 43).item('a-dshotgun', 30, 31).item('health25', 16, 19);
-  m.torch(11, 58).torch(36, 46).torch(11, 34).torch(36, 22);
-  m.chain(24, 9, 3);
+  // Torre (x 11 a 37), da linha 6 ao fundo do poço (linha 77)
+  m.carve(11, 6, 27, 71);
+  const floor = (row, hole) => m.solid(11, row, 27, 1).carve(hole, row, 3, 1);
+  // Maré: começa no poço (linha 75) e para logo abaixo da sala da lente
+  m.water(11, 75, 27, 2, { id: 'mare', to: 18, rise: 1.2 });
+  m.trigger('mare', 11, 69, 4, 5);
+
+  // Casa da caldeira: patamar da entrada, bloco no poço, a caldeira (que se escala) e dois passadiços
+  m.solid(11, 74, 4, 3).solid(16, 75, 3, 2).solid(21, 72, 7, 5);
+  m.beam(29, 69, 4).beam(33, 66, 5);
+  m.enemy('eel', 31, 76).enemy('jelly', 26, 67, { air: true });
+
+  // Depósito de óleo (piso na linha 63): sobe-se pelos tanques
+  floor(63, 34);
+  m.solid(24, 60, 5, 3).solid(17, 58, 6, 5).solid(16, 61, 1, 2).beam(12, 55, 4);
+  m.enemy('barnacle', 26, 59).enemy('drowned', 19, 57);
+  m.item('a-dshotgun', 12, 62);
+
+  // Quarto dos faroleiros (piso na linha 52), com o cais de cima a oeste: Torpedo de Tinta
+  floor(52, 12);
+  m.beam(20, 49, 6).beam(27, 46, 5).beam(33, 44, 5);
+  m.enemy('crab', 31, 51).enemy('jelly', 28, 43, { air: true });
+  m.item('health25', 23, 48);
+  m.carve(4, 47, 7, 5);
+  m.checkpoint(8, 51);
+  m.weapon('rocket', 6, 51);
+  m.item('a-rocket', 5, 51);
+  m.fakewall(3, 50, 1, 2).carve(1, 50, 2, 2).secret(1, 50, 2, 2).powerup('mkm-rocket', 1, 51);
   // Tanque de vida: parede falsa na parede leste
-  m.fakewall(38, 48, 1, 2).carve(39, 48, 3, 2).secret(39, 48, 3, 2).powerup('hpUp8', 40, 49);
+  m.fakewall(38, 50, 1, 2).carve(39, 50, 3, 2).secret(39, 50, 3, 2).powerup('hpUp8', 40, 51);
 
-  // Sala lateral a meia altura (piso na linha 38): Torpedo de Tinta; parede falsa com o Mk II
-  m.carve(4, 33, 6, 5);
-  m.checkpoint(8, 37);
-  m.weapon('rocket', 6, 37);
-  m.item('a-rocket', 5, 37);
-  m.fakewall(3, 36, 1, 2).carve(1, 36, 2, 2).secret(1, 36, 2, 2).powerup('mkm-rocket', 1, 37);
+  // Casa das máquinas (piso na linha 41): passadiços em volta das engrenagens e do peso que girava a lente
+  floor(41, 34);
+  m.trigger('mare', 11, 38, 27, 3);
+  m.beam(28, 38, 5).beam(20, 35, 5).solid(11, 32, 7, 1);
+  m.beam(19, 29, 5).beam(27, 26, 5).solid(31, 23, 7, 1);
+  m.beam(23, 21, 5).beam(14, 20, 5);
+  m.enemy('barnacle', 22, 40).enemy('drowned', 13, 31).enemy('banshee', 24, 31, { air: true });
+  m.enemy('crab', 34, 22).enemy('barnacle', 29, 25);
+  m.item('a-dshotgun', 12, 31).item('health25', 36, 22).item('a-rocket', 16, 40);
 
-  // Sala da lanterna (piso na linha 14): olho rúnico atrás da grade; patente II no teto
-  m.checkpoint(20, 13);
-  m.enemy('angler', 37, 13);
-  m.grate(38, 9, 4, 2);
-  m.carve(40, 9, 3, 4);
-  m.rune('lanterna', 41, 11);
-  m.beam(29, 11, 4).carve(28, 6, 6, 2).beam(30, 8, 2).secret(28, 6, 6, 2).powerup('abyss2', 32, 7);
-  m.torch(16, 10);
-  // Portão da saída (oeste)
-  m.gate('lanterna', 9, 11, 3);
-  m.carve(1, 9, 8, 5);
-  m.torch(4, 10);
-  m.exit(1, 11, 1, 3, { to: 'cisternas' });
+  // Sala da lente (piso na linha 17): o olho no meio dela; patente II no forro da cúpula
+  floor(17, 15);
+  m.checkpoint(20, 16);
+  m.grate(22, 7, 1, 5).grate(22, 12, 1, 5).grate(22, 8, 4).grate(26, 8, 4);
+  m.rune('lanterna', 24, 10);
+  m.enemy('angler', 36, 16);
+  m.beam(30, 14, 4).beam(34, 11, 4).beam(29, 8, 4).carve(28, 3, 7, 2).beam(30, 5, 2).secret(28, 3, 7, 2).powerup('abyss2', 33, 4);
+  // Varanda (piso na linha 17), ao ar livre, e a escada para as cisternas
+  m.carve(1, 1, 9, 16);
+  m.gate('lanterna', 10, 14, 3);
+  m.exit(1, 14, 1, 3, { to: 'cisternas' });
   return m.write();
 }

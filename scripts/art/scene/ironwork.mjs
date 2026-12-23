@@ -134,8 +134,8 @@ export function cellDoor(R, cx, bottom, { w = 40, h = 74, seed = 1, ajar = false
   });
 }
 
-/** Cano que passa pelos pontos [[x, y], ...] em linhas retas, com luvas nas emendas e joelhos nas curvas */
-export function pipe(R, points, r = 5, { h0 = 4, seed = 1 } = {}) {
+/** Cano que passa pelos pontos [[x, y], ...] em linhas retas, com luvas nas emendas e joelhos nas curvas; `skin(x, y)` = o metal */
+export function pipe(R, points, r = 5, { h0 = 4, seed = 1, skin = (x, y, more = 0) => iron(x, y, seed + more, 0.57) } = {}) {
   for (let i = 1; i < points.length; i++) {
     const [[xa, ya], [xb, yb]] = [points[i - 1], points[i]];
     const upright = Math.abs(yb - ya) > Math.abs(xb - xa);
@@ -148,14 +148,14 @@ export function pipe(R, points, r = 5, { h0 = 4, seed = 1 } = {}) {
       const ring = s % 74;
       const sleeve = ring < 8;
       const h = round(d, sleeve ? r + 1.6 : r);
-      if (h) R.max(x, y, h0 + h - (ring === 0 || ring === 7 ? 0.8 : 0), iron(x, y, seed, 0.57), -0.03);
+      if (h) R.max(x, y, h0 + h - (ring === 0 || ring === 7 ? 0.8 : 0), skin(x, y), -0.03);
     });
   }
   for (const [x0, y0] of points.slice(1, -1)) {
     const q = r + 2.4;
     R.area(x0 - q - 1, y0 - q - 1, x0 + q + 2, y0 + q + 2, (x, y) => {
       const d = Math.hypot(x - x0, y - y0);
-      if (d < q) R.max(x, y, h0 + round(d, q) * 0.9 + (d > q - 1.6 ? 0.8 : 0), iron(x, y, seed + 1, 0.57), -0.02);
+      if (d < q) R.max(x, y, h0 + round(d, q) * 0.9 + (d > q - 1.6 ? 0.8 : 0), skin(x, y, 1), -0.02);
     });
   }
 }
@@ -187,8 +187,8 @@ export function gauge(R, cx, cy, r = 7, { h0 = 9, seed = 1 } = {}) {
   });
 }
 
-/** Engrenagem encostada na parede; `spokes` = raios (0 = disco cheio) */
-export function gear(R, cx, cy, r, teeth, { h0 = 3, seed = 1, spokes = 5, hole = 0.2 } = {}) {
+/** Engrenagem encostada na parede; `spokes` = raios (0 = disco cheio); `skin(x, y)` = o metal */
+export function gear(R, cx, cy, r, teeth, { h0 = 3, seed = 1, spokes = 5, hole = 0.2, skin = (x, y) => iron(x, y, seed + 9, 0.52, 14) } = {}) {
   if (!R.touches(cx - r - 8, cy - r - 8, cx + r + 8, cy + r + 8)) return;
   const tooth = Math.max(4, (Math.PI * r) / teeth);
   R.area(cx - r - 7, cy - r - 7, cx + r + 8, cy + r + 8, (x, y) => {
@@ -204,7 +204,7 @@ export function gear(R, cx, cy, r, teeth, { h0 = 3, seed = 1, spokes = 5, hole =
     if (d > r - tooth * 0.4 ? !inTooth && d > r - tooth * 0.4 + 0.5 : !(rim || hub || arm || (!spokes && d < r))) return;
     const edge = rim ? Math.min(d - r * 0.74, r - tooth * 0.4 - d) : 3;
     const h = h0 + (hub ? 4.4 : arm && !rim ? 1.6 : 3) - smooth(2, 0, edge) * 1.2 + (fbm(x, y, 9, seed + 4) - 0.5);
-    R.max(x, y, h, iron(x, y, seed + 9, 0.52, 14), hub ? 0.05 : 0);
+    R.max(x, y, h, skin(x, y), hub ? 0.05 : 0);
   });
 }
 

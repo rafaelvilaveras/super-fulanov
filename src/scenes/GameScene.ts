@@ -21,6 +21,7 @@ import { setupCheats } from '../systems/Cheats';
 import { campaignArsenal, enemyId, Level } from '../systems/Level';
 import { DARKNESS, Lighting, type Lights } from '../systems/Lighting';
 import { Backdrop } from '../systems/Backdrop';
+import { Beacon } from '../systems/Beacon';
 import { PixelLight } from '../systems/PixelLight';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
@@ -230,6 +231,10 @@ export class GameScene extends Phaser.Scene {
               backdrop.unveil(at, instant);
               this.pixelLight?.kindle(at);
               this.pixelLight?.refreshRock();
+            },
+            kindle: (group) => {
+              this.pixelLight?.kindle(group);
+              if (backdrop.data.beacon?.[2] === group) new Beacon(this, backdrop.data);
             },
             crumble: (cells) => {
               backdrop.crumble(cells);

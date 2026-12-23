@@ -46,6 +46,8 @@ export interface WeatherLook {
   storm?: [number, number];
   /** Linha do horizonte na imagem `far`: o raio cai até ali */
   horizon: number;
+  /** Linha do mundo até onde também se vê a chuva ao longe, por trás do cenário (vidraças) */
+  behind?: number;
 }
 
 /** Luz debaixo d'água */
@@ -66,7 +68,7 @@ export interface SceneData {
   chunks: [number, number][];
   /**
    * Luzes (x, y, raio, tipo, força) e chamas animadas (x, y da base, 0 = vela ou 1 = tocha). As que têm grupo no fim
-   * começam apagadas: "cp-…" é o altar desse ponto de salvar; "x,y", o segredo que fica ali.
+   * começam apagadas: "cp-…" é o altar desse ponto de salvar; "x,y", o segredo que fica ali; outro nome, um portão.
    */
   lights: [number, number, number, LightKind, number, string?][];
   flames: [number, number, number, string?][];
@@ -80,6 +82,8 @@ export interface SceneData {
   frontFrames: Record<string, { box: [number, number, number, number]; edge: 'top' | 'bottom' }>;
   /** Blocos sólidos que não fazem sombra (túmulos, céu): "x,y" em tiles */
   open: string[];
+  /** Farol que se acende (systems/Beacon.ts): centro da lente e o portão que o acende ao abrir */
+  beacon?: [x: number, y: number, group: string];
   /** Há a paisagem de baixo d'água (<fase>/deep) */
   deep?: boolean;
   /**
@@ -98,7 +102,7 @@ export interface SceneData {
 }
 
 /** Fases que já têm cenário pronto (as outras seguem com os tiles) */
-const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado'];
+const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado', 'farol'];
 export const hasScene = (room: string) => SCENE_ROOMS.includes(room);
 
 const jsonKey = (room: string) => `cena-${room}`;

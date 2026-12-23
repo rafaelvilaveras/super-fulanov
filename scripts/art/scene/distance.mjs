@@ -40,6 +40,15 @@ export function joined(left, right, at, blend = 120) {
   });
   return { ...left, px };
 }
+/** Uma paisagem embaixo da outra (mesma largura): `below` começa na linha `at` */
+export function stacked(above, below, at) {
+  const { w } = above;
+  const h = at + below.h;
+  const px = new Uint32Array(w * h);
+  px.set(above.px.subarray(0, at * w));
+  px.set(below.px, at * w);
+  return { w, h, px };
+}
 /** Objeto esculpido como silhueta ao longe: (dx, dy) a partir do apoio => brilho de 0 a 1, ou -1 fora dele */
 export function distant(name, args, scale = 1) {
   const stone = mat(0x808080, { cool: 0, warm: 0 });
