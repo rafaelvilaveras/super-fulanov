@@ -38,7 +38,7 @@ const s = new Stage('fenda', look, ABYSS_KIT, {
   chunks: [4, 2],
   // Céu: a linha de cima toda, e a coluna do fim da praia
   tombs: [[1, 0, 35], [109, 0, 19], ...Array.from({ length: 13 }, (_, i) => [127, i + 1, 1])],
-  far: (w, h) => skies(w, h, look.far, { at: 834, moon: [452, 100, 23], sun: [1226, 44, 26], beacon: [1046, 60] }),
+  far: (w, h) => skies(w, h, look.far, { at: 816, moon: [452, 100, 23], sun: [1226, 44, 26], beacon: [1046, 60] }),
   mid: (w, h) =>
     brink(w, h, look.mid, {
       rim: 340,

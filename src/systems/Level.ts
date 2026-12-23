@@ -456,6 +456,13 @@ export class Level {
     for (const gate of this.gates.values()) if (gate.boss) this.openGate(gate.id);
   }
 
+  /** Fim do jogo: o chefe e os portões da arena voltam ao que eram, para quem continuar poder lutar de novo */
+  rearmBoss() {
+    const { state } = this;
+    state.taken = state.taken.filter((id) => id !== 'boss');
+    state.opened = state.opened.filter((id) => !this.gates.get(id)?.boss);
+  }
+
   private openGate(id: string) {
     const gate = this.gates.get(id);
     if (!gate || gate.opened) return;

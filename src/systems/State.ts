@@ -60,8 +60,15 @@ export const ngPlus = (registry: Registry) => (registry.get('ngPlus') as number 
 export const ngEnemyHpMult = (n: number) => 1 + 0.5 * n;
 export const ngDamageMult = (n: number) => 1 + 0.25 * n;
 
-/** Venceu o chefe final: marca no save (o título passa a oferecer o NOVO JOGO+) */
-export function markGameCleared() {
+/**
+ * Venceu o jogo: marca no save (o título passa a oferecer o NOVO JOGO+). A última fase não tem altar depois do chefe, então
+ * o que foi feito desde o último é guardado aqui (sem isso a medalha dela nunca ganharia o lacre dos 100%); quem continuar
+ * volta a esse altar.
+ */
+export function markGameCleared(registry: Registry) {
+  const last = loadSave();
+  if (!last) return;
+  saveGame(registry, last.room, last.spawn);
   const save = loadSave();
   if (save) writeSave({ ...save, cleared: true });
 }

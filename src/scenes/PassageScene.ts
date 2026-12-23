@@ -455,13 +455,14 @@ export class PassageScene extends Phaser.Scene {
       Math.round(Math.sin((i / 256) * Math.PI * 14) * 1.2 + Math.sin((i / 256) * Math.PI * 46 + 2) * 1.1 + between(-0.8, 0.8)),
     );
     let gone = 0;
-    const props = this.shapes(
-      world,
-      room,
-      frames.filter(([, f]) => f.edge === 'bottom'),
-      // No epílogo o herói fica sozinho na margem, contra a água
-      { every: [210, 420], y: GROUND + 9, tint: 0x0a080d, first: end ? HERO_X + 230 : 60 },
-    );
+    // No epílogo o herói fica sozinho na margem, contra a água, e só há a silhueta mais baixa, que não tapa a paisagem
+    const bushes = frames.filter(([, f]) => f.edge === 'bottom').sort(([, a], [, b]) => a.box[3] - b.box[3]);
+    const props = this.shapes(world, room, end ? bushes.slice(0, 1) : bushes, {
+      every: [210, 420],
+      y: GROUND + 9,
+      tint: 0x0a080d,
+      first: end ? HERO_X + 230 : 60,
+    });
     world.add(ground);
     this.painters.push((delta) => {
       gone += (speed.ground * delta) / 1000;

@@ -119,7 +119,9 @@ export class UIScene extends Phaser.Scene {
     this.stash.showKeys(this.registry.get(HUD_PHASE) as HudPhase | null | undefined);
     const board = this.match.update(delta, this.tab.isDown && !covered);
     this.armory?.update();
-    this.toasts.update(delta, board);
+    // Com a pausa ou o mapa por cima, o aviso espera a vez em vez de aparecer por trás
+    const aside = covered || this.map.whole;
+    this.toasts.update(aside ? 0 : delta, board || aside);
     this.vignette.update(delta, !!vitals && vitals.hp > 0 && vitals.hp <= vitals.maxHp * LOW_LIFE);
     this.boss.update(delta);
     this.hud.setAlpha(this.map.whole ? 0 : 1 - this.boss.closed);

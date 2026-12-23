@@ -477,7 +477,10 @@ export class GameScene extends Phaser.Scene {
     }
     this.game.events.emit(CINEMA, true);
     if (to) saveGame(this.registry, to, 'start');
-    else markGameCleared(); // venceu o jogo: o título oferece o NOVO JOGO+
+    else {
+      this.level.rearmBoss();
+      markGameCleared(this.registry); // o título passa a oferecer o NOVO JOGO+
+    }
     const { current } = player.arsenal;
     this.scene.launch('Passage', {
       to: { room: to, spawn: 'start' },

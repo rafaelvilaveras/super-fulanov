@@ -4,7 +4,7 @@
 > Plano completo da fase 3: `~/.claude/plans/nome-super-fulanov-resolu-o-concurrent-micali.md` (só existe na máquina do trabalho; o essencial está aqui).
 > Regra de trabalho: **todo item visual novo ganha 3 versões numa página de comparação** (scratchpad) antes de entrar no repo, salvo quando o usuário dispensar.
 
-## VISUAL NOVO (2026-12-21, em andamento)
+## VISUAL NOVO (começou em 2026-12-21, completo em 2026-12-23, aguardando teste)
 
 Decisão do usuário: três direções de cenário, para as fases do Ato 1 não terem todas a mesma cara.
 
