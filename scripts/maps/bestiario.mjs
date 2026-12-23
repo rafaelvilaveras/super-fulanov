@@ -1,4 +1,5 @@
 // Bestiário (teste): os 10 monstros em sequência, um por trecho. Jogar com ?mapa=bestiario.
+// Sem pontos de salvar: aqui os monstros ficam perto uns dos outros, e save é lugar seguro (regra em lib.mjs).
 // A saída leva ao covil (arena do chefe).
 import { createMap } from './lib.mjs';
 
@@ -9,7 +10,7 @@ export default function bestiario() {
   m.torch(4, 14);
 
   // 1. Larvas
-  m.enemy('larva', 10, 17).enemy('larva', 15, 17);
+  m.enemy('larva', 17, 17).enemy('larva', 20, 17);
   m.torch(13, 14).skull(8, 17).blood(17, 17);
 
   // 2. Carniçal (pula o muro baixo atrás de você)
@@ -22,7 +23,6 @@ export default function bestiario() {
   m.enemy('spitter', 46, 14);
   m.torch(40, 13).alcove(38, 16);
 
-  m.checkpoint(53, 17);
   m.torch(54, 14);
 
   // 4. Carcaça Alada (salão alto)
@@ -34,7 +34,7 @@ export default function bestiario() {
   m.enemy('brute', 82, 17);
   m.torch(76, 14).torch(86, 14).skull(84, 17).blood(80, 17);
 
-  m.checkpoint(90, 17).item('health50', 92, 17);
+  m.item('health50', 92, 17);
 
   // 6. Morto Atirador (escopeta) e 7. Sentinela Morta (rajada) no alto do estrado
   m.enemy('gunner', 100, 17);
@@ -44,7 +44,7 @@ export default function bestiario() {
 
   // 8. Arauto da Ruína (foguete lento: pular por cima)
   m.enemy('herald', 128, 17);
-  m.checkpoint(134, 17).item('health50', 136, 17);
+  m.item('health50', 136, 17);
 
   // 9. Cavaleiro Caído (escudo de frente: pular por trás ou usar explosivo)
   m.enemy('fallen', 144, 17);

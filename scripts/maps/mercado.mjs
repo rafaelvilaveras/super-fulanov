@@ -19,7 +19,7 @@ export default function mercado() {
   m.beam(30, 16, 6).beam(38, 16, 6).beam(33, 13, 5);
   m.weapon('lightning', 20, 12);
   m.item('a-lightning', 32, 15).item('health25', 40, 15);
-  m.enemy('drowned', 9, 16).enemy('barnacle', 14, 9).enemy('jelly', 28, 22, { air: true }).enemy('eel', 24, 27).enemy('crab', 44, 27).enemy('banshee', 38, 8, { air: true });
+  m.enemy('drowned', 30, 15).enemy('barnacle', 19, 6).enemy('jelly', 28, 22, { air: true }).enemy('eel', 24, 27).enemy('crab', 44, 27).enemy('banshee', 38, 8, { air: true });
   m.chain(26, 5, 4).chain(46, 5, 5);
   // Buraco no piso, sempre alagado: Mk II da Enguia
   m.carve(30, 28, 6, 2).beam(32, 28, 2).water(30, 28, 6, 2).secret(30, 28, 6, 2).powerup('mkm-lightning', 34, 29);
@@ -37,7 +37,7 @@ export default function mercado() {
   // Túnel inundado (48 tiles: longo demais para o fôlego até o ralo abrir)
   m.carve(52, 20, 48, 8);
   m.water(52, 20, 48, 8, { id: 'ralo', to: 26 });
-  m.enemy('eel', 62, 27).enemy('jelly', 72, 23, { air: true }).enemy('eel', 84, 27).enemy('crab', 92, 27);
+  m.enemy('eel', 62, 27).enemy('jelly', 72, 23, { air: true }).enemy('eel', 84, 27).enemy('crab', 88, 27);
   m.item('health25', 76, 27);
 
   // Cais leste (piso na linha 28)
@@ -45,7 +45,7 @@ export default function mercado() {
   m.checkpoint(102, 27);
   m.weapon('rail', 106, 27);
   m.item('a-rail', 109, 27).item('health25', 116, 27);
-  m.enemy('angler', 112, 27).enemy('banshee', 114, 12, { air: true });
+  m.enemy('angler', 119, 27).enemy('banshee', 114, 12, { air: true });
   m.beam(104, 25, 5).beam(110, 22, 5).beam(116, 19, 5);
   m.torch(101, 23).torch(120, 23);
   // Câmara sob o piso: Mk II do Arpão de Corrente

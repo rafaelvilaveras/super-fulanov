@@ -6,8 +6,9 @@ import { fixedCamera } from '../systems/View';
 import { startMusic, stopMusic } from '../systems/Audio';
 import { clearSave, loadSave, takeDiscardNotice, unlockedPhases } from '../systems/Save';
 import { setupTitleCheats } from '../systems/Cheats';
+import { readyMenus } from '../systems/SoundCast';
 import { startNewGamePlus } from '../systems/State';
-import { CAMPAIGN, mapName } from '../data/rooms';
+import { CAMPAIGN, mapName, START } from '../data/rooms';
 import { controlsScreen, optionsItems } from '../ui/options';
 import { initState } from '../systems/State';
 import { codeFromUrl } from '../net/Peer';
@@ -71,6 +72,7 @@ export class TitleScene extends Phaser.Scene {
     }
     const items: MenuItem[] = [];
     const save = loadSave();
+    readyMenus((save ?? START).room);
     if (save) items.push({ label: save.ngPlus ? `CONTINUAR (JOGO+${save.ngPlus})` : 'CONTINUAR', action: start });
     // Venceu o jogo: recomeça da Cripta com habilidades e upgrades, inimigos mais fortes
     if (save?.cleared) {
@@ -104,7 +106,7 @@ export class TitleScene extends Phaser.Scene {
     });
     const optionsIndex = items.length;
     items.push({ label: 'OPÇÕES', action: () => options() });
-    items.push({ label: 'SAIR', action: () => this.quit() });
+    items.push({ label: 'SAIR', back: true, action: () => this.quit() });
     // Com muitos itens o menu sobe um pouco
     const menuY = items.length > 7 ? 72 : items.length > 5 ? 76 : 84;
     let menu = new Menu(this, cx, menuY, items);
@@ -128,7 +130,7 @@ export class TitleScene extends Phaser.Scene {
       menu = new Menu(this, cx, 84, [
         { label: 'ATO 1', action: () => act(0) },
         { label: 'ATO 2', action: () => act(1) },
-        { label: 'VOLTAR', action: main },
+        { label: 'VOLTAR', back: true, action: main },
       ]);
     };
     const act = (n: number) => {
@@ -143,7 +145,7 @@ export class TitleScene extends Phaser.Scene {
             ? { label: `${num}. ${mapName(key).toUpperCase()}`, action: () => play(key) }
             : { label: `${num}. ???`, action: () => {} };
         }),
-        { label: 'VOLTAR', action: phases },
+        { label: 'VOLTAR', back: true, action: phases },
       ]);
     };
     const play = (room: string) => {

@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
 import { FighterAnimator } from '../art/anims';
 import { FIGHTER_ORIGIN } from '../art/sprites';
+import { play } from '../systems/Audio';
+import { bodySound, landSound } from '../systems/BodySounds';
 import { ArmRig } from './ArmRig';
 import type { WeaponId } from '../data/weapons';
 
 /** Desenha os outros jogadores este tanto no passado, para sempre ter dois snapshots entre os quais interpolar */
 const INTERP_MS = 100;
 const BUFFER = 12;
+/** Subida (px/s) de quem pulou, e de quem foi lançado por uma plataforma de salto */
+const JUMPING = -250;
+const LAUNCHED = -900;
 
 interface Sample {
   t: number;
@@ -58,11 +63,24 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
 
   push(state: RemoteState, now: number) {
     const wasDead = this.net && !this.net.alive;
+    if (this.net) this.sound(this.net, state);
     this.net = state;
     // Renasceu: não interpola do ponto da morte até o ponto de nascimento
     if (wasDead && state.alive) this.samples = [];
     this.samples.push({ t: now, x: state.x, y: state.y, aim: state.aim });
     if (this.samples.length > BUFFER) this.samples.shift();
+  }
+
+  /** Sons do corpo, tirados do que mudou entre dois snapshots (atrasados como o desenho) */
+  private sound(was: RemoteState, is: RemoteState) {
+    if (!was.alive) return;
+    const at = { x: is.x, y: is.y };
+    const late = { delay: INTERP_MS / 1000 };
+    if (!is.alive) return bodySound('death', at, late);
+    if (is.vy < LAUNCHED && was.vy > LAUNCHED) return play('pad.dry', at, late);
+    if (was.ground && !is.ground && is.vy < JUMPING) bodySound('jump', at, late);
+    else if (!was.ground && !is.ground && is.vy < JUMPING && is.vy < was.vy - 200) bodySound('airjump', at, late);
+    else if (!was.ground && is.ground && was.vy > 300) bodySound(landSound(was.vy), at, late);
   }
 
   render(now: number) {

@@ -40,7 +40,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
         damage: Math.round(base.damage * mult),
         range: base.reachUp ? (base.range ?? 0) + base.reachUp * level : base.range,
         color: levelColor(base.color, level, base.mkColor),
-        // Projéteis com desenho próprio de cada nível (proj-<textura>-mk2/-mk3)
+        // Projéteis com desenho próprio de cada nível (<textura>-mk2/-mk3: art/effects.ts)
         texture: base.texture ? `${base.texture}-mk${level + 1}` : undefined,
       };
       if (base.splash) def.splash = { ...base.splash, damage: Math.round(base.splash.damage * mult) };
@@ -140,6 +140,12 @@ export class Arsenal extends Phaser.Events.EventEmitter {
     if (!group.length) return false;
     const i = group.findIndex((w) => w.id === this.current);
     return this.select(group[(i + 1) % group.length].id);
+  }
+
+  /** Tem arma nesta tecla, mas sem munição nenhuma */
+  spent(slot: number) {
+    const group = this.list().filter((w) => WEAPONS[w.id].slot === slot);
+    return group.length > 0 && group.every((w) => !w.ammo);
   }
 
   /** Tira a arma do arsenal (Pistola ao entrar no Ato 2) */

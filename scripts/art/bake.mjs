@@ -1,9 +1,10 @@
 // Tarefas do gerador de sprites (scripts/gen-sprites.mjs), rodadas em paralelo: cada função esculpe e revela uma parte
 // e devolve quadros prontos (atlas.mjs). Aqui também fica a lista de tudo que existe: roupas, armas e inimigos.
-import { checkMargins, crop, toFrame } from './atlas.mjs';
+import { checkMargins, crop, toFrame, trim } from './atlas.mjs';
 import { BEASTS } from './beasts.mjs';
 import { develop } from './develop.mjs';
 import { diver } from './diver.mjs';
+import { EFFECT_SHEETS } from './effects.mjs';
 import { FIGHTERS, TEAM_SUFFIXES } from './fighters.mjs';
 import { ANGLES, BODY, bodyBuffer, farArm, gunIcon, gunLayer, holdFor, HOLDS, muzzleOf, nearArm, shoulders, suitBuffer } from './figures.mjs';
 import { gun, GUN_FOREND, GUN_IDS, GUN_MATS } from './guns.mjs';
@@ -81,4 +82,12 @@ export function monster(kind, i) {
   const f = checkMargins(toFrame({ ...develop(render(move(m, dx, dy), w, h), mats), w, h, ox, oy }), `${kind}, quadro ${i}`);
   const r = Math.max(ox, w - ox);
   return crop(f, [ox - r, 0, ox + r, h]);
+}
+
+/** Um efeito (ou uma família deles): [{ key, size, turns, variants, frames, fps, cels }] com os quadros já recortados */
+export function effect(sheet, i) {
+  return EFFECT_SHEETS[sheet][i].make().map(([key, { turns, frames, fps }, variants, cels]) => {
+    if (cels.length !== variants * frames) throw new Error(`${key}: ${cels.length} quadros, esperava ${variants} x ${frames}`);
+    return { key, size: cels[0].w, turns, variants, frames, fps, cels: cels.map((f) => trim(checkMargins(f, key))) };
+  });
 }

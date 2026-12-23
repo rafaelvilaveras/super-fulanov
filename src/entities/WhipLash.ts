@@ -1,27 +1,30 @@
 import Phaser from 'phaser';
+import { aimed, effectOf, showEffect, type Effect } from '../art/effects';
+import { fxOf, heatColor } from '../systems/Fx';
 import { GLOW_DEPTH, lightingOf } from '../systems/Lighting';
 
 /** Duração do golpe (ms): sai, estala na ponta e volta */
 const LASH_MS = 260;
 /** Fração do golpe em que o chicote está todo esticado (o estalo) */
 const PEAK = 0.4;
-/** Distância entre os pedaços desenhados (px) */
+/** Distância entre as vértebras (px) */
 const GAP = 6;
 /** Pontos da curva do chicote */
 const POINTS = 24;
-const TIDE = 0x7ff0e0;
-/** Textura do chicote em cada nível: 4 quadros (grosso, médio, fino, ponta), gerados por scripts/art/whip.mjs */
-export const whipTexture = (level: number) => `whip-mk${level + 1}`;
+/** Quadro da ponta (0 a 2 = vértebra grossa, média e fina) */
+const TIP = 3;
+/** Efeito do chicote em cada nível (scripts/art/whip.mjs) */
+const whipEffect = (level: number) => effectOf(`whip${level ? `-mk${level + 1}` : ''}`);
 
 /**
- * Desenho do Chicote de Maré (Ato 2): uma corrente de pedaços que se desenrola da mão até o alcance,
+ * Desenho do Chicote de Maré (Ato 2): uma corrente de vértebras que se desenrola da mão até o alcance,
  * estala na ponta e volta, seguindo o jogador. O dano é do Combat (na hora do golpe); isto é só o visual.
  */
 export class WhipLash {
   private parts: Phaser.GameObjects.Image[] = [];
   private tip: Phaser.GameObjects.Image;
   private glow: Phaser.GameObjects.Image;
-  private sparks?: Phaser.GameObjects.Particles.ParticleEmitter;
+  private effect: Effect = whipEffect(0);
   private t = -1;
   private reach = 112;
   private level = 0;
@@ -30,8 +33,12 @@ export class WhipLash {
   private pts: [number, number][] = Array.from({ length: POINTS + 1 }, () => [0, 0]);
 
   constructor(private scene: Phaser.Scene) {
-    this.tip = scene.add.image(0, 0, whipTexture(0), 3).setOrigin(4 / 24, 0.5).setVisible(false);
-    this.glow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(TIDE).setDepth(GLOW_DEPTH).setVisible(false);
+    this.tip = this.piece();
+    this.glow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(heatColor('tide')).setDepth(GLOW_DEPTH).setVisible(false);
+  }
+
+  private piece() {
+    return this.scene.add.image(0, 0, this.effect.sheet).setVisible(false);
   }
 
   get active() {
@@ -41,14 +48,12 @@ export class WhipLash {
   start(level: number, reach: number, angle: number) {
     this.t = 0;
     this.level = level;
+    this.effect = whipEffect(level);
     this.reach = reach;
     this.angle = angle;
     this.cracked = false;
     const n = Math.ceil(reach / GAP);
-    while (this.parts.length < n) this.parts.push(this.scene.add.image(0, 0, whipTexture(0), 0).setVisible(false));
-    const key = whipTexture(level);
-    for (const p of this.parts) p.setTexture(key, 0);
-    this.tip.setTexture(key, 3);
+    while (this.parts.length < n) this.parts.push(this.piece());
   }
 
   /** (x, y): mão do jogador; `depth`: na frente do jogador */
@@ -72,35 +77,39 @@ export class WhipLash {
       this.pts[i][0] = x + cos * u - sin * v;
       this.pts[i][1] = y + sin * u + cos * v;
     }
-    // Pedaços ao longo da curva: grossos perto da mão, finos perto da ponta
+    // Vértebras ao longo da curva: grossas perto da mão, finas perto da ponta
     const total = this.length();
     const shown = Math.max(1, Math.floor((total - 8) / GAP));
     this.parts.forEach((part, i) => {
       if (i >= shown) return part.setVisible(false);
-      const [px, py, a] = this.along(i * GAP);
       const s = i / shown;
-      part.setFrame(s < 0.35 ? 0 : s < 0.7 ? 1 : 2).setPosition(px, py).setRotation(a).setDepth(depth).setVisible(true);
+      this.place(part, this.along(i * GAP), s < 0.35 ? 0 : s < 0.7 ? 1 : 2, depth);
     });
-    const [tx, ty, ta] = this.along(Math.max(0, total - 8));
-    this.tip.setPosition(tx, ty).setRotation(ta).setDepth(depth).setVisible(true);
+    const end = this.along(Math.max(0, total - 8));
+    this.place(this.tip, end, TIP, depth);
+    const [tx, ty, ta] = end;
+    const ahead = (d: number): [number, number] => [tx + Math.cos(ta) * d, ty + Math.sin(ta) * d];
+    const fx = fxOf(this.scene);
     // Brilho na ponta (Mk II e III) e estalo quando estica
-    if (this.level) {
-      const gx = tx + Math.cos(ta) * 8;
-      const gy = ty + Math.sin(ta) * 8;
-      this.glow.setPosition(gx, gy).setScale(this.level === 2 ? 0.55 : 0.35).setAlpha(this.level === 2 ? 0.55 : 0.4).setVisible(true);
-    }
+    if (this.level) this.glow.setPosition(...ahead(8)).setScale(this.level === 2 ? 0.55 : 0.35).setAlpha(this.level === 2 ? 0.5 : 0.35).setVisible(true);
     if (!this.cracked && p >= PEAK) {
       this.cracked = true;
-      const cx = tx + Math.cos(ta) * 14;
-      const cy = ty + Math.sin(ta) * 14;
-      this.emitter().explode(4 + this.level * 4, cx, cy);
-      lightingOf(this.scene)?.flash(cx, cy, 40 + this.level * 20, 120);
+      const [cx, cy] = ahead(15);
+      fx?.play(this.level === 2 ? 'bighit-tide' : 'hit-tide', cx, cy);
+      fx?.sparks(cx, cy, 'tide', 5 + this.level * 4, { angle: ta, spread: 1.3, speed: [60, 220], life: [120, 320] });
+      lightingOf(this.scene)?.flash(cx, cy, 40 + this.level * 20, 120, heatColor('tide'));
     }
     // Mk III: faíscas soltas ao longo do chicote
     if (this.level === 2 && Math.random() < 0.6) {
       const [sx, sy] = this.along(Math.random() * total);
-      this.emitter().emitParticleAt(sx, sy - 3);
+      fx?.pixels.mote({ kind: 'mote', heat: 'tide', x: sx, y: sy - 3, vx: 0, vy: -24, life: 320 });
     }
+  }
+
+  private place(part: Phaser.GameObjects.Image, [x, y, angle]: [number, number, number], frame: number, depth: number) {
+    const [aim, mirrored] = aimed(angle);
+    showEffect(part, this.effect, aim, frame);
+    part.setPosition(Math.round(x), Math.round(y)).setFlipX(mirrored).setDepth(depth).setVisible(true);
   }
 
   stop() {
@@ -114,21 +123,6 @@ export class WhipLash {
     for (const p of this.parts) p.destroy();
     this.tip.destroy();
     this.glow.destroy();
-    this.sparks?.destroy();
-  }
-
-  private emitter() {
-    this.sparks ??= this.scene.add
-      .particles(0, 0, 'pixel', {
-        emitting: false,
-        blendMode: Phaser.BlendModes.ADD,
-        tint: [TIDE, 0xc8fff4, 0xffffff],
-        scale: { start: 0.8, end: 0 },
-        lifespan: 260,
-        speed: { min: 20, max: 90 },
-      })
-      .setDepth(GLOW_DEPTH);
-    return this.sparks;
   }
 
   private length() {

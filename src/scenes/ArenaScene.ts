@@ -12,7 +12,7 @@ import { Dummy } from '../entities/Dummy';
 import { addTorch, JumpPad } from '../entities/LevelProps';
 import type { Missile } from '../entities/Missile';
 import { ProjectileLook } from '../entities/projectileLook';
-import { applyItem, itemName, Pickup } from '../entities/Pickup';
+import { applyItem, itemName, itemSound, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { RemotePlayer } from '../entities/RemotePlayer';
 import { getNet, type NetClient, type NetHost } from '../net/Peer';
@@ -34,13 +34,16 @@ import {
   type ScoreRow,
   type Snapshot,
 } from '../net/protocol';
-import { sfx, startMusic } from '../systems/Audio';
+import { airOf, Ambience } from '../systems/Ambience';
+import { play, prepare, startMusic } from '../systems/Audio';
+import { wireBody } from '../systems/BodySounds';
 import { Fx } from '../systems/Fx';
 import { Input, NO_INPUT, type InputState } from '../systems/Input';
 import { wireJuice } from '../systems/Juice';
 import { DARKNESS, Lighting } from '../systems/Lighting';
 import { Minimap, type MapDot } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, type Area } from '../systems/Rooms';
+import { arenaGuns, sceneSounds } from '../systems/SoundCast';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud, FEED, HUD_MATCH, type HudMatch } from '../ui/hud';
 import { backToTitle } from './PauseScene';
@@ -170,7 +173,7 @@ export class ArenaScene extends Phaser.Scene {
     const { map, ground } = room;
     this.ground = ground;
     this.spawnPoints = [...room.spawns].filter(([name]) => name.startsWith('dm')).map(([, p]) => p);
-    this.fx = new Fx(this);
+    this.fx = new Fx(this, ground);
     this.visuals = new VisualRenderer(this, this.fx, this.ground);
     this.controls = new Input(this);
     this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id));
@@ -180,6 +183,8 @@ export class ArenaScene extends Phaser.Scene {
     else this.setupSim();
 
     lighting.followPlayer(this.me);
+    new Ambience(this, this.mapKey, room, () => this.me.body.center);
+    prepare([...arenaGuns(), ...sceneSounds(1, [], airOf(this.mapKey)), 'frag']);
     bindHud(this, this.me);
     wireJuice(this, this.combat, this.fx, this.me);
     this.registry.set(HUD_MATCH, null);
@@ -270,6 +275,8 @@ export class ArenaScene extends Phaser.Scene {
     player.collideGround(this.ground);
     this.physics.add.overlap(player, this.pickups, (_p, item) => this.tryPickup(player, item as Pickup));
     player.on('died', (hit: Hit) => this.onDied(player, hit));
+    // Os do jogador deste computador são ligados pelo wireJuice
+    if (lp.id !== this.myId) wireBody(player, true);
     this.wireLevel(player, true);
     // Cliente: avisa o dano (som/tremida) e o empurrão, que a previsão dele não tem como saber
     player.on('hurt', (hit?: Hit) => {
@@ -287,7 +294,7 @@ export class ArenaScene extends Phaser.Scene {
       this.physics.add.overlap(player, pad, () => {
         if (player.dead || !pad.ready(this.time.now)) return;
         player.launch(pad.vx, pad.vy);
-        if (player === this.me) sfx.jumppad();
+        play('pad.dry', pad);
       });
     }
     if (!sim) return;
@@ -366,17 +373,17 @@ export class ArenaScene extends Phaser.Scene {
     if (!item.available || player.dead || this.ended) return;
     if (!applyItem(item.def, player)) return;
     if (player === this.me) this.pickupFeedback(item);
-    else this.outbox.push({ k: 'pickup', pid: player.netId, item: this.pickups.indexOf(item) });
+    else play(itemSound(item.def), item);
+    this.outbox.push({ k: 'pickup', pid: player.netId, item: this.pickups.indexOf(item) });
     item.take();
   }
 
   private pickupFeedback(item: Pickup) {
     const def = item.def;
+    play(itemSound(def));
     if (def.kind === 'power') {
-      sfx.pickup();
       this.game.events.emit(TOAST, POWERS[def.power].name, POWERS[def.power].hint);
     } else {
-      sfx.item();
       this.fx.popText(item.x, item.y - 16, itemName(def));
     }
   }
@@ -384,7 +391,6 @@ export class ArenaScene extends Phaser.Scene {
   private onDied(player: Player, hit: Hit) {
     player.setVisible(false);
     this.combat!.show({ k: 'burst', x: r(player.x), y: r(player.y - 11), c: 0xb13e53 });
-    if (player === this.me) sfx.death();
 
     // Placar: quem matou ganha 1 frag; suicídio (explosão própria) perde 1
     const killer = hit.attacker instanceof Player && hit.attacker !== player ? hit.attacker : null;
@@ -507,7 +513,7 @@ export class ArenaScene extends Phaser.Scene {
       if (g.gravity) g.vy += this.physics.world.gravity.y * dt;
       g.img.x += g.vx * dt;
       g.img.y += g.vy * dt;
-      g.look.update(delta, g.vx);
+      g.look.update(delta, g.vx, g.vy);
     }
   }
 
@@ -575,14 +581,13 @@ export class ArenaScene extends Phaser.Scene {
     snap.m.forEach(([w, x, y, vx, vy], i) => {
       let g = this.ghostMissiles[i];
       if (!g) {
-        const img = this.add.sprite(0, 0, 'bolt');
+        const img = this.add.sprite(0, 0, 'fx-shots');
         g = { img, look: new ProjectileLook(img), vx: 0, vy: 0, gravity: false };
         this.ghostMissiles.push(g);
       }
       const def = WEAPONS[WEAPON_IDS[w]];
       g.img.setPosition(x, y).setVisible(true);
-      g.look.start(def.texture ?? 'bolt', def.color);
-      g.img.setRotation(def.gravity ? g.img.rotation + 0.3 : Math.atan2(vy, vx));
+      g.look.start(def.texture ?? '', vx, vy);
       g.vx = vx;
       g.vy = vy;
       g.gravity = !!def.gravity;
@@ -633,7 +638,7 @@ export class ArenaScene extends Phaser.Scene {
         me.dead = true;
         me.anims.stop();
         me.setVisible(false);
-        sfx.death();
+        me.emit('died');
       }
       return;
     }
@@ -673,6 +678,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'pickup': {
         const item = this.pickups[e.item];
         if (e.pid === this.myId && item) this.pickupFeedback(item);
+        else if (item) play(itemSound(item.def), item);
         return;
       }
       case 'hurt':
@@ -682,7 +688,8 @@ export class ArenaScene extends Phaser.Scene {
         this.me.emit('hurt');
         return;
       case 'hitmark':
-        if (e.to === this.myId) (e.head ? sfx.headshot : sfx.enemyHit)();
+        // O golpe comum já soa no sangue (visual)
+        if (e.to === this.myId && e.head) play('hit.skull');
         return;
       case 'left':
         this.game.events.emit(FEED, `${this.nameOf(e.id)} saiu`);
@@ -723,6 +730,7 @@ export class ArenaScene extends Phaser.Scene {
       const by = killer ? `${this.nameOf(killer)} · ${w}` : fall ? 'Caiu no abismo' : 'Sua própria explosão';
       this.game.events.emit(TOAST, 'VOCÊ MORREU', `${by} · renasce em ${RESPAWN_MS / 1000} s`);
     } else if (killer === this.myId) {
+      play('frag');
       this.game.events.emit(TOAST, `VOCÊ ELIMINOU ${this.nameOf(victim).toUpperCase()}`, `${w}`);
     }
   }
@@ -739,6 +747,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private showScores(scores: ScoreRow[]) {
+    play('toll');
     const host = this.host;
     const data: ScoreData = {
       scores: scores.map((s) => ({ ...s, name: this.nameOf(s.id) })),

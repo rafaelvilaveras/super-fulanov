@@ -10174,7 +10174,7 @@
           "type": "enemy",
           "name": "larva",
           "point": true,
-          "x": 336,
+          "x": 560,
           "y": 576,
           "width": 0,
           "height": 0,
@@ -10193,7 +10193,7 @@
           "type": "enemy",
           "name": "larva",
           "point": true,
-          "x": 496,
+          "x": 656,
           "y": 576,
           "width": 0,
           "height": 0,
@@ -10286,38 +10286,6 @@
           "id": 10,
           "rotation": 0,
           "visible": true,
-          "type": "save",
-          "name": "save-station",
-          "point": true,
-          "x": 1712,
-          "y": 576,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "spawn",
-              "type": "string",
-              "value": "cp-53-17"
-            }
-          ]
-        },
-        {
-          "id": 11,
-          "rotation": 0,
-          "visible": true,
-          "type": "spawn",
-          "name": "cp-53-17",
-          "point": true,
-          "x": 1712,
-          "y": 576,
-          "width": 0,
-          "height": 0,
-          "properties": []
-        },
-        {
-          "id": 12,
-          "rotation": 0,
-          "visible": true,
           "type": "torch",
           "name": "torch",
           "point": true,
@@ -10328,7 +10296,7 @@
           "properties": []
         },
         {
-          "id": 13,
+          "id": 11,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -10347,7 +10315,7 @@
           ]
         },
         {
-          "id": 14,
+          "id": 12,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -10366,7 +10334,7 @@
           ]
         },
         {
-          "id": 15,
+          "id": 13,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -10379,7 +10347,7 @@
           "properties": []
         },
         {
-          "id": 16,
+          "id": 14,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -10392,39 +10360,7 @@
           "properties": []
         },
         {
-          "id": 17,
-          "rotation": 0,
-          "visible": true,
-          "type": "save",
-          "name": "save-station",
-          "point": true,
-          "x": 2896,
-          "y": 576,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "spawn",
-              "type": "string",
-              "value": "cp-90-17"
-            }
-          ]
-        },
-        {
-          "id": 18,
-          "rotation": 0,
-          "visible": true,
-          "type": "spawn",
-          "name": "cp-90-17",
-          "point": true,
-          "x": 2896,
-          "y": 576,
-          "width": 0,
-          "height": 0,
-          "properties": []
-        },
-        {
-          "id": 19,
+          "id": 15,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -10443,7 +10379,7 @@
           ]
         },
         {
-          "id": 20,
+          "id": 16,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -10462,7 +10398,7 @@
           ]
         },
         {
-          "id": 21,
+          "id": 17,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -10481,7 +10417,7 @@
           ]
         },
         {
-          "id": 22,
+          "id": 18,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -10494,7 +10430,7 @@
           "properties": []
         },
         {
-          "id": 23,
+          "id": 19,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -10507,7 +10443,7 @@
           "properties": []
         },
         {
-          "id": 24,
+          "id": 20,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -10526,39 +10462,7 @@
           ]
         },
         {
-          "id": 25,
-          "rotation": 0,
-          "visible": true,
-          "type": "save",
-          "name": "save-station",
-          "point": true,
-          "x": 4304,
-          "y": 576,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "spawn",
-              "type": "string",
-              "value": "cp-134-17"
-            }
-          ]
-        },
-        {
-          "id": 26,
-          "rotation": 0,
-          "visible": true,
-          "type": "spawn",
-          "name": "cp-134-17",
-          "point": true,
-          "x": 4304,
-          "y": 576,
-          "width": 0,
-          "height": 0,
-          "properties": []
-        },
-        {
-          "id": 27,
+          "id": 21,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -10577,7 +10481,7 @@
           ]
         },
         {
-          "id": 28,
+          "id": 22,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -10596,7 +10500,7 @@
           ]
         },
         {
-          "id": 29,
+          "id": 23,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -10615,7 +10519,7 @@
           ]
         },
         {
-          "id": 30,
+          "id": 24,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -10634,7 +10538,7 @@
           ]
         },
         {
-          "id": 31,
+          "id": 25,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -10647,7 +10551,7 @@
           "properties": []
         },
         {
-          "id": 32,
+          "id": 26,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -10660,7 +10564,7 @@
           "properties": []
         },
         {
-          "id": 33,
+          "id": 27,
           "rotation": 0,
           "visible": true,
           "type": "exit",
@@ -10695,5 +10599,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 34
+  "nextobjectid": 28
 }

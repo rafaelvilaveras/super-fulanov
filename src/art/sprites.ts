@@ -76,9 +76,10 @@ export const FIGHTER_KEYS = [...MODELS.flatMap((_, m) => SKINS.map((_s, s) => fi
 
 /**
  * Folhas que têm também o mapa de normais (`<chave>-n`), usado pela luz por pixel: quem pode aparecer numa fase com cenário
- * desenhado (o Fulanov do Ato 1, o visual MARINE, as armas dos dois e os monstros do Ato 1). Ver LIT em scripts/gen-sprites.mjs.
+ * desenhado (o Fulanov do Ato 1, o visual MARINE, as armas dos dois e os monstros do Ato 1) e os espinhos. Ver LIT em
+ * scripts/gen-sprites.mjs.
  */
-const LIT = /^(soldado(-a\d)?|bastiao|arms-(soldado|bastiao)|guns-(weapon|marine)|monster-(larva|ghoul|spitter|carcass|brute|gunner|sentry|herald|fallen|wraith))$/;
+const LIT = /^(soldado(-a\d)?|bastiao|arms-(soldado|bastiao)|guns-(weapon|marine)|monster-(larva|ghoul|spitter|carcass|brute|gunner|sentry|herald|fallen|wraith)|spikes)$/;
 export const hasNormals = (key: string) => LIT.test(key);
 
 /** Monstros: folhas PNG; tamanho do quadro e a linha do chão nele: [largura, altura, pés] (sem pés: a base) */
@@ -113,37 +114,4 @@ export const BOSS_FORM_FRAMES: Record<string, [number, number]> = {
   abomknight: [112, 112],
   tidelament: [96, 112],
   tidecarapace: [128, 96],
-};
-
-/** Folhas dos projéteis (scripts/art/projectiles.mjs): textura = chave, 2 quadros de [largura, altura] */
-export const PROJECTILE_FRAMES: Record<string, [number, number]> = {
-  bolt: [22, 10],
-  rocket: [24, 10],
-  grenade: [12, 12],
-  plasma: [14, 14],
-  glob: [24, 24],
-  acid: [16, 16],
-  shock: [28, 26],
-  rock: [16, 16],
-  spine: [16, 6],
-  shriek: [20, 28],
-  wave: [28, 26],
-  geyser: [40, 18],
-  // Armas modernas do Ato 1 (versão C) e os Mk delas (scripts/art/projectiles.mjs)
-  ...Object.fromEntries(
-    ([['tgrenade', [14, 14]], ['trocket', [28, 12]], ['tplasma', [18, 14]], ['tglob', [26, 26]]] as const).flatMap(([k, size]) =>
-      ['', '-mk2', '-mk3'].map((s) => [`${k}${s}`, [...size] as [number, number]]),
-    ),
-  ),
-  // Magias do Ato 2 (scripts/art/magicShots.mjs) e os Mk delas: as 4 que voam (bolha, tinta, orbe, vórtice) e as
-  // 4 instantâneas, que só aparecem voando do cano ao alvo (agulha, lasca, granizo, arpão)
-  ...Object.fromEntries(
-    ([
-      ['needle', [16, 8]], ['shard', [16, 10]], ['hail', [12, 12]], ['harpoon', [30, 12]],
-      ['bubble', [16, 16]], ['ink', [26, 12]], ['orb', [18, 18]], ['vortex', [28, 28]],
-    ] as const).flatMap(([k, size]) =>
-      // O Mk III das magias tem 5 px a mais de cada lado (desenho próprio: MK3_PAD em magicShots.mjs)
-      ['', '-mk2', '-mk3'].map((s) => [`${k}${s}`, (s === '-mk3' ? [size[0] + 10, size[1] + 10] : [...size]) as [number, number]]),
-    ),
-  ),
 };

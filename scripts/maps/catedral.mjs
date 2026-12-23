@@ -14,7 +14,7 @@ export default function catedral() {
   m.spawn('start', 3, 32);
   m.torch(5, 29);
   m.weapon('lightning', 18, 32);
-  m.enemy('ghoul', 14, 32).enemy('spitter', 28, 32).enemy('fallen', 34, 32).enemy('brute', 48, 32);
+  m.enemy('ghoul', 21, 32).enemy('spitter', 28, 32).enemy('fallen', 34, 32).enemy('brute', 42, 32);
   m.beam(22, 30, 5).beam(40, 30, 6).spikes(44, 32, 4);
   m.item('a-lightning', 24, 29).item('health25', 42, 29);
   m.checkpoint(56, 32);
@@ -51,10 +51,10 @@ export default function catedral() {
   m.carve(100, 25, 48, 8).carve(118, 18, 12, 7);
   m.checkpoint(103, 32);
   m.item('health25', 106, 32);
-  m.enemy('brute', 112, 32).enemy('spitter', 124, 24).beam(113, 30, 4);
+  m.enemy('brute', 123, 32).enemy('spitter', 124, 24).beam(113, 30, 4);
   // Patamar da saída: só com pulo duplo (já garantido depois do portão da nave)
   m.beam(118, 25, 12, { high: true }).beam(120, 21, 4, { high: true });
-  m.enemy('fallen', 134, 32).enemy('gunner', 108, 32).enemy('carcass', 136, 28, { air: true });
+  m.enemy('fallen', 134, 32).enemy('gunner', 117, 32).enemy('carcass', 136, 28, { air: true });
   m.spikes(128, 32, 3).beam(127, 30, 5);
   m.beam(136, 29, 3, { high: true }); // degrau até o patamar da saída
   // Segredo: fresta no piso antes do patamar

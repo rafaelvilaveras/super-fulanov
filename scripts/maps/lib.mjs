@@ -16,6 +16,11 @@ const BLOCKS = new Set([SOLID, CRACKED]); // fecham a célula (sem fundo atrás)
 const STANDABLE = new Set([SOLID, CRACKED, BEAM, GRATE]);
 /** Pulo simples: ~114 px = 3,5 tiles. Viga mais alta que isso só com pulo duplo ou jump pad. */
 const MAX_RISE = 3;
+/**
+ * Regra do usuário: o save é um lugar seguro. Nenhum inimigo nasce a menos de SAFE.any tiles dele, nem à vista dele (sem
+ * parede no meio) a menos de SAFE.seen. No jogo, src/systems/Sanctuary.ts não deixa que cheguem perto.
+ */
+const SAFE = { any: 8, seen: 14 };
 
 const hash = (x, y, s) => {
   let n = (x * 374761393 + y * 668265263 + s * 1442695041) | 0;
@@ -93,6 +98,23 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
         if (best > (doubleJump ? 6 : MAX_RISE)) bad.push(`(${x}..${x1}, ${y}) sobe ${best}`);
       }
     if (bad.length) throw new Error(`${key}: vigas fora do alcance do pulo (abaixar ou marcar { high: true }): ${bad.join('; ')}`);
+  };
+
+  /** Nenhuma parede entre duas células (grade e viga deixam ver) */
+  const sees = ([ax, ay], [bx, by]) => {
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) * 4);
+    for (let i = 0; i <= n; i++) if (BLOCKS.has(at(Math.floor(ax + 0.5 + ((bx - ax) * i) / n), Math.floor(ay + ((by - ay) * i) / n)))) return false;
+    return true;
+  };
+  /** Inimigos perto demais de onde se salva: as estações e o começo da fase (onde o jogo salva ao chegar) */
+  const safeCheck = () => {
+    const bad = [];
+    for (const save of objects.filter((o) => o.type === 'save' || (o.type === 'spawn' && o.name === 'start')))
+      for (const foe of objects.filter((o) => o.type === 'enemy')) {
+        const d = Math.hypot(foe.cell[0] - save.cell[0], foe.cell[1] - save.cell[1]);
+        if (d < SAFE.any || (d < SAFE.seen && sees(save.cell, foe.cell))) bad.push(`${foe.name} (${foe.cell}) a ${d.toFixed(0)} do save (${save.cell})`);
+      }
+    if (bad.length) throw new Error(`${key}: inimigo perto do save (mínimo ${SAFE.any} tiles; à vista, ${SAFE.seen}): ${bad.join('; ')}`);
   };
 
   const m = {
@@ -245,6 +267,7 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
       if (bossGates !== bossArena) throw new Error(`${key}: arena do chefe e portões do chefe precisam vir juntos`);
 
       reachCheck();
+      safeCheck();
       // Viga com bloco logo embaixo: descer por ela (baixo + pulo) enfiaria o corpo na parede
       const buried = [];
       for (let y = 0; y < h - 1; y++)

@@ -4975,25 +4975,6 @@
           "id": 3,
           "rotation": 0,
           "visible": true,
-          "type": "enemy",
-          "name": "crawler",
-          "point": true,
-          "x": 368,
-          "y": 640,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "kind",
-              "type": "string",
-              "value": "crawler"
-            }
-          ]
-        },
-        {
-          "id": 4,
-          "rotation": 0,
-          "visible": true,
           "type": "jumppad",
           "name": "jumppad",
           "x": 640,
@@ -5010,6 +4991,25 @@
               "name": "vy",
               "type": "float",
               "value": -1150
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "rotation": 0,
+          "visible": true,
+          "type": "enemy",
+          "name": "crawler",
+          "point": true,
+          "x": 848,
+          "y": 640,
+          "width": 0,
+          "height": 0,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "crawler"
             }
           ]
         },

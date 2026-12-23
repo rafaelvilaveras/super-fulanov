@@ -49,7 +49,7 @@ export class PauseScene extends Phaser.Scene {
           { label: 'CONTINUAR', action: resume },
           { label: 'OPÇÕES', action: () => options() },
           // Campanha: confirma, porque o progresso desde o último save se perde
-          { label: quitLabel, action: target === 'Game' ? confirm : () => backToTitle(this) },
+          { label: quitLabel, back: true, action: target === 'Game' ? confirm : () => backToTitle(this) },
         ],
         selected,
       );
@@ -74,8 +74,8 @@ export class PauseScene extends Phaser.Scene {
         .text(cx, 66, 'O progresso desde o último save será perdido', { ...TEXT_STYLE, fontSize: '7px', color: '#ef7d57' })
         .setOrigin(0.5);
       menu = new Menu(this, cx, 82, [
-        { label: 'NÃO, VOLTAR', action: main },
-        { label: 'SIM, SAIR', action: () => backToTitle(this) },
+        { label: 'NÃO, VOLTAR', back: true, action: main },
+        { label: 'SIM, SAIR', back: true, action: () => backToTitle(this) },
       ]);
     };
     main();

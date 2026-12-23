@@ -185,26 +185,3 @@ export function scaffold(planks, frame, plan) {
     }
   });
 }
-
-/** Espinhos de ferro, com sangue seco em algumas pontas */
-export function spikes(R, plan) {
-  for (const [tx, ty, n] of plan.spikes) {
-    const y1 = (ty + 1) * T;
-    for (let k = 0; k < n * 4; k++) {
-      const cx = tx * T + 4 + k * 8 + (hash(k, tx) - 0.5) * 3;
-      const height = 19 + hash(k, tx, 2) * 10;
-      const lean = (hash(k, tx, 3) - 0.5) * 0.22;
-      for (let y = 0; y < height; y++) {
-        const half = 0.35 + (y / height) * 2.7;
-        const at = cx + (height - y) * lean;
-        for (let x = Math.floor(at - half); x <= at + half; x++) {
-          const u = (x + 0.5 - at) / (half + 0.3);
-          if (Math.abs(u) > 1) continue;
-          const bloody = y < 7 + hash(k, 5) * 6 && hash(k, 6) < 0.6;
-          const mat = bloody ? 'sangue' : hash(x, y, 4) < 0.14 ? 'ferrugem' : 'ferro';
-          R.max(x, Math.round(y1 - height + y), 2 + Math.sqrt(1 - u * u) * half + (k % 2) * 1.5, mat, k % 2 ? 0 : -0.12);
-        }
-      }
-    }
-  }
-}

@@ -1,26 +1,14 @@
 import Phaser from 'phaser';
 import type { Hit } from '../../combat/types';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
-import { GLOW_DEPTH, lightingOf } from '../../systems/Lighting';
+import { play } from '../../systems/Audio';
+import { fxOf } from '../../systems/Fx';
+import { lightingOf } from '../../systems/Lighting';
 import { AimLine } from './aimLine';
 import { Enemy, type EnemyContext } from './Enemy';
 
 // Monstros do Ato 2 (Cidade afogada). Cada um tem um jeito próprio, diferente dos do Ato 1:
 // agarrar e prender, casca que fecha, descarga em área, emboscada, torreta, grito que empurra e isca na escuridão.
-
-/** Anel que cresce e some (descarga da água-viva, grito) */
-export function ring(scene: Phaser.Scene, x: number, y: number, radius: number, color: number, ms = 260) {
-  const g = scene.add.graphics().setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
-  const st = { r: radius * 0.2 };
-  scene.tweens.add({
-    targets: st,
-    r: radius,
-    duration: ms,
-    ease: 'Quad.out',
-    onUpdate: (tw) => g.clear().lineStyle(2 + 3 * (1 - tw.progress), color, 0.8 * (1 - tw.progress)).strokeCircle(x, y, st.r),
-    onComplete: () => g.destroy(),
-  });
-}
 
 /** Afogado: arrasta-se até o jogador e o agarra: o golpe prende (deixa lento) por um tempo. */
 export class Drowned extends Enemy {
@@ -38,7 +26,7 @@ export class Drowned extends Enemy {
     this.cooldown -= delta;
     if (this.busy) return;
     if (this.seesPlayer(s.sight)) this.lostTimer = 2500;
-    else this.lostTimer -= delta;
+    else this.lostTimer = this.playerGone ? 0 : this.lostTimer - delta;
     if (this.lostTimer <= 0) {
       this.patrol(s.speed * 0.5);
       return;
@@ -55,11 +43,13 @@ export class Drowned extends Enemy {
     this.busy = true;
     this.body.setVelocityX(0);
     this.play('drowned-grab');
+    this.cry('windup');
     this.scene.time.delayedCall(s.windup, () => {
       if (this.dead) return;
+      this.cry('attack');
       const p = this.player;
       const ahead = (p.x - this.x) * this.dir;
-      if (!p.dead && ahead > -8 && ahead <= s.reach + 12 && Math.abs(p.y - this.y) < 48) {
+      if (!this.playerGone && ahead > -8 && ahead <= s.reach + 12 && Math.abs(p.y - this.y) < 48) {
         p.contactHit(this.x, s.grab);
         p.slow(s.slow);
       }
@@ -86,7 +76,7 @@ export class BellCrab extends Enemy {
     // Fechado, o sino segura quase tudo (explosão inteira passa)
     if (!this.open && !hit.splash && !hit.instakill) {
       hit = { ...hit, damage: Math.max(1, Math.round(hit.damage * MONSTERS.crab.closedMult)) };
-      this.ctx.combat.show({ k: 'spark', x: Math.round(this.x), y: Math.round(this.y - 26), snd: true });
+      this.ctx.combat.show({ k: 'spark', x: Math.round(this.x), y: Math.round(this.y - 26), snd: 'bronze' });
     }
     return super.takeHit(hit);
   }
@@ -112,12 +102,14 @@ export class BellCrab extends Enemy {
     this.open = true;
     this.body.setVelocityX(0);
     this.play('crab-open');
+    this.cry('windup');
     this.scene.time.delayedCall(s.windup, () => {
       if (this.dead) return;
       this.play('crab-snap');
+      this.cry('attack');
       const p = this.player;
       const ahead = (p.x - this.x) * this.dir;
-      if (!p.dead && ahead > -6 && ahead <= s.reach + 14 && Math.abs(p.y - this.y) < 44) p.contactHit(this.x, s.snap);
+      if (!this.playerGone && ahead > -6 && ahead <= s.reach + 14 && Math.abs(p.y - this.y) < 44) p.contactHit(this.x, s.snap);
       // Fica aberto um tempo depois do golpe: a hora de acertar
       this.scene.time.delayedCall(s.open, () => {
         this.open = false;
@@ -155,7 +147,7 @@ export class Jelly extends Enemy {
     }
     // Sobe e desce no lugar; vê o jogador e vai devagar até ele
     const dx = p.x - this.x;
-    const near = !p.dead && Math.abs(dx) < 260 && Math.abs(p.body.center.y - this.y) < 200;
+    const near = !this.playerGone && Math.abs(dx) < 260 && Math.abs(p.body.center.y - this.y) < 200;
     const ty = (near ? p.body.center.y + 10 : this.homeY) + Math.sin(time / 500) * 14;
     this.body.setVelocity(near ? Math.sign(dx) * s.speed : 0, Phaser.Math.Clamp((ty - this.y) * 2, -s.speed, s.speed));
     if (near) this.face();
@@ -166,6 +158,7 @@ export class Jelly extends Enemy {
     const s = MONSTERS.jelly;
     this.charging = true;
     this.play('jelly-charge');
+    play('buildup', this);
     this.scene.time.delayedCall(s.windup, () => {
       this.charging = false;
       this.cooldown = s.cooldown;
@@ -173,9 +166,10 @@ export class Jelly extends Enemy {
       this.play('jelly-float');
       const cx = this.x;
       const cy = this.y - 18;
-      ring(this.scene, cx, cy, s.radius, 0xc8fff4);
+      fxOf(this.scene)?.discharge(cx, cy, s.radius, 'tide');
+      play('discharge', this);
       const p = this.player;
-      if (!p.dead && Math.hypot(p.x - cx, p.body.center.y - cy) < s.radius) p.contactHit(cx, s.pulse);
+      if (!this.playerGone && Math.hypot(p.x - cx, p.body.center.y - cy) < s.radius) p.contactHit(cx, s.pulse);
     });
   }
 }
@@ -184,11 +178,9 @@ export class Jelly extends Enemy {
 export class Eel extends Enemy {
   private cooldown = 0;
   private phase: 'hidden' | 'out' | 'back' = 'hidden';
-  private readonly homeX: number;
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y - 4, 'eel', ctx);
-    this.homeX = x;
     this.body.setAllowGravity(false);
     this.play('eel-hidden');
   }
@@ -209,10 +201,11 @@ export class Eel extends Enemy {
     if (this.phase === 'hidden') {
       this.body.setVelocity(0, 0);
       const dx = p.x - this.x;
-      if (!p.dead && this.cooldown <= 0 && Math.abs(dx) < s.range && Math.abs(p.body.center.y - this.y) < 48) {
+      if (!this.playerGone && this.cooldown <= 0 && Math.abs(dx) < s.range && Math.abs(p.body.center.y - this.y) < 48) {
         this.dir = dx > 0 ? 1 : -1;
         this.phase = 'out';
         this.play('eel-lunge');
+        this.cry('attack');
         this.body.setVelocityX(this.dir * s.lunge);
         this.scene.time.delayedCall(s.out, () => {
           if (!this.dead) this.phase = 'back';
@@ -265,11 +258,12 @@ export class Barnacle extends Enemy {
       return;
     }
     const p = this.player;
-    const sees = !p.dead && Math.hypot(p.x - this.x, p.y - this.y) < s.sight && this.ctx.combat.clearLine(this.x, this.y - 26, p.x, p.body.center.y);
+    const sees = !this.playerGone && Math.hypot(p.x - this.x, p.y - this.y) < s.sight && this.ctx.combat.clearLine(this.x, this.y - 26, p.x, p.body.center.y);
     if (sees) this.face();
     if (!sees || this.cooldown > 0 || !this.onScreen || !this.claimAttack()) return;
     this.firing = true;
     this.play('barnacle-open');
+    this.cry('windup');
     this.aim.start(s.windup);
     this.scene.time.delayedCall(s.windup, () => {
       this.firing = false;
@@ -278,6 +272,7 @@ export class Barnacle extends Enemy {
       this.releaseAttack();
       if (this.dead) return;
       this.play('barnacle-fire');
+      this.cry('attack');
       this.scene.time.delayedCall(250, () => !this.dead && this.play('barnacle-closed'));
       for (const off of [-0.18, 0, 0.18]) this.ctx.combat.launch(this, MONSTER_ATTACKS.spine, this.x, this.y - 26, this.aim.angle + off);
     });
@@ -308,7 +303,7 @@ export class Banshee extends Enemy {
       return;
     }
     const dist = Math.hypot(p.x - this.x, p.y - this.y);
-    const sees = !p.dead && dist < s.sight && this.ctx.combat.clearLine(this.x, this.y - 20, p.x, p.body.center.y);
+    const sees = !this.playerGone && dist < s.sight && this.ctx.combat.clearLine(this.x, this.y - 20, p.x, p.body.center.y);
     // Mantém distância na mesma altura do jogador
     const side = this.x < p.x ? -1 : 1;
     const tx = sees ? p.x + side * 260 : this.x;
@@ -326,13 +321,15 @@ export class Banshee extends Enemy {
     const s = MONSTERS.banshee;
     this.screaming = true;
     this.play('banshee-scream');
-    ring(this.scene, this.x + this.dir * 10, this.y - 30, 26, 0xe8fffa, s.windup);
+    this.cry('windup');
+    fxOf(this.scene)?.ripple(this.x + this.dir * 10, this.y - 30, 26, 'steel', s.windup);
     this.scene.time.delayedCall(s.windup, () => {
       this.screaming = false;
       this.cooldown = s.cooldown;
       this.releaseAttack();
       if (this.dead) return;
       this.play('banshee-float');
+      this.cry('attack');
       const angle = Math.atan2(this.player.body.center.y - (this.y - 30), this.player.x - this.x);
       this.ctx.combat.launch(this, MONSTER_ATTACKS.shriek, this.x + this.dir * 12, this.y - 30, angle);
     });
@@ -357,7 +354,7 @@ export class Angler extends Enemy {
     this.cooldown -= delta;
     if (this.busy) return;
     if (this.seesPlayer(s.sight, 180)) this.lostTimer = 3000;
-    else this.lostTimer -= delta;
+    else this.lostTimer = this.playerGone ? 0 : this.lostTimer - delta;
     if (this.lostTimer <= 0) {
       this.patrol(s.speed * 0.5);
       this.play('angler-walk', true);
@@ -375,13 +372,15 @@ export class Angler extends Enemy {
     this.busy = true;
     this.body.setVelocityX(0);
     this.play('angler-open');
+    this.cry('windup');
     this.scene.time.delayedCall(s.windup, () => {
       if (this.dead) return;
       this.play('angler-bite');
+      this.cry('attack');
       this.body.setVelocityX(this.dir * 260); // avança na mordida
       const p = this.player;
       const ahead = (p.x - this.x) * this.dir;
-      if (!p.dead && ahead > -10 && ahead <= s.reach + 30 && Math.abs(p.y - this.y) < 64) p.contactHit(this.x, s.bite);
+      if (!this.playerGone && ahead > -10 && ahead <= s.reach + 30 && Math.abs(p.y - this.y) < 64) p.contactHit(this.x, s.bite);
       this.scene.time.delayedCall(380, () => {
         this.busy = false;
         this.cooldown = s.cooldown;

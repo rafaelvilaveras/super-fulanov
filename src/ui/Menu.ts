@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { UI_SCALE, ZOOM } from '../config';
-import { sfx } from '../systems/Audio';
+import { play } from '../systems/Audio';
 import { VERSION_LABEL } from '../version';
 
 export interface MenuItem {
   label: string;
   action: () => void;
+  /** Volta, sai ou desiste: tem som próprio */
+  back?: boolean;
   /** Item ajustável (volume, liga/desliga): ←/→ ou clique na metade esquerda/direita (sem `slider`); devolve o texto novo */
   adjust?: (dir: -1 | 1) => string;
   /**
@@ -96,15 +98,16 @@ export class Menu {
   private confirm() {
     // Item ajustável: confirmar aumenta (o clique já escolhe o lado)
     if (this.items[this.index].adjust) return this.adjust(1);
-    sfx.confirm();
-    this.items[this.index].action();
+    const { back, action } = this.items[this.index];
+    play(back ? 'ui.back' : 'ui.confirm');
+    action();
   }
 
   private adjust(dir: -1 | 1) {
     const item = this.items[this.index];
     if (!item.adjust) return;
     item.label = item.adjust(dir);
-    sfx.select();
+    play('ui.tick');
     this.refresh();
   }
 
@@ -122,14 +125,14 @@ export class Menu {
     if (click && value === 1 && slider.get() === 1) value = 0;
     if (value === slider.get()) return;
     item.label = slider.set(value);
-    sfx.select();
+    play('ui.tick');
     this.refresh();
   }
 
   private select(i: number) {
     if (i === this.index) return;
     this.index = i;
-    sfx.select();
+    play('ui.tick');
     this.refresh();
   }
 

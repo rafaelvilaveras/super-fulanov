@@ -40,7 +40,7 @@ export default function canais() {
   m.checkpoint(8, 29);
   m.weapon('grenade', 11, 29);
   m.item('a-grenade', 13, 29);
-  m.enemy('drowned', 9, 29).enemy('crab', 22, 35);
+  m.enemy('drowned', 15, 35).enemy('crab', 22, 35);
   m.torch(7, 28);
   // Câmara no teto da gruta (tanque de vida)
   m.beam(16, 29, 4).carve(18, 24, 7, 2).beam(19, 26, 4).secret(18, 24, 7, 2).powerup('hpUp6', 23, 25);
@@ -49,7 +49,7 @@ export default function canais() {
   m.carve(71, 4, 38, 5);
   m.checkpoint(78, 8);
   m.item('a-mg', 82, 8).item('health25', 100, 8);
-  m.enemy('banshee', 86, 5, { air: true }).enemy('drowned', 95, 8).enemy('barnacle', 103, 8);
+  m.enemy('banshee', 92, 5, { air: true }).enemy('drowned', 95, 8).enemy('barnacle', 103, 8);
   m.torch(76, 5).torch(98, 5);
   // Câmara no teto da rua: Mk II das Bolhas Abissais
   m.carve(90, 1, 6, 2).beam(92, 3, 2).beam(91, 6, 4).secret(90, 1, 6, 2).powerup('mkm-grenade', 94, 2);

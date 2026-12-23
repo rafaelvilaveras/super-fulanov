@@ -16,8 +16,8 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 
 1. Roupas, armas e inimigos do Ato 1: prontos no jogo inteiro (etapa 1), aguardando teste.
 2. Luz por pixel, cenário e planta nova na Cripta (etapa 2): prontos, aguardando teste.
-3. Projéteis e efeitos de tiro, explosão e impacto (em andamento desde 2026-12-22).
-4. Efeitos sonoros (SFX), a pedido dele em 2026-12-22.
+3. Projéteis e efeitos de tiro, explosão e impacto; espinhos com contraste; save como lugar seguro: prontos (2026-12-22), aguardando teste.
+4. Efeitos sonoros (SFX): prontos no jogo inteiro (2026-12-22), aguardando o ouvido do usuário. Volumes em `src/audio/bank.ts`.
 5. Itens, power-ups, olho rúnico e estação de salvar.
 6. As outras fases do Ato 1: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes`, `pnpm check:maps`.
    Cuidado com save antigo: `LevelSave.broken` guarda paredes rachadas por posição; se a planta mudar, ignorar as posições que não são mais parede rachada (senão abre buraco na rocha). A Cripta não tem nenhuma.
@@ -28,7 +28,7 @@ Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; 
 
 O que conferir no teste da Cripta: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos na nave, os dois segredos (alçapão no ossuário e câmara no teto, acima da escadaria da saída), altares, portão com chave, alavanca do atalho, tiros e explosões, e LUZ: SIMPLES.
 
-Ainda no traço antigo: chefes, monstros e cenário do Ato 2, arenas, itens, projéteis e o olho rúnico.
+Ainda no traço antigo: chefes, monstros e cenário do Ato 2, arenas, itens e o olho rúnico.
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
 
@@ -59,7 +59,7 @@ Mecânicas novas: zonas de água (física mais lenta, pulo mais alto), correntes
 - Mapas porto→palacio refeitos do zero em volta da água (`fenda` mantido). Sistema `src/systems/Water.ts`: água com id = **comporta** (alavanca/olho com `target` = id da água; nível novo `to`, salvo em `opened`), **maré** (`rise` tiles/s, disparada por `trigger`, no Farol), **fôlego** (`PLAYER.breathMs` 7 s; sem fôlego perde 10% da vida máx. por s; pips sobre a cabeça), **respiros** (`vent`, coluna de bolhas que enche o fôlego). Braçada na superfície = pulo inteiro. DSL: `water(..., {id, to, rise})`, `trigger`, `vent`; viga sobre água no máx. 2 tiles acima da superfície.
 - `check:maps` simula nado e comportas (não simula fôlego; maré no nível inicial). Os 7 passam.
 - **Chicote de Maré de verdade (tecla 1):** golpe que estala à frente e acerta tudo na linha até a parede (`Combat.whip`, `whip`/`reachUp` em `WeaponDef`; alcance 112/144/176 px e dano 26/33/39 em Mk I/II/III, recarga 0,42 s). Desenho do golpe em `entities/WhipLash.ts` (segue o jogador, estala com faíscas e luz). Arte versão **A "Espinha de enguia"** (escolha do usuário entre 3): `scripts/art/whip.mjs` → cabo `magic-saw*` + folhas `whip-mk1..3`.
-- **Projéteis das magias:** versão **V2 "Água viva"** (escolha do usuário), em `scripts/art/magicShots.mjs`. Mk II muda a forma (agulha dupla, tridente, bolha dupla...) e o Mk III é a forma máxima do tema de cada magia, com cor própria (`MK3`, folha 10 px maior): cardume de agulhas em brasa de coral, floco de gelo, estrela-d'alva de gelo, arpão com hélice de maré, olho do abismo na bolha, lula violeta de olhos acesos, sol abissal com anel e luas, voragem com boca dentada (brilho/luz maiores e na cor de cada um em `projectileLook.ts`/`visuals.ts`). Magias instantâneas (Agulhas, Leque, Granizo, Arpão) agora voam como desenho do cano ao alvo (`VisualRenderer.magicShot`; o Arpão puxa uma corda).
+- **Projéteis das magias:** versão **V2 "Água viva"** (escolha do usuário), em `scripts/art/tideShots.mjs`. Mk II muda a forma (agulha dupla, tridente, bolha dupla...) e o Mk III é a forma máxima do tema de cada magia, com cor própria (`MK3`, folha 10 px maior): cardume de agulhas em brasa de coral, floco de gelo, estrela-d'alva de gelo, arpão com hélice de maré, olho do abismo na bolha, lula violeta de olhos acesos, sol abissal com anel e luas, voragem com boca dentada (brilho/luz maiores e na cor de cada um em `projectileLook.ts`/`visuals.ts`). Magias instantâneas (Agulhas, Leque, Granizo, Arpão) agora voam como desenho do cano ao alvo (`VisualRenderer.magicShot`; o Arpão puxa uma corda).
 - **Pacote de munição geral** (`ammoPack`, kind `ammoAll`): o gerador de mapas põe um em cada sala secreta (chão livre mais perto do prêmio; a câmara de 1 tile do Porto fica sem); pego uma vez só (`pack@x,y` em `taken`). Quantidade sorteada por arma em `ammoPackAmount` (`data/weapons.ts`): 200-450 de dano em munição ÷ dano por disparo, × fator do DPS; Desintegrador/Vórtice 25% de chance de 1. Arte provisória: caixa de munição dourada com "+".
 - **Feixe da Enguia:** versão **V3 "Jato elétrico d'água"** (escolha do usuário entre 3): `VisualRenderer.waterJet` quando `weaponAct() === 2` (o Raio segue com o zigue-zague).
 - **Cavaleiro Caído:** `lightningMult: 3` (Raio/Enguia passam pelo escudo e fazem o triplo).
@@ -67,7 +67,7 @@ Mecânicas novas: zonas de água (física mais lenta, pulo mais alto), correntes
 - **Novo Jogo+:** vencer o chefe final marca `cleared` no save → título mostra NOVO JOGO+n (`startNewGamePlus` em `State.ts`: Cripta, mantém power-ups menos a marca do Ato 2, zera armas/fases/mapa; `ngPlus` no save). Cada volta: inimigos ×(1+0,5n) de vida (`Enemy.hpMult`) e dano recebido ×(1+0,25n) (`Player.damageTakenMult`). Entrar no Ato 2 agora soma os tanques do Ato 2 já achados. Limitação: rejogar fase do Ato 1 pelo seletor depois de chegar ao Ato 2 usa o arsenal do Ato 2 (mesmas teclas).
 - **Catálogo:** `pnpm gen:catalog` → `docs/catalogo.html` (inimigos com animação, vida, dano e fases; armas e magias com Mk I/II/III).
 - **Treino:** tecla **T** troca entre as armas do Ato 1 e as magias do Ato 2 (Mk pelos cheats MK2/MK3).
-- **SFX das magias:** versão 1 **"Líquido"** (escolha do usuário entre 3): `MAGIC_SFX` em `Audio.ts`, usado por `sfx.weapon` quando `weaponAct() === 2` (PvP e Ato 1 seguem com o som das armas).
+- **SFX das magias:** versão 1 **"Líquido"** (escolha do usuário entre 3): `src/audio/sounds/magic.ts`, sons `magic.*`, quando `weaponAct() === 2` (PvP e Ato 1 seguem com o som das armas).
 
 Etapas:
 1. Escolhas visuais (3 versões cada): **roupa trocada em 2026-12-21 pelo "Mergulhador autônomo"** (versão A de 3, `scripts/art/diver.mjs`, mesmas folhas `fulanov-b0..b3`); a anterior era **V3 "Cavaleiro abissal"** (escolhida 2026-12-09: carapaça em gomos, elmo com barbatana, capa de algas; início marrom → I barbatana de nácar e viseira acesa → II verde-funda com ombreira e cinto de nácar → III carapaça negra com filetes turquesa, barbatana dupla e capa longa; script `roupa-ato2.mjs` no scratchpad, função `abyssal`); magias = **V1 "Coral vivo"** (escolhida 2026-12-09: osso, coral vermelho e concha com pérolas; Mk II pérolas acesas e pintas bioluminescentes; Mk III coral negro com veias turquesa; formas e materiais em `magias-ato2.mjs` no scratchpad, `SHAPES` + `STYLES[0]`; tiros ainda por desenhar no mesmo estilo); tileset = **V1 "Cais de pedra verde"** (escolhido 2026-12-09: calcário esverdeado com limo e cracas, beirada com algas, fundo de reboco com azulejos, vigas de tábua com corda; `V1` em `scripts/art/tileset-ato2.mjs`; decoração — tocha, corrente, nicho, espinhos — ainda por redesenhar).
@@ -156,7 +156,7 @@ O tileset da dungeon (`scripts/art/tileset.mjs`, versão B "Fortaleza enferrujad
 
 ## 2b. Projéteis no estilo B (feito 2026-12-04, aguardando teste)
 
-Versão B escolhida (sólido + brilho e rastro): sprites em `scripts/art/projectiles.mjs` (`pnpm gen:sprites` → `proj-*.png`, 2 quadros), brilho aditivo, luz na escuridão e rastro por tipo em `src/entities/projectileLook.ts` (Missile e projéteis fantasma do cliente). A onda de choque não gira mais de cabeça para baixo quando vai para a esquerda. Tiros instantâneos no mesmo estilo (`visuals.ts`: traçante da Metralhadora, bagos da Escopeta, Trilho com espiral, Raio com ramificações, todos com brilho e luz) e explosões novas (`Fx.explosion`: clarão, bola de fogo, anel, fumaça, fagulhas).
+Versão B escolhida (sólido + brilho e rastro): sprites em `scripts/art/shots.mjs` (`pnpm gen:sprites efeitos` → `fx-shots.png`), brilho aditivo, luz na escuridão e rastro por tipo em `src/entities/projectileLook.ts` (Missile e projéteis fantasma do cliente). A onda de choque não gira mais de cabeça para baixo quando vai para a esquerda. Tiros instantâneos no mesmo estilo (`visuals.ts`: traçante da Metralhadora, bagos da Escopeta, Trilho com espiral, Raio com ramificações, todos com brilho e luz) e explosões novas (`Fx.explosion`: clarão, bola de fogo, anel, fumaça, fagulhas).
 
 ## 3. Etapa 20 — campanha de 7 fases (feita 2026-12-04, aguardando teste)
 

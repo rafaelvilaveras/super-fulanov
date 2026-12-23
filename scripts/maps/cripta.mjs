@@ -39,14 +39,14 @@ export default function cripta() {
   // 5. Átrio do portão (Z), dois degraus abaixo
   m.carve(83, 7, 16, 11).carve(84, 18, 15, 1);
   m.beam(87, 16, 4).item('health25', 88, 15);
-  m.enemy('gunner', 92, 18);
+  m.enemy('gunner', 88, 18);
   m.gate('cripta', 99, 16, 3, { key: 'ferro' });
 
   // ---------- ossuário (piso na linha 35), de leste para oeste ----------
   m.carve(71, 28, 15, 7); // onde se cai
   // Capela dos ossos: abóbada alta e o checkpoint sobre um estrado
   m.carve(56, 26, 15, 9).solid(62, 34, 9, 1).checkpoint(66, 33);
-  m.enemy('ghoul', 58, 34);
+  m.enemy('ghoul', 52, 34);
   m.carve(50, 30, 6, 5).item('a-shotgun', 52, 34); // passagem baixa
   // Grande ossuário
   m.carve(33, 27, 17, 8);
@@ -75,7 +75,7 @@ export default function cripta() {
   m.carve(100, 10, 38, 9).carve(116, 19, 32, 6).carve(138, 14, 10, 5);
   m.solid(116, 21, 2, 4).solid(118, 23, 2, 2);
   m.checkpoint(103, 18).item('a-shotgun', 106, 18);
-  m.enemy('ghoul', 110, 18).enemy('gunner', 114, 18);
+  m.enemy('ghoul', 84, 18).enemy('gunner', 118, 22);
   m.enemy('carcass', 125, 21, { air: true }).enemy('ghoul', 132, 24).enemy('larva', 138, 24);
   m.spikes(128, 24, 3).beam(127, 22, 5);
   // Segredo no teto: vigas a partir do patamar

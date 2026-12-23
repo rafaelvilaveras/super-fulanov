@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Hit } from '../../combat/types';
 import { GRAVITY } from '../../config';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
+import { play } from '../../systems/Audio';
 import { Enemy, type EnemyContext } from './Enemy';
 
 /** Larva Pútrida: rasteja e, com o jogador perto e na mesma altura, dá um bote curto. */
@@ -25,12 +26,13 @@ export class Larva extends Enemy {
       return;
     }
     const p = this.player;
-    if (this.lungeCd <= 0 && this.onFloor && Math.abs(p.x - this.x) < s.lungeRange && Math.abs(p.y - this.y) < 40 && !p.dead) {
+    if (this.lungeCd <= 0 && this.onFloor && Math.abs(p.x - this.x) < s.lungeRange && Math.abs(p.y - this.y) < 40 && !this.playerGone) {
       this.face();
       this.lunging = true;
       this.lungeCd = 1600;
       this.body.setVelocity(this.dir * s.lunge, -260);
       this.play('larva-lunge');
+      this.cry('attack');
       return;
     }
     this.patrol(s.speed);
@@ -43,6 +45,7 @@ const CLAW_RANGE = 42;
 /** Carniçal: corre atrás do jogador quando o vê e pula paredes baixas e buracos. */
 export class Ghoul extends Enemy {
   private lostTimer = 0;
+  private snarlIn = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'ghoul', ctx);
@@ -53,13 +56,9 @@ export class Ghoul extends Enemy {
     const s = MONSTERS.ghoul;
     // Continua perseguindo um pouco depois de perder de vista
     if (this.seesPlayer(s.sight)) this.lostTimer = 1500;
-    else this.lostTimer -= delta;
+    else this.lostTimer = this.playerGone ? 0 : this.lostTimer - delta;
 
-    if (this.lostTimer <= 0) {
-      this.body.setVelocityX(this.onFloor ? 0 : this.body.velocity.x);
-      if (this.onFloor) this.play('ghoul-idle', true);
-      return;
-    }
+    if (this.lostTimer <= 0) return this.rest();
     if (Math.abs(this.player.x - this.x) > 6) this.face();
     if (this.onFloor) {
       this.body.setVelocityX(this.dir * s.speed);
@@ -68,7 +67,24 @@ export class Ghoul extends Enemy {
       if (this.hitWall || (this.edgeAhead && !playerBelow)) this.body.setVelocityY(-s.jump);
       const near = Math.abs(this.player.x - this.x) < CLAW_RANGE && Math.abs(this.player.y - this.y) < CLAW_RANGE;
       this.play(near ? 'ghoul-claw' : 'ghoul-run', true);
+      this.snarlIn -= delta;
+      if (near && this.snarlIn <= 0) {
+        this.snarlIn = 900;
+        this.cry('attack');
+      }
     } else this.play('ghoul-leap', true);
+  }
+
+  /** Sem ninguém à vista: volta andando para onde estava e espera */
+  private rest() {
+    if (!this.onFloor) return;
+    const back = this.homeX - this.x;
+    const stuck = this.hitWall || this.edgeAhead || this.wardAhead;
+    if (Math.abs(back) > 24) this.dir = back > 0 ? 1 : -1;
+    const walk = Math.abs(back) > 24 && !stuck;
+    this.body.setVelocityX(walk ? this.dir * MONSTERS.ghoul.speed * 0.4 : 0);
+    this.play(walk ? 'ghoul-run' : 'ghoul-idle', true);
+    this.anims.timeScale = walk ? 0.4 : 1;
   }
 
   protected onHurt(hit: Hit) {
@@ -119,11 +135,13 @@ export class Spitter extends Enemy {
     this.cooldown = s.cooldown;
     this.body.setVelocityX(0);
     this.play('spitter-swell');
+    this.cry('windup');
     this.scene.time.delayedCall(280, () => {
       this.spitting = false;
       this.releaseAttack();
       if (this.dead) return;
       this.play('spitter-spit');
+      this.cry('attack');
       this.spat = 220;
       // Arco de 45°: alcance d = v²/g → v = √(d·g)
       const speed = Phaser.Math.Clamp(Math.sqrt(dist * GRAVITY), 260, 560);
@@ -173,6 +191,7 @@ export class Carcass extends Enemy {
           this.timer = 450;
           this.body.setVelocity(0, 0);
           this.setTint(0xff6a6a);
+          this.cry('windup');
         }
         break;
       }
@@ -186,6 +205,7 @@ export class Carcass extends Enemy {
           const a = Math.atan2(p.body.center.y - this.y, p.x - this.x);
           this.body.setVelocity(Math.cos(a) * s.dive, Math.sin(a) * s.dive);
           this.play('carcass-dive');
+          this.cry('attack');
         }
         break;
       case 'dive':
@@ -236,6 +256,7 @@ export class Brute extends Enemy {
           this.timer = 650;
           this.body.setVelocityX(0);
           this.play('brute-windup');
+          this.cry('windup');
         }
         break;
       case 'windup':
@@ -244,6 +265,7 @@ export class Brute extends Enemy {
           this.mode = 'charge';
           this.timer = 1800;
           this.play('brute-charge');
+          this.cry('attack');
           this.contactDamage = Math.round(s.damage * 1.25);
         }
         break;
@@ -255,8 +277,9 @@ export class Brute extends Enemy {
           this.timer = s.stun;
           this.body.setVelocityX(0);
           this.play('brute-stun');
+          play('slam.1', this);
           this.scene.cameras.main.shake(220, 0.008);
-        } else if (this.timer <= 0 || this.edgeAhead) this.endCharge();
+        } else if (this.timer <= 0 || this.edgeAhead || this.wardAhead) this.endCharge();
         break;
       case 'stun':
         if (this.timer <= 0) this.endCharge();

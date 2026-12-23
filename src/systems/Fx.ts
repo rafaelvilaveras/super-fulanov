@@ -1,122 +1,278 @@
 import Phaser from 'phaser';
+import { aimed, effectOf, showEffect, type Effect } from '../art/effects';
+import { HEAT, type Heat } from '../art/heat';
 import { ZOOM } from '../config';
-import { GLOW_DEPTH, OVERLAY_DEPTH } from './Lighting';
+import { OVERLAY_DEPTH, SHOT_DEPTH } from './Lighting';
+import { PixelFx } from './PixelFx';
 
-/** Raio da textura 'glow' */
-const GLOW_R = 64;
-const FIRE = [0xfff1a8, 0xffb13b, 0xe0561f];
+const { FloatBetween: between, RND } = Phaser.Math;
+const TAU = Math.PI * 2;
+/** Fumaça e poeira: no mundo, na frente dos personagens, e recebem a luz dele */
+const SMOKE_DEPTH = 10;
+/** Pedra lascada, da clara à escura */
+export const STONE = [0xa89c8a, 0x5a5046];
+const BRASS = [0xf4d078, 0x8c5c22];
+/** Baforadas que servem a cada cor de calor */
+const PUFF: Record<Heat, string> = { fire: 'fire', arc: 'arc', tide: 'tide', hex: 'hex', acid: 'acid', coral: 'fire', gold: 'fire', laser: 'fire', steel: 'smoke' };
 
-/** Partículas de "juice": faísca do tiro, poeira do pouso, explosão de inimigo. */
+export interface Play {
+  /** Rumo (radianos), nos efeitos com um desenho por ângulo */
+  angle?: number;
+  depth?: number;
+  alpha?: number;
+  tint?: number;
+  /** Deriva (px/s) */
+  vx?: number;
+  vy?: number;
+  /** Espera antes de aparecer (ms) */
+  delay?: number;
+  /** Anda junto com alguém (a boca do cano de quem atirou) */
+  follow?: () => { x: number; y: number };
+  /** Vezes a velocidade normal da animação */
+  speed?: number;
+}
+interface Flip extends Play {
+  image: Phaser.GameObjects.Image;
+  effect: Effect;
+  variant: number;
+  x: number;
+  y: number;
+  t: number;
+}
+
+const byScene = new WeakMap<Phaser.Scene, Fx>();
+/** Efeitos da cena (se houver) */
+export const fxOf = (scene: Phaser.Scene) => byScene.get(scene);
+
+/** Efeitos visuais da cena: animações curtas das folhas de efeitos e pixels soltos (PixelFx). */
 export class Fx {
-  private emitters = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>();
+  readonly pixels: PixelFx;
+  private flips: Flip[] = [];
+  private spare: Phaser.GameObjects.Image[] = [];
 
-  constructor(private scene: Phaser.Scene) {}
-
-  private emitter(name: string, config: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig) {
-    let e = this.emitters.get(name);
-    if (!e) {
-      e = this.scene.add.particles(0, 0, 'pixel', { emitting: false, ...config }).setDepth(10);
-      this.emitters.set(name, e);
-    }
-    return e;
-  }
-
-  /** Faísca na boca do canhão, na direção do tiro. */
-  muzzle(x: number, y: number, dirX: number, dirY: number, tint = 0xffcd75) {
-    // Arredonda o ângulo para reaproveitar emissores (no máximo 8 direções por cor)
-    const angle = Math.round(Phaser.Math.RadToDeg(Math.atan2(dirY, dirX)) / 45) * 45;
-    this.emitter(`muzzle${angle}-${tint}`, {
-      speed: { min: 60, max: 180 },
-      angle: { min: angle - 30, max: angle + 30 },
-      lifespan: 120,
-      scale: { start: 1, end: 0 },
-      tint,
-    }).explode(4, x, y);
-  }
-
-  /** Tiro batendo na parede. */
-  spark(x: number, y: number) {
-    this.emitter('spark', {
-      speed: { min: 40, max: 120 },
-      lifespan: 150,
-      scale: { start: 1, end: 0 },
-      tint: [0xffcd75, 0xf4f4f4],
-    }).explode(5, x, y);
-  }
-
-  /** Poeira nos pés (pouso e pulo duplo). */
-  dust(x: number, y: number, count = 6) {
-    this.emitter('dust', {
-      speedX: { min: -80, max: 80 },
-      speedY: { min: -50, max: -10 },
-      lifespan: 260,
-      alpha: { start: 0.8, end: 0 },
-      tint: 0x94b0c2,
-    }).explode(count, x, y);
-  }
-
-  /** Explosão de arma: clarão no raio de dano + estilhaços. */
-  explosion(x: number, y: number, radius: number, tint: number) {
-    const scene = this.scene;
-    // Explosivo (foguete, granada): fogo; energia esverdeada/azulada (Desintegrador): a cor da arma
-    const fire = ((tint >> 16) & 255) >= ((tint >> 8) & 255);
-    const [hot, mid, edge] = fire ? FIRE : [0xffffff, tint, Phaser.Display.Color.ValueToColor(tint).darken(30).color];
-    const glow = (gx: number, gy: number, color: number, r: number, alpha: number, depth = GLOW_DEPTH, add = true) => {
-      const img = scene.add.image(gx, gy, 'glow').setTint(color).setAlpha(alpha).setScale(r / GLOW_R).setDepth(depth);
-      if (add) img.setBlendMode(Phaser.BlendModes.ADD);
-      return img;
-    };
-    const fade = (target: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics, props: object, duration: number, delay = 0) =>
-      scene.tweens.add({ targets: target, ...props, alpha: 0, duration, delay, ease: 'Quad.out', onComplete: () => target.destroy() });
-
-    // Clarão branco curto
-    const flash = glow(x, y, hot, radius * 1.2, 0.9);
-    fade(flash, { scale: (radius * 1.5) / GLOW_R }, 140);
-    // Bola de fogo: bolhas que crescem e esfriam
-    const blobs = Phaser.Math.Clamp(Math.round(radius / 12), 4, 10);
-    for (let i = 0; i < blobs; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.random() * radius * 0.45;
-      const r = radius * Phaser.Math.FloatBetween(0.35, 0.6);
-      const b = glow(x + Math.cos(a) * d, y + Math.sin(a) * d, i % 3 === 0 ? hot : i % 3 === 1 ? mid : edge, r, 0.8);
-      fade(b, { scale: (r * 1.6) / GLOW_R, x: b.x + Math.cos(a) * d * 0.6, y: b.y + Math.sin(a) * d * 0.6 - 6 }, Phaser.Math.Between(260, 420));
-    }
-    // Anel de choque na cor da arma
-    const ring = scene.add.graphics().setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
-    const state = { r: radius * 0.3 };
-    scene.tweens.add({
-      targets: state,
-      r: radius,
-      duration: 220,
-      ease: 'Quad.out',
-      onUpdate: (tw) => {
-        const k = 1 - tw.progress;
-        ring.clear().lineStyle(2 + 4 * k, tint, 0.7 * k).strokeCircle(x, y, state.r);
-      },
-      onComplete: () => ring.destroy(),
+  constructor(
+    private scene: Phaser.Scene,
+    ground?: Phaser.Tilemaps.TilemapLayer,
+  ) {
+    byScene.set(scene, this);
+    this.pixels = new PixelFx(scene, (x, y) => !!ground?.getTileAtWorldXY(x, y)?.collides);
+    const update = (_t: number, delta: number) => this.update(delta);
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, update);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      scene.events.off(Phaser.Scenes.Events.POST_UPDATE, update);
+      byScene.delete(scene);
     });
-    // Fumaça escura subindo (no mundo, sob a escuridão)
-    for (let i = 0; i < Math.round(blobs * 0.7); i++) {
-      const sx = x + Phaser.Math.FloatBetween(-0.4, 0.4) * radius;
-      const r = radius * Phaser.Math.FloatBetween(0.3, 0.5);
-      const s = glow(sx, y + Phaser.Math.FloatBetween(-0.2, 0.2) * radius, 0x2a2420, r, 0, 9, false);
-      scene.tweens.add({ targets: s, alpha: 0.55, duration: 160, delay: 120 });
-      fade(s, { y: s.y - radius * 0.8, scale: (r * 2) / GLOW_R }, 900, 280);
-    }
-    // Fagulhas e estilhaços
-    this.emitter(`blast-${mid}`, {
-      speed: { min: radius * 2, max: radius * 6 },
-      lifespan: { min: 300, max: 600 },
-      gravityY: 500,
-      scale: { start: 1.2, end: 0 },
-      tint: [hot, mid, edge],
-      blendMode: Phaser.BlendModes.ADD,
-    })
-      .setDepth(GLOW_DEPTH)
-      .explode(Phaser.Math.Clamp(Math.round(radius / 3), 10, 40), x, y);
   }
 
-  /** Texto curto subindo e sumindo (item pego, dano). */
+  /** Toca uma animação das folhas de efeitos, uma vez, com o centro em (x, y) */
+  play(key: string, x: number, y: number, opts: Play = {}) {
+    const effect = effectOf(key);
+    const image = this.spare.pop() ?? this.scene.add.image(0, 0, effect.sheet);
+    let variant = Phaser.Math.Between(0, effect.variants - 1);
+    let mirrored = effect.turns === 'still' && Math.random() < 0.5;
+    if (effect.turns === 'aim') [variant, mirrored] = aimed(opts.angle ?? 0);
+    image.setDepth(opts.depth ?? SHOT_DEPTH).setAlpha(opts.alpha ?? 1).setTint(opts.tint ?? 0xffffff).setFlipX(mirrored).setVisible(false);
+    const flip = { ...opts, image, effect, variant, x, y, t: -(opts.delay ?? 0) };
+    this.flips.push(flip);
+    this.pose(flip);
+  }
+
+  private pose(f: Flip) {
+    if (f.t < 0) return;
+    const at = f.follow?.() ?? f;
+    showEffect(f.image, f.effect, f.variant, Math.min(f.effect.frames - 1, Math.floor((f.t / 1000) * f.effect.fps * (f.speed ?? 1))));
+    f.image.setPosition(Math.round(at.x), Math.round(at.y)).setVisible(true);
+  }
+
+  private update(delta: number) {
+    this.flips = this.flips.filter((f) => {
+      f.t += delta;
+      if (f.t > (f.effect.frames / (f.effect.fps * (f.speed ?? 1))) * 1000) {
+        this.spare.push(f.image.setVisible(false));
+        return false;
+      }
+      if (f.t > 0) {
+        f.x += ((f.vx ?? 0) * delta) / 1000;
+        f.y += ((f.vy ?? 0) * delta) / 1000;
+      }
+      this.pose(f);
+      return true;
+    });
+  }
+
+  // ---------- peças ----------
+  /** Baforada de fogo, energia, água, fumaça ou poeira: x (~124 px, só energia e água), g (~66), m (~36) ou p (~17) */
+  puff(size: 'x' | 'g' | 'm' | 'p', matter: Heat | 'smoke' | 'dust', x: number, y: number, opts: Play = {}) {
+    const world = matter === 'smoke' || matter === 'dust';
+    this.play(`puff-${size}-${world ? matter : PUFF[matter]}`, x, y, { depth: world ? SMOKE_DEPTH : SHOT_DEPTH + 0.1, ...opts });
+  }
+
+  /** Fagulhas em volta de `angle`, abertas em `spread` (radianos para cada lado) */
+  sparks(x: number, y: number, heat: Heat, count: number, { angle = 0, spread = Math.PI, speed = [80, 240], life = [160, 380], gravity = 420, force = 1 } = {}) {
+    for (let i = 0; i < count; i++) {
+      const a = angle + between(-spread, spread);
+      const v = between(speed[0], speed[1]);
+      this.pixels.mote({ kind: 'spark', heat, force, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, gravity, bounce: 0.35, life: between(life[0], life[1]) });
+    }
+  }
+
+  /** Lascas que voam, quicam e ficam um instante no chão */
+  chips(x: number, y: number, colors: number[], count: number, { angle = -Math.PI / 2, spread = 1.4, speed = [70, 230], size = [1, 2] } = {}) {
+    for (let i = 0; i < count; i++) {
+      const a = angle + between(-spread, spread);
+      const v = between(speed[0], speed[1]);
+      this.pixels.mote({
+        kind: 'chip', colors, size: Phaser.Math.Between(size[0], size[1]), x, y,
+        vx: Math.cos(a) * v, vy: Math.sin(a) * v, gravity: 760, bounce: 0.32, life: between(500, 1200),
+      });
+    }
+  }
+
+  /** Pontos de luz soltos ao longo de uma reta */
+  motesAlong(x1: number, y1: number, x2: number, y2: number, step: number, heat: Heat, force = 0.8) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    for (let d = between(0, step); d < dist; d += step * between(0.6, 1.4)) {
+      const k = d / dist;
+      this.pixels.mote({ kind: 'mote', heat, force, x: x1 + (x2 - x1) * k + between(-2, 2), y: y1 + (y2 - y1) * k + between(-2, 2), vx: between(-14, 14), vy: between(-26, -4), life: between(260, 620) });
+    }
+  }
+
+  /** Desenho apontado que voa de um ponto a outro (magias instantâneas) */
+  fly(key: string, x1: number, y1: number, x2: number, y2: number, speed: number, onEnd: () => void, onStep?: (x: number, y: number) => void) {
+    const effect = effectOf(key);
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const [aim, mirrored] = aimed(angle);
+    const image = this.spare.pop() ?? this.scene.add.image(0, 0, effect.sheet);
+    image.setDepth(SHOT_DEPTH).setAlpha(1).setTint(0xffffff).setFlipX(effect.turns === 'aim' && mirrored).setVisible(true);
+    const duration = (Math.hypot(x2 - x1, y2 - y1) / speed) * 1000;
+    const pose = (k: number) => {
+      const [x, y] = [x1 + (x2 - x1) * k, y1 + (y2 - y1) * k];
+      showEffect(image, effect, effect.turns === 'aim' ? aim : 0, Math.floor(((k * duration) / 1000) * effect.fps) % effect.frames);
+      image.setPosition(Math.round(x), Math.round(y));
+      onStep?.(x, y);
+    };
+    pose(0);
+    this.scene.tweens.addCounter({
+      from: 0, to: 1, duration,
+      onUpdate: (tw) => pose(tw.getValue() ?? 1),
+      onComplete: () => {
+        this.spare.push(image.setVisible(false));
+        onEnd();
+      },
+    });
+  }
+
+  // ---------- acontecimentos ----------
+  /** Tiro batendo em algo duro; `dx, dy` = de onde ele veio (as fagulhas voltam) */
+  spark(x: number, y: number, heat: Heat = 'fire', dx = 0, dy = 0) {
+    this.play(`hit-${heat === 'steel' ? 'fire' : heat}`, x, y, { depth: SHOT_DEPTH + 0.2 });
+    const back = dx || dy ? Math.atan2(-dy, -dx) : -Math.PI / 2;
+    this.sparks(x, y, heat, 4, { angle: back, spread: dx || dy ? 1.1 : Math.PI, speed: [60, 210], life: [120, 300] });
+    if (heat === 'fire' || heat === 'arc' || heat === 'steel') {
+      this.chips(x, y, STONE, 2, { angle: back, spread: 1, speed: [40, 130], size: [1, 1] });
+      if (Math.random() < 0.5) this.puff('p', 'dust', x - dx * 4, y - dy * 4, { vy: -10, alpha: 0.7 });
+    }
+  }
+
+  /** Cápsula ejetada da arma */
+  casing(x: number, y: number, dx: number) {
+    const side = dx >= 0 ? -1 : 1;
+    this.pixels.mote({ kind: 'chip', colors: BRASS, size: 2, x, y, vx: side * between(30, 90), vy: between(-210, -120), gravity: 760, bounce: 0.42, life: between(900, 1500) });
+  }
+
+  /** Poeira nos pés (pouso e pulo duplo) */
+  dust(x: number, y: number, count = 6) {
+    const n = Math.max(2, Math.round(count / 2));
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      this.puff('p', 'dust', x + side * between(3, 12), y - between(2, 5), { vx: side * between(14, 46), vy: between(-14, -4), alpha: 0.8, delay: i * 14 });
+    }
+  }
+
+  /** Algo se partiu (parede, coral, inimigo que não sangra): cacos na cor dele e poeira */
+  burst(x: number, y: number, tint: number) {
+    const color = Phaser.Display.Color.ValueToColor(tint);
+    this.chips(x, y, [color.clone().lighten(28).color, color.clone().darken(35).color], 14, { spread: 2.4, speed: [70, 280], size: [2, 3] });
+    this.puff('m', 'dust', x, y, { vy: -8 });
+    for (let i = 0; i < 3; i++) this.puff('p', 'dust', x + between(-14, 14), y + between(-12, 12), { vx: between(-24, 24), vy: between(-26, -6), delay: i * 40 });
+  }
+
+  /** Tiro de monstro que se desfaz na borda do lugar seguro */
+  ward(x: number, y: number) {
+    this.play('hit-gold', x, y, { depth: SHOT_DEPTH + 0.2 });
+    for (let i = 0; i < 10; i++) this.pixels.mote({ kind: 'mote', heat: 'gold', x: x + between(-5, 5), y: y + between(-5, 5), vx: between(-26, 26), vy: between(-60, -12), life: between(350, 800) });
+  }
+
+  /** Descarga em área: raios tortos do centro até a borda do alcance */
+  discharge(x: number, y: number, r: number, heat: Heat) {
+    this.play(heat === 'arc' ? 'bighit-arc' : 'bighit-tide', x, y, { depth: SHOT_DEPTH + 0.3 });
+    const turn = between(0, TAU);
+    let bolts: [number, number][][] = [];
+    let drawn = -1;
+    this.pixels.paint('glow', 260, (pen, k, ms) => {
+      // Os raios mudam de caminho a cada 45 ms
+      if (Math.floor(ms / 45) !== drawn) {
+        drawn = Math.floor(ms / 45);
+        bolts = Array.from({ length: 8 }, (_, i) => {
+          const a = turn + (i / 8) * TAU + between(-0.2, 0.2);
+          const steps = Math.ceil(r / 9);
+          return Array.from({ length: steps + 1 }, (_, n): [number, number] => {
+            const d = (n / steps) * r;
+            const off = n && n < steps ? between(-5, 5) : 0;
+            return [x + Math.cos(a) * d - Math.sin(a) * off, y + Math.sin(a) * d + Math.cos(a) * off];
+          });
+        });
+      }
+      const force = 1 - k * 0.7;
+      for (const b of bolts) pen.path(b, force, heat);
+      pen.ring(x, y, r, 2, (dx, dy) => ((dx * 3 + dy * 5) & 7 ? 0.5 : 1) * force * 0.8, heat);
+    });
+    this.sparks(x, y, heat, 14, { speed: [120, 340] });
+  }
+
+  /** Círculos finos que abrem e somem (grito) */
+  ripple(x: number, y: number, r: number, heat: Heat, life: number) {
+    this.pixels.paint('glow', life, (pen, k) => {
+      for (const lag of [0, 0.22, 0.44]) if (k > lag) pen.ring(x, y, r * ((k - lag) / (1 - lag)), 1, 0.75 * (1 - k), heat);
+    });
+  }
+
+  /** Fio de poeira que escapa devagar por uma fresta, para o lado (dx, dy); fraco, mas visível no escuro. Devolve quem o apaga */
+  leak(x: number, y: number, dx: number, dy: number) {
+    const grains = Array.from({ length: 9 }, () => ({ off: between(-14, 14), phase: Math.random(), sway: between(0, TAU), reach: between(16, 34) }));
+    return this.pixels.paint('glow', Infinity, (pen, _k, ms) => {
+      if (!pen.sees({ x: x - 40, y: y - 40, w: 80, h: 80 })) return;
+      for (const g of grains) {
+        const t = (ms / 2600 + g.phase) % 1;
+        const d = t * g.reach;
+        const side = g.off + Math.sin(ms / 700 + g.sway) * 3;
+        pen.dot(x + dx * d - dy * side, y + dy * d + dx * side - t * 4, 0.36 * Math.sin(Math.PI * t), 'steel');
+      }
+    });
+  }
+
+  /** Riscos que correm por uma área no sentido (vx, vy) px/s: correnteza */
+  stream(area: { x: number; y: number; w: number; h: number; vx: number; vy: number }, heat: Heat) {
+    const { x, y, w, h, vx, vy } = area;
+    const speed = Math.hypot(vx, vy) || 1;
+    const [ux, uy] = [vx / speed, vy / speed];
+    const streaks = Array.from({ length: Phaser.Math.Clamp(Math.round((w * h) / 2200), 8, 90) }, () => ({
+      px: between(0, w), py: between(0, h), len: between(5, 16), fast: between(0.6, 1), v: between(0.2, 0.5), sway: between(0, TAU),
+    }));
+    const wrap = (v: number, size: number) => ((v % size) + size) % size;
+    return this.pixels.paint('glow', Infinity, (pen, _k, ms) => {
+      if (!pen.sees(area)) return;
+      for (const s of streaks) {
+        const t = (ms / 1000) * 0.8 * s.fast;
+        const sway = Math.sin(ms / 420 + s.sway) * 2;
+        const hx = x + wrap(s.px + vx * t, w) - uy * sway;
+        const hy = y + wrap(s.py + vy * t, h) + ux * sway;
+        pen.line(hx - ux * s.len, hy - uy * s.len, hx, hy, (d) => s.v * (d / s.len), heat);
+      }
+    });
+  }
+
+  /** Texto curto subindo e sumindo (item pego, dano) */
   popText(x: number, y: number, text: string, color = '#f4f4f4') {
     const t = this.scene.add
       .text(x, y, text, { fontFamily: 'monospace', fontSize: '14px', color, stroke: '#1a1c2c', strokeThickness: 4, resolution: ZOOM })
@@ -124,15 +280,9 @@ export class Fx {
       .setDepth(OVERLAY_DEPTH);
     this.scene.tweens.add({ targets: t, y: y - 24, alpha: 0, delay: 300, duration: 600, onComplete: () => t.destroy() });
   }
-
-  /** Explosão colorida (inimigo morto). */
-  burst(x: number, y: number, tint: number) {
-    this.emitter(`burst${tint}`, {
-      speed: { min: 80, max: 240 },
-      lifespan: 400,
-      gravityY: 600,
-      scale: { start: 1.5, end: 0 },
-      tint,
-    }).explode(14, x, y);
-  }
 }
+
+/** Cor média de um calor: tinge a luz que ele solta */
+export const heatColor = (heat: Heat) => HEAT[heat][2][1];
+/** Um item ao acaso */
+export const pick = <T>(list: readonly T[]) => RND.pick(list as T[]);

@@ -1,4 +1,4 @@
-// Planta da fase (public/assets/maps/<fase>.json) nas medidas do cenário: o que é rocha, vigas, espinhos, segredos e a
+// Planta da fase (public/assets/maps/<fase>.json) nas medidas do cenário: o que é rocha, vigas, segredos e a
 // distância de cada pixel até a borda da rocha.
 import { readFileSync } from 'node:fs';
 import { GID } from '../tileset.mjs';
@@ -20,7 +20,6 @@ export class Plan {
     this.open = new Set(tombs.flatMap(([x, y, n]) => Array.from({ length: n }, (_, i) => `${x + i},${y}`)));
     this.filled = new Set();
     this.beams = this.runs(GID.BEAM);
-    this.spikes = this.runs(GID.SPIKES);
     this.secrets = map.layers
       .find((l) => l.name === 'objects')
       .objects.filter((o) => o.type === 'secret')

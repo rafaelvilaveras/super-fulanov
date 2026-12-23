@@ -4,8 +4,8 @@ import { weaponTexture } from '../art/sprites';
 import type { Hit, Target } from '../combat/types';
 import { TILE, tileFrame, tileSheet, torchAnim } from '../data/tiles';
 import type { WeaponId } from '../data/weapons';
-import { sfx } from '../systems/Audio';
-import { GLOW_DEPTH, lightingOf } from '../systems/Lighting';
+import { play } from '../systems/Audio';
+import { GLOW_DEPTH, LIGHT_DEPTH, lightingOf } from '../systems/Lighting';
 import type { Area } from '../systems/Rooms';
 
 // Peças das mecânicas de nível (montadas pelo systems/Level.ts a partir do Tiled). `painted` = a fase tem cenário
@@ -49,7 +49,6 @@ export const FAKE_WALL_DEPTH = 15;
 /** O véu dos segredos é parede pintada por cima da câmara (a escuridão escurece como o resto da rocha) */
 const SECRET_VEIL_DEPTH = FAKE_WALL_DEPTH + 1;
 /** A poeira da dica fica por cima da escuridão: some no claro, aparece de leve no breu */
-const SECRET_HINT_DEPTH = GLOW_DEPTH + 5;
 const VEIL_FADE_MS = 700;
 
 /** Câmara secreta tapada com rocha igual à do mapa até ser descoberta */
@@ -62,24 +61,6 @@ export function addSecretVeil(scene: Phaser.Scene, area: Area, tile: number) {
 
 export function liftSecretVeil(scene: Phaser.Scene, veil: Phaser.GameObjects.Container) {
   scene.tweens.add({ targets: veil, alpha: 0, duration: VEIL_FADE_MS, ease: 'Sine.out', onComplete: () => veil.destroy() });
-}
-
-/** Dica discreta na entrada do segredo: um fio de poeira que escapa devagar (`dx`,`dy` = para onde sai) */
-export function addSecretHint(scene: Phaser.Scene, x: number, y: number, dx: number, dy: number) {
-  const angle = Phaser.Math.RadToDeg(Math.atan2(dy, dx));
-  return scene.add
-    .particles(x, y, 'pixel', {
-      frequency: 420,
-      lifespan: 2200,
-      speed: { min: 6, max: 16 },
-      angle: { min: angle - 35, max: angle + 35 },
-      gravityY: -4,
-      scale: { min: 1, max: 2 },
-      alpha: { start: 0.45, end: 0 },
-      tint: 0xb8ab94,
-      emitZone: { type: 'random', source: new Phaser.Geom.Rectangle(-12, -12, 24, 24), quantity: 1 },
-    })
-    .setDepth(SECRET_HINT_DEPTH);
 }
 
 /** Grade de tiles: encolhe de baixo para cima. Devolve quem a redesenha com `visible` px de altura */
@@ -109,10 +90,14 @@ function portcullis(scene: Phaser.Scene, { x, y, w }: Area, tint: number | null)
   };
 }
 
+/** Encostar de novo no portão fechado depois deste tempo (ms) o faz chacoalhar outra vez */
+const RATTLE_MS = 500;
+
 /** Portão: bloqueia até abrir (chave, alavanca ou runa); abre recolhendo para cima. */
 export class Gate extends Phaser.GameObjects.Zone {
   declare body: Phaser.Physics.Arcade.StaticBody;
   opened = false;
+  private pushedAt = -Infinity;
   /** Redesenha o portão com essa altura à mostra */
   private show: (visible: number) => void;
 
@@ -139,9 +124,16 @@ export class Gate extends Phaser.GameObjects.Zone {
     this.opened = true;
     this.body.enable = false;
     if (instant) return this.show(0);
-    sfx.gate();
+    play('gate.open', this);
     this.scene.cameras.main.shake(400, 0.002);
     this.slide(1, 0, 700, 'Sine.inOut');
+  }
+
+  /** O jogador está empurrando o portão fechado: ele chacoalha uma vez */
+  rattle() {
+    const now = this.scene.time.now;
+    if (now - this.pushedAt > RATTLE_MS) play('locked', this);
+    this.pushedAt = now;
   }
 
   /** Desce de volta (arena do chefe fechando atrás do jogador) */
@@ -149,7 +141,7 @@ export class Gate extends Phaser.GameObjects.Zone {
     if (!this.opened) return;
     this.opened = false;
     this.body.enable = true;
-    sfx.gate();
+    play('gate.shut', this);
     this.slide(0, 1, 350, 'Cubic.in', () => this.scene.cameras.main.shake(200, 0.006));
   }
 
@@ -206,6 +198,8 @@ abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
 
 /** Alavanca: aciona ao encostar ou atirar */
 export class Lever extends Trigger {
+  readonly matter = 'metal';
+
   constructor(scene: Phaser.Scene, x: number, y: number, target: string, painted = false) {
     super(scene, x, y, painted ? FITTINGS : 'lever', target, painted ? -20 : -12, painted ? ['lever-0', 'lever-1'] : [0, 1]);
     if (painted) lightingOf(scene)?.shade?.(this);
@@ -215,7 +209,7 @@ export class Lever extends Trigger {
 
   override activate() {
     if (this.used) return;
-    sfx.lever();
+    play('lever', this);
     super.activate();
   }
 }
@@ -228,7 +222,7 @@ export class Rune extends Trigger {
 
   override activate() {
     if (this.used) return;
-    sfx.rune();
+    play('rune', this);
     super.activate();
   }
 }
@@ -296,6 +290,23 @@ export function addTorch(scene: Phaser.Scene, x: number, y: number) {
     .setBlendMode(Phaser.BlendModes.ADD);
   scene.tweens.add({ targets: glow, alpha: 0.17, scale: (TORCH_GLOW_R * 0.95) / 64, duration: 90 + Math.random() * 60, yoyo: true, repeat: -1 });
   lightingOf(scene)?.add(x, y - 22, TORCH_LIGHT_R);
+}
+
+/** Na frente dos personagens: quem cai fica entre os espinhos */
+const SPIKES_DEPTH = 7;
+/** Peças de cada ato na folha: ferro no 1, coral no 2 (scripts/art/traps.mjs) */
+const SPIKE_VARIANTS = 4;
+/** Opacidade da cópia por cima da escuridão: espinho se vê até no breu */
+const SPIKE_BEACON = 0.45;
+
+/** Espinhos de um tile (o do mapa fica escondido, só com o dano: systems/Level.ts) */
+export function addSpikes(scene: Phaser.Scene, tile: Phaser.Tilemaps.Tile, act: number) {
+  tile.setVisible(false);
+  const frame = ((tile.x * 7 + tile.y * 3) % SPIKE_VARIANTS) + (act === 2 ? SPIKE_VARIANTS : 0);
+  const add = (depth: number) => scene.add.image(tile.getCenterX(), tile.getCenterY(), 'spikes', frame).setDepth(depth);
+  const spikes = add(SPIKES_DEPTH);
+  add(LIGHT_DEPTH + 0.2).setAlpha(SPIKE_BEACON);
+  return spikes;
 }
 
 /** Lava: superfície que borbulha, brilho quente por cima da escuridão e luz ao longo dela */

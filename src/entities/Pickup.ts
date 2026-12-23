@@ -40,6 +40,9 @@ export function applyItem(def: ResolvedItem, player: Player): boolean {
   }
 }
 
+const ITEM_SOUNDS: Record<ItemDef['kind'], string> = { health: 'heal', armor: 'armor', weapon: 'weapon', ammo: 'ammo', ammoAll: 'ammo', power: 'power' };
+export const itemSound = (def: ItemDef) => `item.${ITEM_SOUNDS[def.kind]}`;
+
 /** Nome mostrado ao pegar */
 export function itemName(def: ResolvedItem) {
   switch (def.kind) {

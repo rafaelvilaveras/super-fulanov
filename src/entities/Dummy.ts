@@ -12,6 +12,7 @@ export class Dummy extends Phaser.Physics.Arcade.Sprite implements Target {
   declare body: Phaser.Physics.Arcade.Body;
   readonly vitals: Vitals;
   readonly fxColor = 0x94b0c2;
+  readonly matter = 'wood';
   readonly hasHead = true;
   private bar: Phaser.GameObjects.Graphics;
 

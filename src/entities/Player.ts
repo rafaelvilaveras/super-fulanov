@@ -57,7 +57,7 @@ const REGEN_MS = 1000;
 /**
  * O Fulanov. A lógica só depende do InputState, então serve para o jogador local e para
  * jogadores remotos simulados pelo host.
- * Eventos: `jump` (duplo?), `land` (x, y), `switch`, `hurt` (hit), `died` (hit), `powers`.
+ * Eventos: `jump` (duplo?), `land` (x, y, velocidade da queda), `dash`, `dry` (arma sem munição), `hurt` (hit), `died` (hit), `powers`.
  */
 export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   declare body: Phaser.Physics.Arcade.Body;
@@ -98,6 +98,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   god = false;
   /** Cheat noclip: dois toques no pulo ligam/desligam o voo sem colisão */
   noclip = false;
+  /** Está perto de um save? Lá nenhum monstro o fere (campanha: systems/Sanctuary.ts) */
+  sheltered?: () => boolean;
   /** Voando sem colisão (noclip) */
   private ghost = false;
   private lastJumpTap = -Infinity;
@@ -348,10 +350,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.updateJump(input, delta);
     if (this.authority) this.updateWeapons(input);
 
-    // Pouso de uma queda: poeira e som
+    // Pouso de uma queda
     const grounded = this.onGround;
     if (grounded && !this.wasGrounded && this.prevVy > 300) {
-      this.emit('land', this.x, this.y);
+      this.emit('land', this.x, this.y, this.prevVy);
       this.landTimer = 110;
     }
     this.landTimer -= delta;
@@ -394,6 +396,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (this.dead || this.god || this.ghost || this.protectTimer > 0 || this.graceTimer > 0) return false;
     const contact = hit.weapon === 'contact';
     if (contact && this.invincibleTimer > 0) return false;
+    if (hit.attacker?.team === 'monster' && this.sheltered?.()) return false;
 
     const shielded = hit.splash && this.hasPower('shield');
     // Armadura da campanha: cada nível tira uma fatia do dano
@@ -460,6 +463,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Encostou num inimigo em `sourceX`. */
   contactHit(sourceX: number, damage: number) {
+    if (this.sheltered?.()) return false;
     const away = this.x < sourceX ? -1 : 1;
     return this.takeHit({
       damage,
@@ -487,10 +491,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   }
 
   private updateWeapons(input: InputState) {
-    const switched =
-      (input.weaponSlot >= 0 && this.arsenal.selectSlot(input.weaponSlot)) ||
-      (input.weaponCycle !== 0 && this.arsenal.cycle(input.weaponCycle));
-    if (switched) this.emit('switch');
+    const { weaponSlot: slot } = input;
+    const picked = slot >= 0 && this.arsenal.selectSlot(slot);
+    if (!picked && input.weaponCycle) this.arsenal.cycle(input.weaponCycle);
+    if (!picked && slot >= 0 && this.arsenal.spent(slot)) this.emit('dry');
 
     if (input.shoot && this.arsenal.ready && this.combat) {
       const def = this.arsenal.def;

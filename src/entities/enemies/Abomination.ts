@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
-import { sfx } from '../../systems/Audio';
+import { duckMusic, play } from '../../systems/Audio';
+import { fxOf, STONE } from '../../systems/Fx';
 import { type EnemyContext } from './Enemy';
 import { FormBoss, type KnightForm, type SpecterForm } from './FormBoss';
 export { HUD_BOSS, type HudBoss } from './FormBoss';
@@ -30,6 +31,7 @@ export class Abomination extends FormBoss {
     shot: MONSTER_ATTACKS.orb,
     ringShot: { ...MONSTER_ATTACKS.orb, speed: 220 },
     color: 0x9a6aff,
+    heat: 'hex',
   };
   protected readonly knight: KnightForm = {
     name: 'O CAVALEIRO DA ABOMINAÇÃO',
@@ -50,6 +52,9 @@ export class Abomination extends FormBoss {
     // A armadura conduz o Raio, como a do Cavaleiro Caído (aqui x2)
     weakTo: { weapon: 'lightning', mult: 2 },
     color: 0xff5040,
+    heat: 'fire',
+    matter: 'metal',
+    guard: 'shield',
   };
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
@@ -107,11 +112,13 @@ export class Abomination extends FormBoss {
       // Ergue o tentáculo e bate: duas ondas de choque correm pelo chão (pule por cima)
       case 'slam':
         this.play('abomination-raise');
+        this.cry('windup');
         t.delayedCall(650 * fast, () => {
           if (this.gone) return;
           this.play('abomination-slam');
           this.scene.cameras.main.shake(300, 0.012);
-          sfx.explode(true);
+          play('slam.2', this);
+          this.cry('attack');
           const y = this.y - 13;
           this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x + 60, y, 0);
           this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x - 60, y, Math.PI);
@@ -119,6 +126,7 @@ export class Abomination extends FormBoss {
             // fase 3: segunda pancada, atrasada
             t.delayedCall(500, () => {
               if (this.gone) return;
+              play('slam.1', this);
               this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x + 60, y, 0);
               this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x - 60, y, Math.PI);
             });
@@ -129,6 +137,7 @@ export class Abomination extends FormBoss {
       // Abre a bocarra e vomita ácido em leque
       case 'vomit':
         this.play('abomination-vomit');
+        this.cry('windup');
         t.delayedCall(500 * fast, () => {
           if (this.gone) return;
           const n = this.phase >= 2 ? 7 : 5;
@@ -137,17 +146,20 @@ export class Abomination extends FormBoss {
             const a = Phaser.Math.DegToRad(this.dir > 0 ? deg : -180 - deg);
             this.ctx.combat.launch(this, MONSTER_ATTACKS.acid, this.x + this.dir * 30, this.y - 40, a, 300 + (i % 3) * 90);
           }
-          sfx.weapon('grenade');
+          this.cry('attack');
+          play('blast.acid.1', this, { vol: 0.6 });
           done(700);
         });
         break;
       // Treme vermelha e investe até bater na parede
       case 'charge':
         this.setTint(0xff5050);
+        this.cry('windup');
         t.delayedCall(700 * fast, () => {
           if (this.gone) return;
           this.restoreTint();
           this.charging = true;
+          this.cry('attack');
           this.contactDamage = Math.round(MONSTERS.abomination.damage * 1.3);
           t.delayedCall(2200, () => this.charging && !this.gone && this.endCharge(false));
         });
@@ -169,6 +181,8 @@ export class Abomination extends FormBoss {
       case 'rain': {
         this.play('abomination-slam');
         this.scene.cameras.main.shake(500, 0.01);
+        play('slam.1', this);
+        play('quake', this, { delay: 0.1 });
         const a = this.arena;
         if (a) {
           for (let i = 0; i < 7; i++) {
@@ -192,7 +206,8 @@ export class Abomination extends FormBoss {
     this.body.setVelocityX(0);
     if (hitWall) {
       this.scene.cameras.main.shake(350, 0.014);
-      sfx.crumble();
+      play('slam.2', this);
+      play('collapse', this, { vol: 0.6 });
     }
     // Atordoada um instante depois da investida: janela para punir
     this.scene.time.delayedCall(hitWall ? 1100 : 400, () => {
@@ -202,22 +217,23 @@ export class Abomination extends FormBoss {
     });
   }
 
+  /** Terra que escorre do teto onde a pedra vai cair */
   private dustWarning(x: number, y: number) {
-    const dust = this.scene.add.particles(x, y, 'pixel', {
-      speedY: { min: 40, max: 120 },
-      speedX: { min: -20, max: 20 },
-      lifespan: 500,
-      quantity: 2,
-      frequency: 40,
-      tint: 0x7a6a5e,
-      alpha: { start: 0.9, end: 0 },
+    const fx = fxOf(this.scene);
+    this.scene.time.addEvent({
+      delay: 70,
+      repeat: 5,
+      callback: () => {
+        fx?.puff('p', 'dust', x + Phaser.Math.Between(-10, 10), y + 4, { vy: 44 });
+        fx?.chips(x + Phaser.Math.Between(-10, 10), y + 2, STONE, 2, { angle: Math.PI / 2, spread: 0.4, speed: [30, 110] });
+      },
     });
-    this.scene.time.delayedCall(420, () => dust.destroy());
   }
 
   private roar() {
     this.scene.cameras.main.shake(600, 0.01);
-    sfx.death();
+    this.cry('alert');
+    duckMusic(0.4, 1.6);
   }
 
   protected onBaseDamaged() {

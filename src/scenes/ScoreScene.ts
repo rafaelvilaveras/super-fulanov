@@ -48,11 +48,11 @@ export class ScoreScene extends Phaser.Scene {
     if (host && rematch) {
       new Menu(this, cx, 130, [
         { label: 'REVANCHE', action: rematch },
-        { label: 'SAIR', action: () => backToTitle(this) },
+        { label: 'SAIR', back: true, action: () => backToTitle(this) },
       ]);
     } else {
       this.add.text(cx, 122, 'Aguardando o host...', { ...TEXT_STYLE, fontSize: '7px', color: '#94b0c2' }).setOrigin(0.5);
-      new Menu(this, cx, 142, [{ label: 'SAIR', action: () => backToTitle(this) }]);
+      new Menu(this, cx, 142, [{ label: 'SAIR', back: true, action: () => backToTitle(this) }]);
     }
   }
 }

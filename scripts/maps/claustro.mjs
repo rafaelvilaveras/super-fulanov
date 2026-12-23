@@ -12,7 +12,7 @@ export default function claustro() {
   m.carve(1, 4, 118, 9);
   m.spawn('start', 3, 12);
   m.torch(5, 9).checkpoint(8, 12);
-  m.enemy('gunner', 18, 12).enemy('sentry', 28, 12).enemy('wraith', 34, 7, { air: true });
+  m.enemy('gunner', 22, 12).enemy('sentry', 28, 12).enemy('wraith', 34, 7, { air: true });
   m.item('a-grenade', 24, 12).item('a-rocket', 26, 12);
   // Laje rachada sobre o claustro
   m.cracked(40, 13, 3, 1).carve(40, 14, 3, 6);
@@ -29,7 +29,7 @@ export default function claustro() {
   // Claustro de baixo (piso na linha 29)
   m.carve(1, 20, 110, 9);
   m.checkpoint(46, 28);
-  m.enemy('fallen', 33, 28).enemy('spitter', 20, 28).enemy('sentry', 12, 28).enemy('wraith', 24, 23, { air: true });
+  m.enemy('fallen', 29, 28).enemy('spitter', 20, 28).enemy('sentry', 12, 28).enemy('wraith', 24, 23, { air: true });
   m.key('osso', 4, 28).lever('subida', 7, 28);
   m.item('health25', 36, 28).item('a-dshotgun', 38, 28);
   m.enemy('brute', 70, 28).enemy('fallen', 80, 28).enemy('herald', 88, 28);

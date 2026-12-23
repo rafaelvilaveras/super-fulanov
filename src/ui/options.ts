@@ -38,7 +38,7 @@ export function controlsScreen(scene: Phaser.Scene, cx: number, back: () => void
       scene.add.text(cx + 6, top + i * 10, keys, { ...style, color: '#f4f4f4' }).setOrigin(0, 0),
     ]),
   ];
-  const menu = new Menu(scene, cx, top + CONTROLS_TABLE.length * 10 + 12, [{ label: 'VOLTAR', action: () => back() }]);
+  const menu = new Menu(scene, cx, top + CONTROLS_TABLE.length * 10 + 12, [{ label: 'VOLTAR', back: true, action: () => back() }]);
   const destroy = menu.destroy.bind(menu);
   menu.destroy = () => {
     texts.forEach((t) => t.destroy());
@@ -70,6 +70,6 @@ export function optionsItems(back: () => void, controls?: () => void): MenuItem[
       },
     },
     ...(controls ? [{ label: 'CONTROLES', action: controls }] : []),
-    { label: 'VOLTAR', action: back },
+    { label: 'VOLTAR', back: true, action: back },
   ];
 }

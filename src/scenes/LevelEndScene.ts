@@ -57,7 +57,7 @@ export class LevelEndScene extends Phaser.Scene {
                 this.scene.get('Game').scene.restart({ room: to, spawn: 'start' });
               },
             }
-          : { label: 'TELA DE TÍTULO', action: () => backToTitle(this) },
+          : { label: 'TELA DE TÍTULO', back: true, action: () => backToTitle(this) },
       ]);
     });
   }

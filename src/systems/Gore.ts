@@ -1,15 +1,19 @@
 import Phaser from 'phaser';
+import { effectOf, showEffect } from '../art/effects';
 import { GRAVITY } from '../config';
+import type { Decals } from './Decals';
+import type { Fx } from './Fx';
+import { pixelColor } from './PixelFx';
 
-// Gore: gotas de sangue simuladas que viram manchas permanentes onde batem (chão, paredes, teto),
-// gotejamento das manchas do teto e pedaços (gibs) com física que quicam e deixam rastro.
+// Gore: gotas de sangue simuladas que viram manchas permanentes onde batem (chão, paredes, teto), goteiras nas manchas
+// do teto e pedaços com física que quicam e deixam rastro (já desenhados em cada giro: nada gira na tela).
 
-const CHUNK = 512; // manchas ficam em texturas de 512×512, criadas sob demanda
 const MAX_DROPS = 500;
 const MAX_GIBS = 90;
 const MAX_DRIPS = 40;
-/** Profundidade: manchas logo acima dos tiles do chão, abaixo de personagens e objetos */
-export const DECAL_DEPTH = -5;
+/** Pedaços: os comuns saem mais; crânio, costelas e olho, no máximo um de cada por corpo */
+const COMMON = ['naco', 'naco', 'posta', 'posta', 'osso', 'tripas', 'mao'];
+const RARE = ['cranio', 'costelas', 'olho'];
 
 interface Drop {
   x: number;
@@ -20,7 +24,6 @@ interface Drop {
   life: number;
   size: number;
 }
-
 interface Drip {
   x: number;
   y: number;
@@ -28,24 +31,53 @@ interface Drip {
   next: number;
   until: number;
 }
+/** Pedaço de corpo: giro atual e quanto gira por segundo (em quadros) */
+type Gib = Phaser.Physics.Arcade.Image & { key: string; turn: number; spin: number; blood: number; trail: number };
+
+/** Carne pela cor do sangue: vermelha, de larva/cuspidor ou de afogado */
+function fleshOf(color: number) {
+  const [r, g, b] = [color >> 16, (color >> 8) & 255, color & 255];
+  return r > g * 1.5 && r > b * 1.5 ? 'red' : g > b * 1.4 ? 'pus' : 'sea';
+}
+/** Sangue fresco: um pouco mais vivo que a cor do bicho, para se ver no escuro */
+const fresh = (color: number) => Phaser.Display.Color.ValueToColor(color).saturate(12).lighten(8).color;
+
+/** Pixels da gota de cada cor de sangue: [corpo, ponta clara] */
+const dropPixels = new Map<number, [number, number]>();
+function shades(color: number) {
+  let pair = dropPixels.get(color);
+  if (!pair) dropPixels.set(color, (pair = [pixelColor(color), pixelColor(Phaser.Display.Color.ValueToColor(color).lighten(22).color)]));
+  return pair;
+}
 
 export class Gore {
   private drops: Drop[] = [];
   private drips: Drip[] = [];
   private gibs: Phaser.Physics.Arcade.Group;
-  private chunks = new Map<string, Phaser.GameObjects.RenderTexture>();
-  private dirty = new Set<Phaser.GameObjects.RenderTexture>();
-  private g: Phaser.GameObjects.Graphics;
 
   constructor(
     private scene: Phaser.Scene,
     private ground: Phaser.Tilemaps.TilemapLayer,
+    fx: Fx,
+    private decals: Decals,
   ) {
-    this.g = scene.add.graphics().setDepth(9);
     this.gibs = scene.physics.add.group({ bounceY: 0.35, bounceX: 0.4, dragX: 120 });
     scene.physics.add.collider(this.gibs, ground);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.update, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, this.update, this));
+    fx.pixels.paint('matter', Infinity, (pen) => {
+      for (const d of this.drops) {
+        // Gota comprida no rumo do voo, clara na frente
+        const v = Math.hypot(d.vx, d.vy) || 1;
+        const tail = Math.min(4, 1 + v / 130);
+        const [dark, light] = shades(d.color);
+        for (let i = tail; i >= 0; i--) pen.color(d.x - (d.vx / v) * i, d.y - (d.vy / v) * i, i ? dark : light);
+        if (d.size > 2) {
+          pen.color(d.x + 1, d.y, dark);
+          pen.color(d.x, d.y + 1, dark);
+        }
+      }
+    });
   }
 
   /** Jato de sangue saindo de (x, y) na direção (dx, dy), com `count` gotas */
@@ -53,6 +85,7 @@ export class Gore {
     const len = Math.hypot(dx, dy) || 1;
     const ux = dx / len;
     const uy = dy / len;
+    const blood = fresh(color);
     for (let i = 0; i < count; i++) {
       if (this.drops.length >= MAX_DROPS) this.drops.shift();
       const speed = Phaser.Math.Between(80, 380);
@@ -62,37 +95,44 @@ export class Gore {
         y: y + Phaser.Math.Between(-4, 4),
         vx: (ux + spread * -uy) * speed + Phaser.Math.Between(-40, 40),
         vy: (uy + spread * ux) * speed - Phaser.Math.Between(60, 220),
-        color,
+        color: blood,
         life: 2500,
         size: Math.random() < 0.3 ? 3 : 2,
       });
     }
   }
 
-  /** Corpo despedaçado: pedaços com física + muito sangue para todo lado */
+  /** Corpo despedaçado: pedaços com física, muito sangue para todo lado e a parede de trás manchada */
   burst(x: number, y: number, count: number, color: number) {
     this.spray(x, y, 0, -1, Math.min(60, count * 5), color);
+    for (let i = 0; i < Math.ceil(count / 6); i++) this.decals.stamp('splat-g', x + Phaser.Math.Between(-22, 22), y + Phaser.Math.Between(-20, 14), fresh(color), 0.85, 0);
+    const flesh = fleshOf(color);
+    const rare = Phaser.Utils.Array.Shuffle([...RARE]);
     for (let i = 0; i < count; i++) {
       const old = this.gibs.getChildren();
-      if (old.length >= MAX_GIBS) this.fadeOut(old[0] as Phaser.Physics.Arcade.Image);
-      const frame = i % 3 === 0 ? Phaser.Math.Between(3, 5) : Phaser.Math.Between(0, 2);
-      const gib = this.gibs.create(x + Phaser.Math.Between(-10, 10), y + Phaser.Math.Between(-10, 10), 'gibs', frame) as Phaser.Physics.Arcade.Image;
-      gib.setData('blood', color).setData('trail', 0);
+      if (old.length >= MAX_GIBS) this.fadeOut(old[0] as Gib);
+      const piece = i % 4 === 0 && rare.length ? rare.pop()! : Phaser.Utils.Array.GetRandom(COMMON);
+      const key = `gib-${flesh}-${piece}`;
+      const gib = this.gibs.create(x + Phaser.Math.Between(-10, 10), y + Phaser.Math.Between(-10, 10), effectOf(key).sheet) as Gib;
+      Object.assign(gib, { key, turn: Math.random() * 12, spin: Phaser.Math.FloatBetween(-24, 24), blood: fresh(color), trail: 0 });
+      this.pose(gib);
       gib.body!.setSize(6, 6);
       gib.setVelocity(Phaser.Math.Between(-320, 320), Phaser.Math.Between(-620, -180));
-      gib.setAngularVelocity(Phaser.Math.Between(-720, 720));
-      gib.setScale(Phaser.Math.FloatBetween(1, 1.6));
     }
   }
 
-  private fadeOut(gib: Phaser.Physics.Arcade.Image) {
+  private pose(gib: Gib) {
+    const e = effectOf(gib.key);
+    showEffect(gib, e, 0, Phaser.Math.Wrap(Math.round(gib.turn), 0, e.frames));
+  }
+
+  private fadeOut(gib: Gib) {
     this.gibs.remove(gib);
     this.scene.tweens.add({ targets: gib, alpha: 0, duration: 400, onComplete: () => gib.destroy() });
   }
 
   private update(_t: number, delta: number) {
     const dt = delta / 1000;
-    const g = this.g.clear();
     const now = this.scene.time.now;
 
     // Gotas: gravidade; ao entrar numa parede viram mancha
@@ -103,7 +143,7 @@ export class Gore {
       const ny = d.y + d.vy * dt;
       d.life -= delta;
       if (this.solid(nx, ny)) {
-        this.splat(d.x, d.y, d.color, d.size >= 3 ? 1.2 : 0.8);
+        this.decals.stamp(d.size >= 3 ? 'splat-m' : 'splat-p', d.x, d.y, d.color, Phaser.Math.FloatBetween(0.8, 1), d.size >= 3 ? 0 : undefined);
         // Bateu subindo no teto: às vezes vira goteira
         if (d.vy < 0 && this.solid(d.x, ny) && this.drips.length < MAX_DRIPS && Math.random() < 0.25) {
           this.drips.push({ x: d.x, y: d.y, color: d.color, next: now + 300, until: now + Phaser.Math.Between(3000, 8000) });
@@ -117,7 +157,6 @@ export class Gore {
       }
       d.x = nx;
       d.y = ny;
-      g.fillStyle(d.color).fillRect(d.x - d.size / 2, d.y - d.size / 2, d.size, d.size);
     }
 
     // Goteiras do teto
@@ -134,43 +173,22 @@ export class Gore {
       }
     }
 
-    // Pedaços rápidos deixam rastro
+    // Pedaços: giram enquanto voam, rolam no chão e, rápidos, deixam rastro
     for (const obj of this.gibs.getChildren()) {
-      const gib = obj as Phaser.Physics.Arcade.Image;
+      const gib = obj as Gib;
       const b = gib.body as Phaser.Physics.Arcade.Body;
-      if (b.blocked.down) gib.setAngularVelocity(gib.body!.velocity.x * 2);
+      if (b.blocked.down) gib.spin = b.velocity.x * 0.12;
+      gib.turn += gib.spin * dt;
+      this.pose(gib);
       if (Math.hypot(b.velocity.x, b.velocity.y) < 120) continue;
-      const t = (gib.getData('trail') as number) - delta;
-      gib.setData('trail', t);
-      if (t > 0 || this.drops.length >= MAX_DROPS) continue;
-      gib.setData('trail', 50);
-      this.drops.push({ x: gib.x, y: gib.y, vx: b.velocity.x * 0.2, vy: b.velocity.y * 0.2, color: gib.getData('blood') as number, life: 1500, size: 2 });
+      gib.trail -= delta;
+      if (gib.trail > 0 || this.drops.length >= MAX_DROPS) continue;
+      gib.trail = 50;
+      this.drops.push({ x: gib.x, y: gib.y, vx: b.velocity.x * 0.2, vy: b.velocity.y * 0.2, color: gib.blood, life: 1500, size: 2 });
     }
-
-    for (const rt of this.dirty) rt.render();
-    this.dirty.clear();
   }
 
   private solid(x: number, y: number) {
     return !!this.ground.getTileAtWorldXY(x, y)?.collides;
-  }
-
-  /** Carimba uma mancha permanente na textura do pedaço do mapa */
-  private splat(x: number, y: number, color: number, scale: number) {
-    const cx = Math.floor(x / CHUNK);
-    const cy = Math.floor(y / CHUNK);
-    const key = `${cx},${cy}`;
-    let rt = this.chunks.get(key);
-    if (!rt) {
-      rt = this.scene.add.renderTexture(cx * CHUNK, cy * CHUNK, CHUNK, CHUNK).setOrigin(0).setDepth(DECAL_DEPTH);
-      this.chunks.set(key, rt);
-    }
-    rt.stamp('splat', Phaser.Math.Between(0, 3), x - cx * CHUNK, y - cy * CHUNK, {
-      tint: color,
-      alpha: Phaser.Math.FloatBetween(0.75, 1),
-      angle: Phaser.Math.Between(0, 359),
-      scale,
-    });
-    this.dirty.add(rt);
   }
 }

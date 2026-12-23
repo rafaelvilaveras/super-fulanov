@@ -1,6 +1,9 @@
 import type Phaser from 'phaser';
 import type { WeaponId } from '../data/weapons';
 
+/** Do que um alvo ou parede é feito: o som do golpe nele (sons `hit.*` do audio/bank.ts) */
+export type Matter = 'flesh' | 'rotten' | 'bone' | 'metal' | 'shield' | 'bronze' | 'shell' | 'jelly' | 'mist' | 'wood' | 'stone';
+
 /** Um golpe: dano + empurrão (px/s) + quem causou. */
 export interface Hit {
   damage: number;
@@ -28,6 +31,8 @@ export interface Target {
   readonly fxColor?: number;
   /** Cor do sangue (sem: não sangra, ex.: alvos de treino, alavancas) */
   readonly blood?: number;
+  /** Do que é feito (sem: carne, ou pedra se não sangra) */
+  readonly matter?: Matter;
   /** Time: tiros e explosões não ferem alvos do mesmo time (ex.: monstros entre si) */
   readonly team?: string;
   /** Aplica o golpe. Retorna true se isso matou o alvo. */

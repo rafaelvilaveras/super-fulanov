@@ -5,7 +5,8 @@ import { ARENAS } from '../data/rooms';
 import { ArmRig } from '../entities/ArmRig';
 import { inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
 import type { HostMsg, LobbyPlayer } from '../net/protocol';
-import { sfx } from '../systems/Audio';
+import { play } from '../systems/Audio';
+import { arenaGuns, readyMenus } from '../systems/SoundCast';
 import { loadProfile, NAME_MAX, saveProfile, type Profile } from '../systems/Profile';
 import { fixedCamera } from '../systems/View';
 import { Menu, TEXT_STYLE } from '../ui/Menu';
@@ -43,6 +44,7 @@ export class LobbyScene extends Phaser.Scene {
   create(data: { code?: string }) {
     fixedCamera(this);
     this.profile = loadProfile();
+    readyMenus(this.arena, arenaGuns());
     this.add.text(UI_WIDTH / 2, 22, 'PVP', { ...TEXT_STYLE, fontSize: '16px', color: '#ffcd75' }).setOrigin(0.5);
     this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.onType(e));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -109,7 +111,7 @@ export class LobbyScene extends Phaser.Scene {
         { label: `COR: ${SKINS[skin].name.toUpperCase()}`, action: () => this.nextSkin() },
         { label: `MAPA: ${ARENAS[this.profile.arena].name.toUpperCase()}`, action: () => this.nextArena() },
         { label: 'SOLO (ALVOS)', action: () => this.startArena('solo', this.arena) },
-        { label: 'VOLTAR', action: () => backToTitle(this) },
+        { label: 'VOLTAR', back: true, action: () => backToTitle(this) },
       ],
       selected,
     );
@@ -183,7 +185,7 @@ export class LobbyScene extends Phaser.Scene {
           this.startArena('host', this.arena);
         },
       },
-      { label: 'CANCELAR', action: () => this.showMenu() },
+      { label: 'CANCELAR', back: true, action: () => this.showMenu() },
     ]);
   }
 
@@ -215,7 +217,7 @@ export class LobbyScene extends Phaser.Scene {
     if (e.key === 'Backspace') this.typed = this.typed.slice(0, -1);
     else if (allowed.test(e.key) && this.typed.length < max) this.typed += e.key.toUpperCase();
     else return;
-    sfx.select();
+    play('ui.tick');
     this.drawTyped();
   }
 
@@ -236,7 +238,7 @@ export class LobbyScene extends Phaser.Scene {
       this.text(50, (e as Error).message, '#b13e53');
       this.menu = new Menu(this, UI_WIDTH / 2, 80, [
         { label: 'TENTAR DE NOVO', action: () => void this.join(code) },
-        { label: 'VOLTAR', action: () => this.showMenu() },
+        { label: 'VOLTAR', back: true, action: () => this.showMenu() },
       ]);
     }
   }
@@ -251,7 +253,7 @@ export class LobbyScene extends Phaser.Scene {
     this.bindNet(net, 'lobby', refresh);
     this.bindNet(net, 'msg', (msg: HostMsg) => msg.t === 'start' && this.startArena('client', msg.map));
     this.bindNet(net, 'closed', (reason: string) => this.showMenu(reason));
-    this.menu = new Menu(this, UI_WIDTH / 2, 142, [{ label: 'SAIR', action: () => this.showMenu() }]);
+    this.menu = new Menu(this, UI_WIDTH / 2, 142, [{ label: 'SAIR', back: true, action: () => this.showMenu() }]);
   }
 
   private roster(players: LobbyPlayer[], me = 'h') {

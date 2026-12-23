@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { PLAYER } from '../config';
 import type { Player } from '../entities/Player';
 import { TOAST } from '../scenes/UIScene';
-import { sfx } from './Audio';
+import { play, submerge } from './Audio';
 import type { Area, WaterArea } from './Rooms';
 
 // Água do Ato 2: corpos d'água com a superfície móvel (comporta por alavanca/runa, maré que sobe por gatilho),
@@ -21,6 +21,10 @@ const DROWN_DAMAGE = 0.1;
 const DROWN_TICK_MS = 1000;
 /** Bolhinhas do fôlego em cima da cabeça */
 const BREATH_PIPS = 6;
+/** Barulho de entrar e sair da água: folga (ms) para quem boia na superfície não espirrar sem parar */
+const SPLASH_GAP_MS = 350;
+/** Subiu com menos deste fôlego (fração): puxa o ar com força */
+const GASP_BELOW = 0.4;
 /** Respiradouro: largura (px) e altura da coluna de bolhas */
 const VENT_W = 40;
 const VENT_H = 112;
@@ -44,6 +48,9 @@ export class Water {
   private drownTimer = DROWN_TICK_MS;
   private pips: Phaser.GameObjects.Graphics;
   private fired = new Set<string>();
+  /** Corpo na água e cabeça embaixo dela no quadro anterior (null: ainda não se sabe) */
+  private was: { wet: boolean; under: boolean } | null = null;
+  private splashedAt = -Infinity;
 
   constructor(
     private scene: Phaser.Scene,
@@ -116,7 +123,7 @@ export class Water {
       if (b.area.id !== id || b.area.rise) continue;
       const from = { y: b.area.y };
       this.scene.tweens.add({ targets: from, y: b.area.to, duration: SLUICE_MS, ease: 'Sine.inOut', onUpdate: () => this.setSurface(b, from.y) });
-      sfx.crumble();
+      play('sluice', this.centerOf(id));
       this.scene.cameras.main.shake(SLUICE_MS, 0.002);
     }
   }
@@ -145,7 +152,8 @@ export class Water {
       this.fired.add(t.target);
       for (const b of this.bodies) if (b.area.id === t.target && b.area.rise) b.rising = true;
       this.scene.cameras.main.shake(700, 0.006);
-      sfx.crumble();
+      play('quake');
+      play('sluice');
       this.scene.game.events.emit(TOAST, 'A MARÉ ESTÁ SUBINDO', 'Suba antes que a água o alcance');
     }
     for (const b of this.bodies) {
@@ -159,9 +167,10 @@ export class Water {
     const head = body.top + 6;
     const under = this.any(body.center.x, head);
     p.atSurface = p.inWater && !under;
+    this.sound(p.inWater, under);
     const vent = this.vents.some((v) => body.right > v.x && body.left < v.x + v.w && body.bottom > v.y && body.top < v.y + v.h);
     if (vent && this.breath < PLAYER.breathMs) {
-      if (this.breath < PLAYER.breathMs * 0.9) sfx.bubbles();
+      if (this.breath < PLAYER.breathMs * 0.9) play('vent');
       this.breath = PLAYER.breathMs;
     }
     if (under && !vent && !p.god && !p.dead) {
@@ -170,6 +179,7 @@ export class Water {
         this.drownTimer -= delta;
         if (this.drownTimer <= 0) {
           this.drownTimer = DROWN_TICK_MS;
+          play('choke');
           p.takeHit({ damage: Math.ceil(p.vitals.maxHp * DROWN_DAMAGE), kx: 0, ky: 0, attacker: null, weapon: 'fall' });
         }
       }
@@ -178,6 +188,19 @@ export class Water {
       this.drownTimer = DROWN_TICK_MS;
     }
     this.drawPips();
+  }
+
+  /** Mergulho, saída da água e o ouvido debaixo dela */
+  private sound(wet: boolean, under: boolean) {
+    const { was } = this;
+    this.was = { wet, under };
+    if (was?.under !== under) submerge(under);
+    if (!was) return;
+    if (was.under && !under && this.breath < PLAYER.breathMs * GASP_BELOW) play('gasp');
+    const now = this.scene.time.now;
+    if (wet === was.wet || now - this.splashedAt < SPLASH_GAP_MS) return;
+    this.splashedAt = now;
+    play(wet ? 'plunge' : 'surface', null, { vol: Math.min(1, 0.3 + Math.abs(this.player.body.velocity.y) / 500) });
   }
 
   /** Bolhinhas em cima da cabeça enquanto o fôlego não está cheio; piscam vermelhas no fim */

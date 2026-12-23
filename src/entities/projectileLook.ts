@@ -1,174 +1,279 @@
 import Phaser from 'phaser';
-import { GLOW_DEPTH, LIGHT_DEPTH, lightingOf } from '../systems/Lighting';
+import { aimed, effectOf, hasEffect, showEffect, type Effect } from '../art/effects';
+import type { Heat } from '../art/heat';
+import { hold, play } from '../systems/Audio';
+import { fxOf, heatColor, STONE, type Fx } from '../systems/Fx';
+import { GLOW_DEPTH, lightingOf, SHOT_DEPTH } from '../systems/Lighting';
 
-/** Rastro de cada projétil (partículas que ficam para trás) */
-type Trail = 'smoke' | 'fuse' | 'streak' | 'sparkle' | 'drip' | 'dust' | 'ember' | 'ink';
+const { FloatBetween: between, Between: int } = Phaser.Math;
 
+/** Onde o projétil está e para onde vai: `back(d)` = ponto `d` px atrás dele */
+interface Flight {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  heat: Heat;
+  level: number;
+  back(d: number): [number, number];
+}
+/** O que fica para trás, a cada `every` ms */
+interface Trail {
+  every: number;
+  drop(fx: Fx, f: Flight): void;
+}
 interface Style {
-  /** Brilho aditivo por cima da escuridão: raio e opacidade */
+  /** Cor de calor em cada nível (Mk I a III); a última vale para os que faltam. Também é a cor da explosão */
+  heat: Heat[];
+  /** Brilho macio em volta: raio e opacidade */
   glow?: [number, number];
-  /** Cor fixa do brilho/rastro (senão vem da cor da arma) */
-  color?: number;
-  /** Buraco na escuridão em volta do projétil */
+  /** Luz que ele faz no cenário (raio) */
   light?: number;
   trail?: Trail;
-  /** Fica de pé (onda de choque): não gira com o tiro, só espelha */
-  upright?: boolean;
+  /** Som enquanto voa (`fly.*`; `levels`: um por nível) e ao quicar */
+  hum?: string;
+  levels?: boolean;
+  bounce?: string;
 }
 
-/** Visual de cada textura de projétil (versão B: sólido + brilho e rastro) */
+const mote = (fx: Fx, heat: Heat, x: number, y: number, vx: number, vy: number, life: number, force = 0.8, size = 1) =>
+  fx.pixels.mote({ kind: 'mote', heat, x, y, vx, vy, life, force, size });
+
+const TRAILS = {
+  /** Foguete: fumaça e fagulhas do escape */
+  exhaust: {
+    every: 26,
+    drop(fx, f) {
+      const [x, y] = f.back(13);
+      fx.puff('p', 'smoke', x + between(-1, 1), y + between(-1, 1), { vx: between(-6, 6) - f.vx * 0.04, vy: between(-20, -6), alpha: 0.7, speed: 0.8 });
+      fx.sparks(x, y, f.heat, 1, { angle: f.angle + Math.PI, spread: 0.5, speed: [60, 200], life: [120, 260], gravity: 200 });
+      if (f.level === 2) mote(fx, f.heat, x, y, between(-16, 16), between(-16, 16), 360);
+    },
+  },
+  /** Granada: pavio que chispa; as de upgrade deixam um fio de luz */
+  fuse: {
+    every: 36,
+    drop(fx, f) {
+      if (f.level) mote(fx, 'arc', f.x, f.y, 0, 0, 200 + f.level * 80, 0.7);
+      else fx.sparks(f.x, f.y - 5, 'fire', 1, { angle: -Math.PI / 2, spread: 0.9, speed: [40, 110], life: [90, 220] });
+    },
+  },
+  /** Energia: pontos que ficam no caminho */
+  wake: {
+    every: 20,
+    drop(fx, f) {
+      const [x, y] = f.back(6);
+      mote(fx, f.heat, x + between(-2, 2), y + between(-2, 2), f.vx * 0.06, f.vy * 0.06 - 6, 260 + f.level * 90, 0.75, f.level === 2 && Math.random() < 0.3 ? 2 : 1);
+    },
+  },
+  /** Esfera pesada: grãos que giram em volta e são engolidos */
+  orbit: {
+    every: 24,
+    drop(fx, f) {
+      const a = between(0, Math.PI * 2);
+      const r = between(16, 28);
+      const spin = 90;
+      fx.pixels.mote({
+        kind: 'mote', heat: f.heat, x: f.x + Math.cos(a) * r, y: f.y + Math.sin(a) * r, vx: f.vx * 0.8 - Math.sin(a) * spin, vy: f.vy * 0.8 + Math.cos(a) * spin,
+        life: between(220, 460), size: Math.random() < 0.3 ? 2 : 1, pull: { x: f.x + f.vx * 0.2, y: f.y + f.vy * 0.2, force: 700 },
+      });
+    },
+  },
+  /** Fogo-fátuo: brasas frias que sobem */
+  wisp: {
+    every: 30,
+    drop(fx, f) {
+      const [x, y] = f.back(8);
+      mote(fx, f.heat, x + between(-4, 4), y + between(-4, 4), between(-10, 10), between(-40, -10), 520, 0.75, Math.random() < 0.25 ? 2 : 1);
+    },
+  },
+  drip: {
+    every: 60,
+    drop: (fx, f) => fx.pixels.mote({ kind: 'drop', colors: [0xd6f474, 0x5e9c1e], size: 1, x: f.x + between(-4, 4), y: f.y + 5, vx: f.vx * 0.2, vy: 20, gravity: 620, life: 900 }),
+  },
+  grit: {
+    every: 60,
+    drop: (fx, f) => fx.chips(f.x + between(-6, 6), f.y - 6, STONE, 1, { speed: [5, 30], size: [1, 1] }),
+  },
+  /** Onda de choque: brasas que saltam do chão */
+  embers: {
+    every: 26,
+    drop(fx, f) {
+      fx.sparks(f.x + between(-13, 13), f.y + 11, 'fire', 1, { angle: -Math.PI / 2, spread: 0.6, speed: [60, 190], life: [180, 420], gravity: 300 });
+      if (Math.random() < 0.4) fx.puff('p', 'dust', f.x - Math.sign(f.vx) * 14, f.y + 9, { vy: -14, alpha: 0.7 });
+    },
+  },
+  spray: {
+    every: 26,
+    drop: (fx, f) =>
+      fx.pixels.mote({ kind: 'drop', colors: [0xeafffb, 0x68dace], size: int(1, 2), x: f.x + between(-10, 10), y: f.y - between(0, 12), vx: f.vx * 0.3 + between(-50, 50), vy: between(-150, -40), gravity: 620, life: 900 }),
+  },
+  bubbles: {
+    every: 80,
+    drop(fx, f) {
+      const [x, y] = f.back(6);
+      fx.pixels.mote({ kind: 'bubble', heat: f.heat, x, y, vx: between(-14, 14), vy: between(-46, -18), size: between(1, 2.4), life: between(420, 900) });
+    },
+  },
+  /** Tinta: nuvem escura que fica na água */
+  ink: {
+    every: 34,
+    drop(fx, f) {
+      const [x, y] = f.back(10);
+      fx.puff('p', 'hex', x + between(-2, 2), y + between(-2, 2), { depth: 10, vx: between(-8, 8), vy: between(-10, 6), alpha: 0.8, speed: 0.8 });
+      if (f.level === 2) mote(fx, 'hex', x, y, between(-20, 20), between(-20, 20), 420, 0.85, 2);
+    },
+  },
+} satisfies Record<string, Trail>;
+
+/** Jeito de cada projétil; o desenho vem das folhas de efeitos (scripts/art/shots.mjs e tideShots.mjs) */
 const STYLES: Record<string, Style> = {
-  bolt: { glow: [22, 0.35], light: 40, trail: 'streak' },
-  plasma: { glow: [24, 0.4], light: 40, trail: 'streak' },
-  glob: { glow: [40, 0.4], light: 60, trail: 'sparkle' },
-  rocket: { glow: [16, 0.35], color: 0xff8a2e, light: 35, trail: 'smoke' },
-  grenade: { trail: 'fuse' },
-  acid: { glow: [14, 0.25], light: 25, trail: 'drip' },
-  shock: { glow: [36, 0.35], light: 60, trail: 'ember', upright: true },
-  rock: { trail: 'dust' },
-  spine: { trail: 'dust' },
-  shriek: { glow: [26, 0.3], color: 0xe8fffa, light: 30 },
-  wave: { glow: [36, 0.35], color: 0x7ff0e0, light: 60, trail: 'sparkle', upright: true },
-  geyser: { glow: [30, 0.35], color: 0x7ff0e0, light: 50, trail: 'sparkle' },
-  // Armas modernas do Ato 1 (versão C): granada tática, foguete guiado, dardo de plasma, núcleo do Desintegrador
-  tgrenade: { glow: [10, 0.2], color: 0x5ae8ff, light: 15, trail: 'fuse' },
-  trocket: { glow: [16, 0.35], color: 0xff8a2e, light: 35, trail: 'smoke' },
-  tplasma: { glow: [24, 0.4], color: 0x5ae8ff, light: 40, trail: 'streak' },
-  tglob: { glow: [40, 0.45], color: 0x5ae8ff, light: 60, trail: 'sparkle' },
+  // Armas do Ato 1
+  tgrenade: { heat: ['fire', 'fire', 'arc'], glow: [12, 0.2], light: 15, trail: TRAILS.fuse, bounce: 'bounce.steel' },
+  trocket: { heat: ['fire', 'fire', 'arc'], glow: [20, 0.3], light: 35, trail: TRAILS.exhaust, hum: 'fly.rocket', levels: true },
+  tplasma: { heat: ['arc'], glow: [24, 0.32], light: 40, trail: TRAILS.wake },
+  tglob: { heat: ['arc'], glow: [44, 0.36], light: 60, trail: TRAILS.orbit, hum: 'fly.orb' },
+  // Monstros
+  rocket: { heat: ['fire'], glow: [20, 0.3], light: 35, trail: TRAILS.exhaust, hum: 'fly.rocket', levels: true },
+  plasma: { heat: ['hex'], glow: [26, 0.36], light: 40, trail: TRAILS.wisp },
+  acid: { heat: ['acid'], glow: [16, 0.24], light: 25, trail: TRAILS.drip },
+  rock: { heat: ['steel'], trail: TRAILS.grit },
+  shock: { heat: ['fire'], glow: [38, 0.3], light: 60, trail: TRAILS.embers },
+  spine: { heat: ['coral'], glow: [10, 0.16], light: 16 },
+  shriek: { heat: ['tide'], glow: [26, 0.2], light: 30 },
+  wave: { heat: ['tide'], glow: [38, 0.28], light: 60, trail: TRAILS.spray },
+  geyser: { heat: ['tide'], glow: [30, 0.28], light: 50, trail: TRAILS.spray },
   // Magias do Ato 2
-  bubble: { glow: [14, 0.25], color: 0x7ff0e0, light: 25, trail: 'sparkle' },
-  ink: { glow: [18, 0.3], color: 0x9a7ae0, light: 30, trail: 'ink' },
-  orb: { glow: [24, 0.4], light: 40, trail: 'streak' },
-  vortex: { glow: [40, 0.45], color: 0x7ff0e0, light: 60, trail: 'sparkle' },
+  bubble: { heat: ['tide', 'tide', 'acid'], glow: [18, 0.24], light: 25, trail: TRAILS.bubbles, bounce: 'bounce.bubble' },
+  ink: { heat: ['hex'], glow: [20, 0.28], light: 30, trail: TRAILS.ink, hum: 'fly.ink' },
+  orb: { heat: ['tide', 'tide', 'gold'], glow: [26, 0.34], light: 40, trail: TRAILS.wake },
+  vortex: { heat: ['tide'], glow: [44, 0.36], light: 60, trail: TRAILS.orbit, hum: 'fly.vortex' },
 };
-/** Projéteis das magias: o upgrade puxa para o turquesa (e não para a brasa) */
-const MAGIC_PROJECTILES = ['bubble', 'ink', 'orb', 'vortex'];
-/** Cor do brilho do Mk III de cada magia (cada um tem desenho e cor próprios: olho verde, lula violeta, sol dourado) */
-const MK3_COLOR: Record<string, number> = { bubble: 0x8aff6a, ink: 0xb890ff, orb: 0xfff0a0, vortex: 0x7ff0e0 };
-const TIDE = 0x7ff0e0;
-/** Cor dos projéteis com upgrade (estilo Brasa; monstros) */
-const EMBER = 0xff7a28;
-/** Projéteis das armas modernas: o upgrade puxa para o ciano (o Mk II do foguete ainda queima laranja-claro) */
-const TECH = ['tgrenade', 'trocket', 'tplasma', 'tglob'];
-const CYAN = 0x5ae8ff;
-const techColor = (base: string, level: number) => (base === 'trocket' && level === 1 ? 0xffb050 : CYAN);
-/** Intervalo entre partículas do rastro (ms) */
-const TRAIL_MS = 28;
+/** "trocket-mk2" → ['trocket', 1] */
+function split(texture: string): [base: string, level: number] {
+  const [base, mk] = texture.split('-mk');
+  return [base, mk ? Number(mk) - 1 : 0];
+}
+const heatAt = (style: Style, level: number) => style.heat[Math.min(level, style.heat.length - 1)];
+/** Cor de calor de um projétil: rastro, luz e explosão */
+export function shotHeat(texture: string | undefined): Heat {
+  const [base, level] = split(texture ?? '');
+  return STYLES[base] ? heatAt(STYLES[base], level) : 'fire';
+}
+
+/** O que passa voando muda de altura: velocidade do som de mentira (px/s), bem menor, para dar para ouvir */
+const SOUND_SPEED = 3000;
+/** Queda (px/s) mínima para o quique fazer barulho */
+const BOUNCE_FROM = 70;
+let shots = 0;
+
 /** Raio da textura 'glow' */
 const GLOW_TEX_R = 64;
 
-type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
-const emittersByScene = new WeakMap<Phaser.Scene, Map<string, Emitter>>();
-
-/** Emissor de rastro compartilhado pela cena (um por tipo e cor) */
-function emitter(scene: Phaser.Scene, trail: Trail, color: number): Emitter {
-  let map = emittersByScene.get(scene);
-  if (!map) {
-    emittersByScene.set(scene, (map = new Map()));
-    // A cena é reaproveitada (troca de fase/partida): os emissores morrem com ela, o cache também
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => emittersByScene.delete(scene));
-  }
-  const name = `${trail}-${color}`;
-  let e = map.get(name);
-  if (e) return e;
-  const add = { blendMode: Phaser.BlendModes.ADD };
-  const configs: Record<Trail, Phaser.Types.GameObjects.Particles.ParticleEmitterConfig> = {
-    smoke: { tint: 0x5a5450, alpha: { start: 0.5, end: 0 }, scale: { start: 1.2, end: 3.5 }, lifespan: 650, speedX: { min: -10, max: 10 }, speedY: { min: -22, max: -6 } },
-    fuse: { ...add, tint: [0xffcd75, 0xff8a2e], scale: { start: 0.6, end: 0 }, lifespan: 250, speed: { min: 30, max: 70 }, angle: { min: 200, max: 340 }, gravityY: 300 },
-    streak: { ...add, tint: color, alpha: { start: 0.8, end: 0 }, scale: { start: 0.8, end: 0 }, lifespan: 200, speed: { min: 0, max: 10 } },
-    sparkle: { ...add, tint: color, scale: { start: 0.7, end: 0 }, lifespan: 400, speed: { min: 5, max: 20 } },
-    drip: { tint: 0x6aa82a, scale: { start: 0.6, end: 0.3 }, lifespan: 400, gravityY: 500 },
-    dust: { tint: 0x7a6a5e, alpha: { start: 0.7, end: 0 }, scale: { start: 0.6, end: 1 }, lifespan: 500, speed: { min: 4, max: 12 }, gravityY: 60 },
-    ember: { ...add, tint: [0xff8a2e, 0xffcd75], scale: { start: 0.7, end: 0 }, lifespan: 320, speedX: { min: -15, max: 15 }, speedY: { min: -60, max: -20 } },
-    ink: { tint: [0x2a1e3e, 0x3a2a5a], alpha: { start: 0.7, end: 0 }, scale: { start: 1, end: 2.8 }, lifespan: 500, speedX: { min: -8, max: 8 }, speedY: { min: -8, max: 8 } },
-  };
-  e = scene.add.particles(0, 0, 'pixel', { emitting: false, ...configs[trail] });
-  // Rastros que brilham ficam acima da escuridão; fumaça, gotas e poeira ficam no mundo
-  e.setDepth(configs[trail].blendMode === Phaser.BlendModes.ADD ? GLOW_DEPTH : 9);
-  map.set(name, e);
-  return e;
-}
-
 /**
- * Animação, brilho, luz e rastro de um projétil (Missile no host/solo, fantasma no cliente).
- * Chamar `start` ao disparar, `update` a cada quadro e `stop` quando some.
+ * Desenho, brilho, luz e rastro de um projétil (Missile no host/solo, fantasma no cliente). O sprite não gira: cada
+ * rumo tem o seu desenho. Chamar `start` ao disparar, `update` a cada quadro e `stop` quando some.
  */
 export class ProjectileLook {
   private glow?: Phaser.GameObjects.Image;
   private key = '';
-  private color = 0xffffff;
-  private style: Style = {};
+  private effect?: Effect;
+  private style: Style = STYLES.tplasma;
+  private level = 0;
+  private heat: Heat = 'arc';
+  private time = 0;
   private trailIn = 0;
   private lit = false;
-  private level = 0;
-  /** Projétil de magia (Ato 2): o Mk III solta pontos turquesa no lugar de brasas */
-  private magic = false;
-  /** Arma moderna (Ato 1): upgrades em ciano */
-  private tech = false;
+  private readonly id = shots++;
+  /** Velocidade no quadro anterior */
+  private was = { vx: 0, vy: 0 };
+  private flying = false;
 
   constructor(private sprite: Phaser.GameObjects.Sprite) {}
 
-  start(key: string, color: number) {
+  /** `texture` = nome do projétil (WeaponDef.texture) */
+  start(texture: string, vx: number, vy: number) {
     const s = this.sprite;
-    if (key !== this.key) {
-      this.key = key;
-      // Upgrades (-mk2/-mk3): mesmo jeito do projétil normal, na cor da brasa; o Mk III solta brasas
-      const [base, mk] = key.split('-mk');
-      this.level = mk ? Number(mk) - 1 : 0;
-      this.magic = MAGIC_PROJECTILES.includes(base);
-      this.tech = TECH.includes(base);
-      const up = this.magic ? (this.level === 2 ? MK3_COLOR[base] : TIDE) : this.tech ? techColor(base, this.level) : EMBER;
-      this.style = { ...(STYLES[base] ?? {}), ...(this.level ? { color: up } : {}) };
-      s.setTexture(key).play(`${key}-fly`);
+    if (texture !== this.key) {
+      this.key = texture;
+      const [base, level] = split(texture);
+      this.level = level;
+      this.style = STYLES[base] ?? STYLES.tplasma;
+      this.heat = heatAt(this.style, level);
+      this.effect = effectOf(hasEffect(texture) ? texture : 'tplasma');
       this.trailIn = 0;
+      this.flying = false;
     }
-    this.color = this.style.color ?? color;
+    this.time = Math.random() * 1000;
+    if (!this.flying) this.was = { vx, vy };
+    this.flying = true;
+    const { scene } = s;
+    s.setDepth(SHOT_DEPTH).setRotation(0);
     const [r, alpha] = this.style.glow ?? [0, 0];
-    if (r && !this.glow) {
-      this.glow = s.scene.add.image(s.x, s.y, 'glow').setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
-    }
-    // Mk III das magias (tempestade abissal): brilho bem maior e mais forte
-    const wow = this.magic && this.level === 2;
-    this.glow?.setVisible(!!r).setTint(this.color).setAlpha(wow ? Math.min(0.8, alpha * 1.6) : alpha).setScale((r * (wow ? 1.8 : 1)) / GLOW_TEX_R);
+    if (r && !this.glow) this.glow = scene.add.image(s.x, s.y, 'glow').setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
+    const big = 1 + this.level * 0.2;
+    this.glow?.setVisible(!!r).setTint(heatColor(this.heat)).setAlpha(alpha).setScale((r * big) / GLOW_TEX_R);
     if (!this.lit) {
       // Registra uma vez: o raio é lido a cada quadro (0 quando o projétil não está voando)
       this.lit = true;
-      const lights = lightingOf(s.scene);
-      lights?.follow(s, () => (s.active && s.visible ? (this.style.light ?? 0) * (this.magic && this.level === 2 ? 1.6 : 1) : 0), 0, () => this.color);
-      // Na luz por pixel o projétil fica por cima dela: senão sumiria no breu
-      if (lights?.shade) s.setDepth(LIGHT_DEPTH + 0.5);
+      const radius = () => (s.active && s.visible ? (this.style.light ?? 0) * (1 + this.level * 0.2) : 0);
+      lightingOf(scene)?.follow(s, radius, 0, () => heatColor(this.heat));
     }
+    this.pose(vx, vy);
   }
 
-  /** `vx` decide o lado da onda de choque (que não gira) */
-  update(delta: number, vx: number) {
+  update(delta: number, vx: number, vy: number) {
+    this.time += delta;
+    this.pose(vx, vy);
+    this.sound(vx, vy);
     const s = this.sprite;
-    if (this.style.upright) s.setRotation(0).setFlipX(vx < 0);
-    this.glow?.setPosition(s.x, s.y);
-    const trail = this.style.trail;
-    if (!trail) return;
+    const { trail } = this.style;
     this.trailIn -= delta;
-    if (this.trailIn > 0) return;
-    this.trailIn = TRAIL_MS;
-    const back = s.rotation + Math.PI;
-    // O rastro sai da traseira (foguete: do escape)
-    const off = trail === 'smoke' ? 10 : trail === 'streak' ? 4 : 0;
-    const x = s.x + Math.cos(back) * off;
-    const y = s.y + Math.sin(back) * off;
-    if (trail === 'sparkle') emitter(s.scene, trail, this.color).emitParticleAt(x + Phaser.Math.Between(-8, 8), y + Phaser.Math.Between(-8, 8));
-    else if (trail === 'fuse') emitter(s.scene, trail, this.color).emitParticleAt(s.x, s.y - 6);
-    else if (trail === 'drip' || trail === 'dust') {
-      if (Math.random() < 0.35) emitter(s.scene, trail, this.color).emitParticleAt(x, y + 4);
-    } else if (trail === 'ember') emitter(s.scene, trail, this.color).emitParticleAt(x + Phaser.Math.Between(-10, 10), y + 10);
-    else emitter(s.scene, trail, this.color).emitParticleAt(x, y);
-    // Foguete: além da fumaça, chama curta no escape
-    if (trail === 'smoke') emitter(s.scene, this.tech && this.level === 2 ? 'sparkle' : 'fuse', this.tech && this.level === 2 ? CYAN : 0xff8a2e).emitParticleAt(x, y);
-    // Mk III: brasas soltas atrás do projétil
-    if (this.level >= 2 && Math.random() < 0.6)
-      emitter(s.scene, this.magic || this.tech ? 'sparkle' : 'ember', this.magic ? TIDE : this.tech ? CYAN : EMBER).emitParticleAt(x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4));
+    if (!trail || this.trailIn > 0) return;
+    this.trailIn = trail.every;
+    const fx = fxOf(s.scene);
+    const angle = Math.atan2(vy, vx);
+    const back = (d: number): [number, number] => [s.x - Math.cos(angle) * d, s.y - Math.sin(angle) * d];
+    if (fx) trail.drop(fx, { x: s.x, y: s.y, vx, vy, angle, heat: this.heat, level: this.level, back });
+  }
+
+  private pose(vx: number, vy: number) {
+    const s = this.sprite;
+    const e = this.effect;
+    if (!e) return;
+    const frame = Math.floor((this.time / 1000) * e.fps) % e.frames;
+    if (e.turns === 'aim') {
+      const [variant, mirrored] = aimed(Math.atan2(vy, vx));
+      showEffect(s, e, variant, frame);
+      s.setFlipX(mirrored);
+    } else {
+      // O giro acompanha o lado para onde ele vai
+      showEffect(s, e, 0, e.turns === 'spin' && vx < 0 ? e.frames - 1 - frame : frame);
+      s.setFlipX(e.turns === 'still' && vx < 0);
+    }
+    this.glow?.setPosition(s.x, s.y);
+  }
+
+  /** Zumbido do voo (mais agudo vindo, mais grave indo embora) e batida do quique */
+  private sound(vx: number, vy: number) {
+    const s = this.sprite;
+    const { hum, levels, bounce } = this.style;
+    if (hum) {
+      const { centerX, centerY } = s.scene.cameras.main.worldView;
+      const [dx, dy] = [centerX - s.x, centerY - s.y];
+      const coming = (dx * vx + dy * vy) / (Math.hypot(dx, dy) + 60);
+      hold(`shot${this.id}`, levels ? `${hum}.${this.level}` : hum, s, { pitch: 1 + coming / SOUND_SPEED });
+    }
+    const { was } = this;
+    if (bounce && ((was.vy > BOUNCE_FROM && vy <= 0) || (Math.abs(was.vx) > BOUNCE_FROM && was.vx * vx < 0))) {
+      play(bounce, s, { vol: Math.min(1, 0.35 + Math.hypot(was.vx, was.vy) / 600) });
+    }
+    this.was = { vx, vy };
   }
 
   stop() {
+    this.flying = false;
     this.glow?.setVisible(false);
   }
 

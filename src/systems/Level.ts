@@ -6,14 +6,14 @@ import { weaponPhase, WEAPON_PHASE } from '../data/campaign';
 import { actOf } from '../data/rooms';
 import { weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { applyWeaponLevels } from './State';
-import { addCrackedGlow, addLava, addSecretHint, addSecretVeil, addTorch, FAKE_WALL_DEPTH, Gate, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
+import { addCrackedGlow, addLava, addSecretVeil, addSpikes, addTorch, FAKE_WALL_DEPTH, Gate, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
 import { TOAST } from '../scenes/UIScene';
-import { sfx } from './Audio';
+import { play } from './Audio';
 import type { Fx } from './Fx';
 import type { Area, Room } from './Rooms';
-import { Water, WATER_DEPTH } from './Water';
 import type { LevelSave } from './Save';
+import { Water } from './Water';
 
 /** O que a cena faz quando o nível pede */
 export interface LevelHooks {
@@ -95,6 +95,8 @@ export class Level {
   /** Paredes de coral de pé: área, tiles e desenhos (a investida quebra) */
   private corals: { area: Area; images: Phaser.GameObjects.Image[] }[] = [];
   private water!: Water;
+  /** Desenho dos espinhos: na luz por pixel, entram por último (na frente dos personagens) */
+  readonly spikes: Phaser.GameObjects.Image[] = [];
   /** Golpes seguidos dos espinhos (o dano cresce com eles) */
   private spikeStreak = 0;
   private lastSpikeAt = -Infinity;
@@ -120,10 +122,11 @@ export class Level {
       const [tx, ty] = cell.split(',').map(Number);
       ground.removeTileAt(tx, ty);
     }
-    // As que ainda estão de pé pulsam em vermelho (quebram com explosão)
+    const act = actOf(roomKey);
     ground.forEachTile((t) => {
-      if (t.index !== TILE.CRACKED) return;
-      this.crackedGlows.set(`${t.x},${t.y}`, addCrackedGlow(scene, t.getCenterX(), t.getCenterY(), t.width));
+      // As que ainda estão de pé pulsam em vermelho (quebram com explosão)
+      if (t.index === TILE.CRACKED) this.crackedGlows.set(`${t.x},${t.y}`, addCrackedGlow(scene, t.getCenterX(), t.getCenterY(), t.width));
+      if (t.index === TILE.SPIKES) this.spikes.push(addSpikes(scene, t, act));
     });
 
     // Portões: bloqueiam até abrir; com chave, abrem ao encostar com ela
@@ -134,6 +137,7 @@ export class Level {
       if (st.opened.includes(g.id) || (g.boss === 'entry' && !this.bossDone) || (g.boss && this.bossDone)) gate.open(true);
       physics.add.collider(player, gate, () => {
         if (gate.key && st.keys.includes(gate.key)) this.openGate(gate.id);
+        else gate.rattle();
       });
     }
 
@@ -174,7 +178,7 @@ export class Level {
         item.collect();
         st.taken.push(id);
         st.keys.push(k.color);
-        sfx.key();
+        play('key');
         scene.game.events.emit(TOAST, KEY_COLORS[k.color]?.name ?? 'CHAVE', 'Abre o portão da mesma cor');
       });
     }
@@ -192,7 +196,7 @@ export class Level {
         player.arsenal.give(weapon);
         player.arsenal.select(weapon);
         this.rememberArsenal();
-        sfx.pickup();
+        play('item.weapon');
         scene.game.events.emit(TOAST, WEAPONS[weapon].name.toUpperCase(), `Tecla ${WEAPONS[weapon].slot} ou Q/E troca de arma`);
       });
     }
@@ -204,7 +208,7 @@ export class Level {
       physics.add.overlap(player, pad, () => {
         if (!pad.ready(scene.time.now)) return;
         player.launch(pad.vx, pad.vy);
-        sfx.jumppad();
+        play(act === 2 ? 'pad.wet' : 'pad.dry', pad);
         fx.dust(player.x, player.y, 8);
       });
     }
@@ -272,24 +276,7 @@ export class Level {
     // Água: corpos com superfície móvel, fôlego e respiradouros (systems/Water.ts)
     this.water = new Water(scene, player, level.waters, level.vents, level.triggers, st.opened);
     // Correntes: riscos claros correndo no sentido da corrente
-    for (const c of level.currents) {
-      const speed = Math.hypot(c.vx, c.vy) || 1;
-      scene.add
-        .particles(0, 0, 'pixel', {
-          x: { min: c.x, max: c.x + c.w },
-          y: { min: c.y, max: c.y + c.h },
-          speedX: c.vx * 0.8,
-          speedY: c.vy * 0.8,
-          lifespan: (Math.max(c.w, c.h) / speed) * 600,
-          frequency: 40,
-          alpha: { start: 0.5, end: 0 },
-          scaleX: c.vx ? 3 : 0.8,
-          scaleY: c.vy ? 3 : 0.8,
-          tint: 0xc8fff4,
-          blendMode: Phaser.BlendModes.ADD,
-        })
-        .setDepth(WATER_DEPTH);
-    }
+    for (const c of level.currents) fx.stream(c, 'tide');
 
     // Segredos: câmaras no breu, com só um fio de poeira na entrada; contam na tela de fim de fase
     const known = level.secrets.map((sec) => `${sec.x},${sec.y}`);
@@ -316,9 +303,9 @@ export class Level {
         st.secrets.push(id);
         if (veil) liftSecretVeil(scene, veil);
         scenery?.unveil(id);
-        hint?.stop();
+        hint?.();
         reveal();
-        sfx.rune();
+        play('secret');
         scene.game.events.emit(TOAST, 'SEGREDO ENCONTRADO', `${st.secrets.length} de ${level.secrets.length}`);
         // o aviso dos 100% vem depois do aviso do segredo
         scene.time.delayedCall(COMPLETE_DELAY_MS, () => this.checkComplete());
@@ -350,7 +337,7 @@ export class Level {
     if (!cells.length) return null;
     const avg = (f: (c: (typeof cells)[0]) => number) => cells.reduce((s, c) => s + f(c), 0) / cells.length;
     const x = (avg((c) => c.tx) + 0.5) * TS, y = (avg((c) => c.ty) + 0.5) * TS;
-    return addSecretHint(this.scene, x, y, cells[0].dx, cells[0].dy);
+    return this.fx.leak(x, y, cells[0].dx, cells[0].dy);
   }
 
   /** Inimigos (e outros grupos) também esbarram nos portões fechados */
@@ -382,7 +369,7 @@ export class Level {
     const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => weaponPhase(id, actOf(this.roomKey)) === this.roomKey);
     applyWeaponLevels(this.scene.registry, this.player.arsenal);
     const names = weapons.map((id) => weaponName(id, this.player.arsenal.levelOf(id)));
-    sfx.rune();
+    play('item.relic');
     this.scene.game.events.emit(TOAST, 'FASE 100%', names.length ? names.join(' e ') : 'Tudo encontrado');
   }
 
@@ -414,6 +401,7 @@ export class Level {
           const hp = p.vitals.hp;
           p.spikeHit(SPIKE_BASE_DAMAGE + SPIKE_DAMAGE_STEP * this.spikeStreak);
           if (p.vitals.hp < hp || p.dead) {
+            play('spikes', p);
             this.spikeStreak++;
             this.lastSpikeAt = now;
           }
@@ -474,7 +462,9 @@ export class Level {
         }
       images.forEach((im) => im.destroy());
       this.corals.splice(i, 1);
-      sfx.crumble();
+      const at = { x: area.x + area.w / 2, y: area.y + area.h / 2 };
+      play('shatter', at);
+      play('collapse', at, { vol: 0.7 });
       this.scene.cameras.main.shake(200, 0.006);
     }
   }
@@ -490,7 +480,7 @@ export class Level {
       this.fx.burst(t.getCenterX(), t.getCenterY(), CRACKED_COLOR);
     }
     this.hooks.scenery?.rockChanged();
-    sfx.crumble();
+    play('collapse', { x: tiles[0].getCenterX(), y: tiles[0].getCenterY() });
     this.scene.cameras.main.shake(250, 0.006);
   }
 

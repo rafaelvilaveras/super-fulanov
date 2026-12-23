@@ -14,7 +14,7 @@ export default function masmorras() {
   m.spawn('start', 3, 10);
   m.torch(5, 7);
   m.weapon('mg', 16, 10);
-  m.enemy('larva', 12, 10).enemy('ghoul', 24, 10).enemy('gunner', 34, 10).enemy('carcass', 46, 6, { air: true });
+  m.enemy('larva', 18, 10).enemy('gunner', 22, 10).enemy('ghoul', 26, 10).enemy('carcass', 57, 10, { air: true });
   m.beam(28, 8, 5).spikes(52, 10, 3).beam(51, 8, 5);
   m.item('a-mg', 30, 7);
   m.checkpoint(40, 10);
@@ -27,7 +27,7 @@ export default function masmorras() {
   // Andar do meio (piso na linha 24), para oeste
   m.carve(5, 17, 88, 7);
   m.checkpoint(80, 23);
-  m.enemy('ghoul', 70, 23).enemy('spitter', 56, 23).enemy('larva', 44, 23).enemy('carcass', 30, 19, { air: true }).enemy('sentry', 20, 23);
+  m.enemy('ghoul', 65, 23).enemy('spitter', 56, 23).enemy('larva', 44, 23).enemy('carcass', 30, 19, { air: true }).enemy('sentry', 20, 23);
   m.weapon('grenade', 50, 23);
   m.item('a-mg', 61, 20).item('a-grenade', 38, 20).item('health25', 74, 23);
   m.beam(60, 21, 5).beam(36, 21, 6).spikes(40, 23, 3);
@@ -42,7 +42,7 @@ export default function masmorras() {
   // Andar de baixo (piso na linha 38), para leste até a chave
   m.carve(1, 30, 92, 8);
   m.checkpoint(14, 37);
-  m.enemy('sentry', 24, 37).enemy('ghoul', 36, 37).enemy('gunner', 54, 37).enemy('spitter', 50, 37).enemy('brute', 64, 37).enemy('carcass', 72, 33, { air: true });
+  m.enemy('sentry', 30, 37).enemy('ghoul', 36, 37).enemy('gunner', 54, 37).enemy('spitter', 50, 37).enemy('brute', 64, 37).enemy('carcass', 72, 33, { air: true });
   m.spikes(44, 37, 4).beam(43, 35, 6).beam(58, 35, 5);
   m.item('a-grenade', 45, 34).item('health25', 60, 34);
   // Câmara da chave, atrás de outra parede rachada
@@ -63,7 +63,7 @@ export default function masmorras() {
   // Depois do portão
   m.carve(100, 3, 18, 8);
   m.checkpoint(103, 10);
-  m.enemy('ghoul', 108, 10).enemy('sentry', 113, 10);
+  m.enemy('ghoul', 89, 10).enemy('sentry', 117, 10);
   m.torch(115, 7).exit(117, 8, 1, 3, { to: 'catedral' });
   return m.write();
 }

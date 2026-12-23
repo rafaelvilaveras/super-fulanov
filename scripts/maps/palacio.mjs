@@ -12,7 +12,7 @@ export default function palacio() {
   m.spawn('start', 3, 14);
   m.checkpoint(6, 14);
   m.torch(4, 10).torch(22, 10).torch(44, 10).torch(70, 10).torch(92, 10);
-  m.enemy('drowned', 16, 14).enemy('crab', 40, 14).enemy('banshee', 52, 7, { air: true }).enemy('barnacle', 78, 14).enemy('angler', 88, 14);
+  m.enemy('drowned', 20, 14).enemy('crab', 40, 14).enemy('banshee', 52, 7, { air: true }).enemy('barnacle', 78, 14).enemy('angler', 88, 14);
   m.solid(46, 13, 6, 2);
   m.weapon('disintegrator', 48, 12);
   m.item('health25', 26, 14).item('a-rocket', 74, 14).item('a-plasma', 84, 14);
@@ -42,7 +42,7 @@ export default function palacio() {
   m.solid(100, 4, 1, 8).gate('trono', 100, 12, 3, { key: 'perola' });
   m.carve(101, 4, 18, 11);
   m.checkpoint(103, 14);
-  m.enemy('crab', 110, 14);
+  m.enemy('crab', 117, 14);
   m.torch(106, 10).torch(116, 10);
   // Câmara sob o piso do trono: Mk II do Vórtice
   m.carve(106, 16, 8, 2).beam(108, 15, 2).secret(106, 16, 8, 2).powerup('mkm-disintegrator', 112, 17);

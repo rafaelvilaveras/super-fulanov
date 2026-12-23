@@ -13,7 +13,7 @@ export default function cisternas() {
   m.spawn('start', 3, 8);
   m.checkpoint(6, 8);
   m.torch(4, 5).torch(30, 5).torch(56, 5);
-  m.enemy('drowned', 12, 8).enemy('banshee', 34, 5, { air: true }).enemy('crab', 48, 8).enemy('barnacle', 62, 8);
+  m.enemy('drowned', 23, 8).enemy('banshee', 34, 5, { air: true }).enemy('crab', 48, 8).enemy('barnacle', 62, 8);
   m.item('health25', 28, 8).item('a-grenade', 66, 8);
   // Câmara no teto da passarela (tanque de vida)
   m.beam(42, 6, 4).carve(41, 1, 6, 2).beam(43, 3, 2).secret(41, 1, 6, 2).powerup('hpUp9', 45, 2);
@@ -49,7 +49,7 @@ export default function cisternas() {
 
   // Depois da comporta
   m.checkpoint(84, 8);
-  m.enemy('drowned', 90, 8);
+  m.enemy('drowned', 98, 8);
   m.item('health25', 88, 8);
   m.torch(94, 5);
   m.exit(98, 6, 1, 3, { to: 'palacio' });

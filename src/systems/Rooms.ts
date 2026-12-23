@@ -89,7 +89,7 @@ export function buildRoom(scene: Phaser.Scene, key: string, painted = false): Ro
   const map = scene.make.tilemap({ key });
   setTileAct(actOf(key));
   const tileset = map.addTilesetImage('tileset', tilesetImage())!;
-  // Camadas atrás de tudo (as manchas de sangue ficam entre o chão e os personagens: Gore.DECAL_DEPTH)
+  // Camadas atrás de tudo (as manchas de sangue ficam entre o chão e os personagens: Decals.DECAL_DEPTH)
   map.createLayer('background', tileset)?.setDepth(-30).setVisible(!painted);
   if (map.getLayer('decor')) map.createLayer('decor', tileset)?.setDepth(-20).setVisible(!painted);
   const ground = (map.createLayer('ground', tileset) as Phaser.Tilemaps.TilemapLayer).setDepth(-10).setVisible(!painted);

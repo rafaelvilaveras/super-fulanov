@@ -11,6 +11,7 @@
     "gen:sprites": "node scripts/gen-sprites.mjs",
     "gen:scenes": "node scripts/gen-scenes.mjs",
     "check:maps": "node scripts/check-maps.mjs",
+    "check:sounds": "node scripts/check-sounds.mjs",
     "map:ascii": "node scripts/map-ascii.mjs",
     "gen:catalog": "node scripts/gen-catalog.mjs"
   },

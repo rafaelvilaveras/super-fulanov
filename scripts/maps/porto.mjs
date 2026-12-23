@@ -16,7 +16,7 @@ export default function porto() {
   m.torch(4, 17).torch(18, 17);
   m.weapon('shotgun', 12, 20);
   m.item('a-shotgun', 19, 20);
-  m.enemy('drowned', 16, 20);
+  m.enemy('drowned', 20, 20);
   // Segredo no teto do cais: sobe pelas vigas (Mk II do Leque de Gelo)
   m.solid(1, 4, 22, 5).carve(5, 6, 8, 2).beam(7, 8, 3).secret(5, 6, 8, 2).powerup('mkm-shotgun', 6, 7);
   m.beam(10, 18, 4).beam(6, 15, 4).beam(10, 12, 4).beam(6, 10, 4);
@@ -41,7 +41,7 @@ export default function porto() {
   m.solid(56, 21, 10, 13);
   m.checkpoint(60, 20);
   m.torch(58, 17);
-  m.enemy('crab', 63, 20);
+  m.enemy('crab', 45, 20);
   m.item('health25', 64, 20);
   m.beam(66, 21, 2);
   // Quebra-mar do teto ao fundo; a brecha de coral fica acima da água
@@ -55,14 +55,14 @@ export default function porto() {
   m.torch(72, 17);
   m.beam(78, 21, 5).beam(86, 21, 5).beam(94, 21, 6);
   m.current(84, 12, 6, 9, { vx: -520 });
-  m.enemy('jelly', 82, 27, { air: true }).enemy('banshee', 92, 13, { air: true }).enemy('eel', 96, 33);
+  m.enemy('jelly', 82, 27, { air: true }).enemy('banshee', 90, 20, { air: true }).enemy('eel', 96, 33);
   m.solid(88, 31, 5, 3);
 
   // Cais da direita e a saída para os canais
   m.solid(100, 21, 29, 13);
   m.checkpoint(104, 20);
   m.item('health25', 106, 20);
-  m.enemy('drowned', 110, 20).enemy('barnacle', 118, 20).enemy('crab', 122, 20);
+  m.enemy('drowned', 126, 20).enemy('barnacle', 118, 20).enemy('crab', 122, 20);
   m.torch(102, 17).torch(114, 17).torch(126, 17);
   m.alcove(108, 20).alcove(120, 20);
   m.exit(128, 18, 1, 3, { to: 'canais' });

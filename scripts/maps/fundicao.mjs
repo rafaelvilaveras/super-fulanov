@@ -16,7 +16,7 @@ export default function fundicao() {
 
   m.spawn('start', 3, 25);
   m.torch(5, 22).checkpoint(9, 25);
-  m.enemy('ghoul', 16, 25).enemy('sentry', 32, 25);
+  m.enemy('ghoul', 26, 25).enemy('sentry', 32, 25);
   lava(m, 20, 6);
   m.beam(22, 23, 2);
   m.item('health25', 30, 25).item('a-dshotgun', 28, 25);
@@ -57,7 +57,7 @@ export default function fundicao() {
   // Depois do portão
   m.carve(125, 10, 24, 16);
   m.checkpoint(127, 25);
-  m.enemy('brute', 136, 25).enemy('spitter', 144, 25).enemy('wraith', 140, 16, { air: true });
+  m.enemy('brute', 148, 25).enemy('spitter', 144, 25).enemy('wraith', 140, 16, { air: true });
   lava(m, 131, 3);
   m.item('health25', 140, 25);
   m.carve(136, 29, 8, 2).beam(141, 26, 1, { high: true }).carve(141, 27, 1, 2).secret(136, 29, 8, 2).powerup('hpUp4', 138, 30);

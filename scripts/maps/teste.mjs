@@ -11,7 +11,6 @@ export default function teste() {
   m.spawn('start', 2, 19);
   m.torch(3, 16).alcove(5, 18).chain(7, 1, 4).skull(8, 19).blood(10, 19);
   m.beam(5, 17, 4);
-  m.enemy('crawler', 11, 19);
 
   // Espinhos, com uma viga por cima para atravessar
   m.spikes(14, 19, 4);
@@ -19,6 +18,7 @@ export default function teste() {
 
   // Jump pad até a viga alta, onde está a chave de ferro
   m.jumppad(20, 19, 2, { vy: -1150 });
+  m.enemy('crawler', 26, 19);
   m.beam(23, 10, 12, { high: true });
   m.torch(28, 8).chain(31, 1, 3);
   m.key('ferro', 32, 9);

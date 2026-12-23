@@ -32,7 +32,7 @@ export default function farol() {
   // Monstros e suprimentos pelos andares (de baixo para cima)
   m.enemy('barnacle', 16, 61).enemy('drowned', 24, 55).enemy('jelly', 20, 46, { air: true }).enemy('crab', 30, 49);
   m.enemy('barnacle', 22, 43).enemy('banshee', 26, 34, { air: true }).enemy('drowned', 18, 31);
-  m.enemy('crab', 28, 25).enemy('jelly', 18, 16, { air: true }).enemy('barnacle', 26, 19);
+  m.enemy('crab', 28, 25).enemy('jelly', 34, 16, { air: true }).enemy('barnacle', 26, 19);
   m.item('a-dshotgun', 20, 55).item('health25', 26, 43).item('a-dshotgun', 30, 31).item('health25', 16, 19);
   m.torch(11, 58).torch(36, 46).torch(11, 34).torch(36, 22);
   m.chain(24, 9, 3);
@@ -48,7 +48,7 @@ export default function farol() {
 
   // Sala da lanterna (piso na linha 14): olho rúnico atrás da grade; patente II no teto
   m.checkpoint(20, 13);
-  m.enemy('angler', 30, 13);
+  m.enemy('angler', 37, 13);
   m.grate(38, 9, 4, 2);
   m.carve(40, 9, 3, 4);
   m.rune('lanterna', 41, 11);

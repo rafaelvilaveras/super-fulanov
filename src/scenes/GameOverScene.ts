@@ -31,7 +31,7 @@ export class GameOverScene extends Phaser.Scene {
             this.scene.get('Game').scene.restart(initState(this.registry));
           },
         },
-        { label: 'TELA DE TÍTULO', action: () => backToTitle(this) },
+        { label: 'TELA DE TÍTULO', back: true, action: () => backToTitle(this) },
       ]);
     });
   }

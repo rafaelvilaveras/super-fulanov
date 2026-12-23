@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
-import { sfx } from '../../systems/Audio';
-import { ring } from './Drowned';
+import { duckMusic, hold, play } from '../../systems/Audio';
+import { fxOf } from '../../systems/Fx';
 import { type EnemyContext } from './Enemy';
 import { FormBoss, type KnightForm, type SpecterForm } from './FormBoss';
 
@@ -36,6 +36,7 @@ export class TideMother extends FormBoss {
     shot: MONSTER_ATTACKS.spine,
     ringShot: { ...MONSTER_ATTACKS.shriek, speed: 220 },
     color: TIDE,
+    heat: 'tide',
   };
   protected readonly knight: KnightForm = {
     name: 'A CARAPAÇA DA MÃE DAS MARÉS',
@@ -55,6 +56,9 @@ export class TideMother extends FormBoss {
     // O sino segura quase tudo de frente
     block: 0.25,
     color: TIDE,
+    heat: 'tide',
+    matter: 'shell',
+    guard: 'bronze',
   };
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
@@ -90,6 +94,7 @@ export class TideMother extends FormBoss {
         const toward = Math.sign(this.x - p.x) * s.pull * (1 + (this.phase - 1) * 0.25);
         b.velocity.x += (toward - b.velocity.x) * k;
       }
+      hold('whirl', 'near.current', this, { vol: 3, pitch: 0.7, rise: 0.5, fall: 0.4 });
       if (Math.random() < delta / 60) this.bubble(this.x + Phaser.Math.Between(-160, 160), this.y - Phaser.Math.Between(0, 60));
     }
   }
@@ -120,13 +125,16 @@ export class TideMother extends FormBoss {
       // Ergue os braços e bate na água: uma onda corre para cada lado (pule por cima)
       case 'wave':
         this.play('tidemother-raise');
+        this.cry('windup');
         t.delayedCall(650 * fast, () => {
           if (this.gone) return;
           this.play('tidemother-slam');
           this.scene.cameras.main.shake(300, 0.012);
-          sfx.explode(true);
+          this.cry('attack');
           const y = this.y - 13;
           const both = () => {
+            play('slam.2', this);
+            play('blast.tide.1', this, { vol: 0.8 });
             this.ctx.combat.launch(this, MONSTER_ATTACKS.wave, this.x + 60, y, 0);
             this.ctx.combat.launch(this, MONSTER_ATTACKS.wave, this.x - 60, y, Math.PI);
           };
@@ -139,6 +147,7 @@ export class TideMother extends FormBoss {
       case 'spines':
         this.play('tidemother-scream');
         this.setTint(0xb0fff4);
+        this.cry('windup');
         t.delayedCall(500 * fast, () => {
           if (this.gone) return;
           this.restoreTint();
@@ -148,7 +157,8 @@ export class TideMother extends FormBoss {
             const a = Phaser.Math.DegToRad(this.dir > 0 ? deg : -180 - deg);
             this.ctx.combat.launch(this, MONSTER_ATTACKS.spine, this.x + this.dir * 20, this.y - 70, a);
           }
-          sfx.weapon('shotgun');
+          this.cry('attack');
+          play('blast.coral.0', this);
           done(700);
         });
         break;
@@ -157,11 +167,14 @@ export class TideMother extends FormBoss {
         this.play('tidemother-scream');
         const ms = 1800;
         this.whirlTimer = ms;
-        ring(this.scene, this.x, this.y - 50, 220, TIDE, 600);
+        this.cry('windup');
+        fxOf(this.scene)?.ripple(this.x, this.y - 50, 220, 'tide', 600);
         t.delayedCall(ms, () => {
           if (this.gone) return;
           const r = 120;
-          ring(this.scene, this.x, this.y - 40, r, TIDE, 300);
+          fxOf(this.scene)?.ripple(this.x, this.y - 40, r, 'tide', 300);
+          play('discharge', this);
+          play('blast.tide.1', this, { vol: 0.8 });
           this.scene.cameras.main.shake(250, 0.01);
           const p = this.player;
           if (!p.dead && Phaser.Math.Distance.Between(p.x, p.body.center.y, this.x, this.y - 40) < r + 20) {
@@ -187,6 +200,7 @@ export class TideMother extends FormBoss {
       // Gêiseres: bolhas sobem do chão perto do jogador e, logo depois, o jato
       case 'geysers': {
         this.play('tidemother-raise');
+        this.cry('windup');
         const a = this.arena;
         if (a) {
           const floor = a.y + a.h - 4;
@@ -195,7 +209,12 @@ export class TideMother extends FormBoss {
             t.delayedCall(i * 200, () => {
               if (this.gone) return;
               for (let k = 0; k < 4; k++) t.delayedCall(k * 90, () => this.bubble(x + Phaser.Math.Between(-8, 8), floor));
-              t.delayedCall(500, () => !this.gone && this.ctx.combat.launch(this, MONSTER_ATTACKS.geyser, x, floor, -Math.PI / 2));
+              play('vent', { x, y: floor });
+              t.delayedCall(500, () => {
+                if (this.gone) return;
+                this.ctx.combat.launch(this, MONSTER_ATTACKS.geyser, x, floor, -Math.PI / 2);
+                play('blast.tide.0', { x, y: floor });
+              });
             });
           }
         }
@@ -207,14 +226,14 @@ export class TideMother extends FormBoss {
 
   /** Bolha que sobe e some (aviso e enfeite) */
   private bubble(x: number, y: number) {
-    const b = this.scene.add.circle(x, y, Phaser.Math.Between(2, 4), TIDE, 0.7).setDepth(5);
-    this.scene.tweens.add({ targets: b, y: y - Phaser.Math.Between(30, 60), alpha: 0, duration: 450, onComplete: () => b.destroy() });
+    fxOf(this.scene)?.pixels.mote({ kind: 'bubble', heat: 'tide', x, y, vx: 0, vy: -Phaser.Math.Between(70, 130), size: Phaser.Math.Between(2, 4), life: 500 });
   }
 
   private scream() {
     this.play('tidemother-scream');
     this.scene.cameras.main.shake(600, 0.01);
-    sfx.death();
+    this.cry('alert');
+    duckMusic(0.4, 1.6);
   }
 
   protected onBaseDamaged() {

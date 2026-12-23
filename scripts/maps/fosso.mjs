@@ -18,7 +18,7 @@ export default function fosso() {
   // Começo
   m.spawn('start', 3, 29);
   m.torch(5, 26).checkpoint(10, 29);
-  m.enemy('gunner', 14, 29).enemy('carcass', 22, 20, { air: true });
+  m.enemy('gunner', 24, 29).enemy('carcass', 22, 20, { air: true });
   pit(m, 18, 6);
   m.beam(20, 27, 2);
   m.enemy('brute', 34, 29);
@@ -62,7 +62,7 @@ export default function fosso() {
 
   // Depois do portão
   m.checkpoint(123, 29);
-  m.enemy('brute', 134, 29).enemy('carcass', 140, 22, { air: true }).enemy('carcass', 144, 18, { air: true }).enemy('herald', 148, 29);
+  m.enemy('brute', 143, 29).enemy('carcass', 140, 22, { air: true }).enemy('carcass', 144, 18, { air: true }).enemy('herald', 148, 29);
   pit(m, 138, 5);
   m.beam(139, 27, 3);
   m.item('a-rocket', 128, 29).item('health25', 152, 29);

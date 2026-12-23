@@ -8,11 +8,12 @@ import { POWERUPS } from '../data/powerups';
 import { actOf, START } from '../data/rooms';
 import { TILE } from '../data/tiles';
 import { Abomination, createEnemy, HUD_BOSS, TideMother, Enemy, type EnemyContext } from '../entities/enemies';
-import { applyItem, itemName, Pickup } from '../entities/Pickup';
+import { applyItem, itemName, itemSound, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { PowerUp } from '../entities/PowerUp';
 import { SaveStation } from '../entities/SaveStation';
-import { setMusicIntensity, sfx, startMusic } from '../systems/Audio';
+import { airOf, Ambience } from '../systems/Ambience';
+import { play, setMusicIntensity, startMusic } from '../systems/Audio';
 import { Fx } from '../systems/Fx';
 import { wireJuice } from '../systems/Juice';
 import { Input } from '../systems/Input';
@@ -23,6 +24,8 @@ import { Backdrop } from '../systems/Backdrop';
 import { PixelLight } from '../systems/PixelLight';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
+import { Sanctuary } from '../systems/Sanctuary';
+import { keepReady, sceneSounds } from '../systems/SoundCast';
 import { clearSave } from '../systems/Save';
 import { loadingBar } from '../systems/View';
 import {
@@ -80,6 +83,7 @@ export class GameScene extends Phaser.Scene {
   private lookUp = 0;
   private updateAim!: () => void;
   private enemies!: Phaser.Physics.Arcade.Group;
+  private ambience!: Ambience;
   /** Tempo (ms) que a música ainda fica na camada de combate depois do último inimigo por perto */
   private combatMusic = 0;
 
@@ -133,8 +137,12 @@ export class GameScene extends Phaser.Scene {
 
     // Jogador
     const spawn = room.spawns.get(target.spawn) ?? room.spawns.values().next().value!;
-    this.fx = new Fx(this);
+    this.fx = new Fx(this, ground);
     this.combat = new Combat(this, ground, this.fx);
+    // O começo da fase também é ponto de salvar: o jogo grava ali ao chegar
+    const start = room.spawns.get('start');
+    const sanctuary = new Sanctuary(start ? [...room.saves, start] : room.saves);
+    this.combat.sanctuary = sanctuary;
     this.controls = new Input(this);
     this.player = new Player(this, spawn.x, spawn.y, this.combat, {
       maxHp: getMaxHp(this.registry),
@@ -145,6 +153,7 @@ export class GameScene extends Phaser.Scene {
       // Ato 1 começa com a Pistola; no Ato 2, só o Chicote
       weapons: act === 2 ? ['saw'] : ['pistol'],
     });
+    this.player.sheltered = () => sanctuary.contains(this.player.x, this.player.body.center.y);
     lighting.followPlayer(this.player);
     lighting.shade?.(...items);
     this.player.act = act;
@@ -239,6 +248,7 @@ export class GameScene extends Phaser.Scene {
       player: this.player,
       combat: this.combat,
       ground,
+      sanctuary,
       spawn: (kind, x, y) => addEnemy(kind, x, y),
       drop: (id, x, y) => this.addPickup(id, x, y),
     };
@@ -262,7 +272,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.level.blockWith(enemies);
-    lighting.shade?.(...this.player.layers);
+    lighting.shade?.(...this.player.layers, ...this.level.spikes);
 
     // Colisões
     this.player.collideGround(ground);
@@ -316,6 +326,9 @@ export class GameScene extends Phaser.Scene {
         },
       });
     }
+    const flames = scenery?.flames.filter(([, , kind]) => kind === 1).map(([x, y]) => ({ x, y }));
+    this.ambience = new Ambience(this, target.room, room, () => this.player.body.center, flames);
+    keepReady(this.player.arsenal, sceneSounds(act, room.enemies.map((e) => e.kind), airOf(target.room)));
     startMusic(0);
   }
 
@@ -337,6 +350,7 @@ export class GameScene extends Phaser.Scene {
     });
     this.combatMusic = near ? 5000 : Math.max(0, this.combatMusic - delta);
     setMusicIntensity(this.combatMusic > 0 ? 1 : 0);
+    this.ambience.tense = this.combatMusic > 0;
   }
 
   /** Item no chão (munição/vida da fase ou derrubado por monstro); some ao ser pego */
@@ -348,7 +362,7 @@ export class GameScene extends Phaser.Scene {
       if (!item.available || this.player.dead || !applyItem(item.def, this.player)) return;
       item.setAvailable(false);
       onTake?.();
-      sfx.pickup();
+      play(itemSound(item.def));
       this.fx.popText(item.x, item.y - 10, itemName(item.def), '#ffcd75');
     });
   }
@@ -373,7 +387,7 @@ export class GameScene extends Phaser.Scene {
       const level = this.player.arsenal.levelOf(id);
       this.game.events.emit(TOAST, weaponName(id, level).toUpperCase(), `+${Math.round((WEAPON_LEVEL_MULT[level] - 1) * 100)}% de dano`);
     } else this.game.events.emit(TOAST, item.def.title, item.def.hint);
-    sfx.pickup();
+    play('item.relic');
     this.cameras.main.flash(200, 255, 255, 255);
   }
 
@@ -386,7 +400,7 @@ export class GameScene extends Phaser.Scene {
     this.player.vitals.reset(this.player.vitals.maxHp);
     saveGame(this.registry, this.roomKey, station.spawn);
     this.game.events.emit(TOAST, 'JOGO SALVO', 'Vida recuperada');
-    sfx.save();
+    play('save');
   }
 
   /** Pausa só a física por `ms` (animações e efeitos seguem): dá peso aos golpes */
@@ -445,7 +459,7 @@ export class GameScene extends Phaser.Scene {
   private finishLevel(to: string) {
     this.transitioning = true;
     this.physics.pause();
-    sfx.save();
+    play('toll');
     if (to) saveGame(this.registry, to, 'start');
     else markGameCleared(); // venceu o jogo: o título oferece o NOVO JOGO+
     this.scene.launch('LevelEnd', { room: this.roomKey, to, stats: this.level.stats() });
@@ -457,7 +471,6 @@ export class GameScene extends Phaser.Scene {
     this.physics.pause();
     this.player.setAlpha(1).setTint(0xb13e53).setTintMode(Phaser.TintModes.FILL);
     this.cameras.main.shake(250, 0.012);
-    sfx.death();
     this.time.delayedCall(700, () => this.scene.launch('GameOver'));
   }
 }

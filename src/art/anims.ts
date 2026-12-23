@@ -2,9 +2,11 @@ import Phaser from 'phaser';
 import type { MonsterKind } from '../data/monsters';
 import { inAct } from '../data/weapons';
 import { TILE, tileFrame } from '../data/tiles';
+import { bodySound } from '../systems/BodySounds';
+import { createEffectFrames, loadEffects } from './effects';
 import { createRigFrames, loadRig } from './rig';
 import {
-  BOSS_FORM_FRAMES, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, ITEM_KEYS, MONSTER_FRAMES, monsterTexture, PROJECTILE_FRAMES, suitTexture, WEAPON_IDS, weaponTexture,
+  BOSS_FORM_FRAMES, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, ITEM_KEYS, MONSTER_FRAMES, monsterTexture, suitTexture, WEAPON_IDS, weaponTexture,
 } from './sprites';
 
 // Folhas PNG geradas por scripts/gen-sprites.mjs, uma por modelo × cor (braços e armas em punho: art/rig.ts).
@@ -20,6 +22,7 @@ export function loadSprites(scene: Phaser.Scene) {
   };
   for (const key of FIGHTER_KEYS) sheet(key, width, height);
   loadRig(scene);
+  loadEffects(scene);
   // Itens de armadura (Ato 1 e Ato 2)
   for (const act of [1, 2]) for (const level of [1, 2, 3]) scene.load.image(suitTexture(level, act), `assets/sprites/${suitTexture(level, act)}.png`);
   for (const id of WEAPON_IDS)
@@ -28,14 +31,10 @@ export function loadSprites(scene: Phaser.Scene) {
   // Skins do cheat MARINE
   for (const id of WEAPON_IDS.filter((w) => inAct(w, 1)))
     for (const level of [0, 1, 2]) scene.load.image(weaponTexture(id, level, 1, 'marine'), `assets/sprites/${weaponTexture(id, level, 1, 'marine')}.png`);
-  // Chicote de Maré (Ato 2): grosso, médio, fino e ponta, por nível (entities/WhipLash.ts)
-  for (const mk of [1, 2, 3]) scene.load.spritesheet(`whip-mk${mk}`, `assets/sprites/whip-mk${mk}.png`, { frameWidth: 24, frameHeight: 16 });
   for (const [kind, [w, h]] of Object.entries(MONSTER_FRAMES)) sheet(monsterTexture(kind as MonsterKind), w, h);
   for (const [key, [w, h]] of Object.entries(BOSS_FORM_FRAMES)) sheet(`monster-${key}`, w, h);
-  for (const [key, [frameWidth, frameHeight]] of Object.entries(PROJECTILE_FRAMES)) {
-    scene.load.spritesheet(key, `assets/sprites/proj-${key}.png`, { frameWidth, frameHeight });
-  }
   for (const key of ITEM_KEYS) scene.load.image(key, `assets/sprites/${key}.png`);
+  sheet('spikes', 32, 32);
   // Chamas dos cenários prontos (scripts/art/scene/flames.mjs)
   scene.load.spritesheet('flame', 'assets/scenes/flame.png', { frameWidth: 16, frameHeight: 26 });
   scene.load.spritesheet('candle', 'assets/scenes/candle.png', { frameWidth: 3, frameHeight: 5 });
@@ -47,6 +46,7 @@ const seq = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) =
 /** Animações por folha: <chave>-idle, <chave>-jump... e os quadros das camadas. Chamar depois do carregamento. */
 export function createAnims(scene: Phaser.Scene) {
   createRigFrames(scene);
+  createEffectFrames(scene);
   const anim = (key: string, sheet: string, frames: number[], frameRate: number, repeat = -1) =>
     scene.anims.create({ key, frames: frames.map((frame) => ({ key: sheet, frame })), frameRate, repeat });
   for (const key of FIGHTER_KEYS) {
@@ -59,8 +59,6 @@ export function createAnims(scene: Phaser.Scene) {
     anim(`${key}-hurt`, key, [17], 1, 0);
     anim(`${key}-death`, key, [18], 1, 0);
   }
-  // Projéteis: <textura>-fly
-  for (const key of Object.keys(PROJECTILE_FRAMES)) anim(`${key}-fly`, key, [0, 1], 11);
   // Monstros: <tipo>-<animação> (quadros na ordem de scripts/art/beasts.mjs, undead.mjs, monsters.mjs e monsters2.mjs)
   const M = (kind: MonsterKind, name: string, frames: number[], fps: number, repeat = -1) =>
     anim(`${kind}-${name}`, monsterTexture(kind), frames, fps, repeat);
@@ -158,9 +156,10 @@ export function fighterAnim(s: FighterAnimState) {
   return Math.abs(s.vx) > 20 ? 'run' : 'idle';
 }
 
-/** Quadros da corrida e quantos px o corpo anda em cada um */
+/** Quadros da corrida e quantos px o corpo anda em cada um; um pé toca o chão no 1º e o outro no 5º */
 const RUN_FRAMES = seq(2, 9);
 const RUN_STEP = 11.2;
+const FOOTFALL = 4;
 
 /**
  * Anima o corpo de um personagem. A corrida avança pela distância andada (e volta, andando de costas): o pé não
@@ -179,7 +178,10 @@ export class FighterAnimator {
       return;
     }
     if (sprite.anims.isPlaying) sprite.anims.stop();
+    const before = Math.floor(this.walked / RUN_STEP);
     this.walked += ((s.vx * delta) / 1000) * (sprite.flipX ? -1 : 1);
-    sprite.setFrame(RUN_FRAMES[Phaser.Math.Wrap(Math.floor(this.walked / RUN_STEP), 0, RUN_FRAMES.length)]);
+    const now = Math.floor(this.walked / RUN_STEP);
+    sprite.setFrame(RUN_FRAMES[Phaser.Math.Wrap(now, 0, RUN_FRAMES.length)]);
+    if (Math.floor(now / FOOTFALL) !== Math.floor(before / FOOTFALL)) bodySound('step', sprite);
   }
 }

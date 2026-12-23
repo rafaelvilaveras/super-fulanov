@@ -2,36 +2,40 @@ import type Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
 import type { Hit, Target } from '../combat/types';
 import type { Player } from '../entities/Player';
-import { sfx } from './Audio';
+import { play } from './Audio';
+import { wireBody } from './BodySounds';
 import type { Fx } from './Fx';
+
+/** Com esta fração da vida ou menos, o coração bate no ouvido: de quanto em quanto (ms), quase morto e no limite */
+const LOW_HP = 0.25;
+const BEAT_MS = [540, 980] as const;
 
 /** Liga som, partículas e tremida de tela aos eventos do jogador local e do combate. */
 export function wireJuice(scene: Phaser.Scene, combat: Combat | null, fx: Fx, player: Player) {
-  player.on('jump', (double: boolean) => {
-    if (!double) return sfx.jump();
-    sfx.doubleJump();
-    fx.dust(player.x, player.y, 4);
-  });
-  player.on('dash', () => {
-    sfx.dash();
-    fx.dust(player.x, player.y, 6);
-  });
-  player.on('land', (x: number, y: number) => {
-    sfx.land();
-    fx.dust(x, y);
-  });
-  player.on('switch', () => sfx.weaponSwitch());
-  player.on('hurt', () => {
-    sfx.hurt();
-    scene.cameras.main.shake(120, 0.006);
-  });
+  wireBody(player);
+  player.on('jump', (double: boolean) => double && fx.dust(player.x, player.y, 4));
+  player.on('dash', () => fx.dust(player.x, player.y, 6));
+  player.on('land', (x: number, y: number) => fx.dust(x, y));
+  player.on('dry', () => play('dry'));
+  player.on('hurt', () => scene.cameras.main.shake(120, 0.006));
 
-  // Acertos do jogador local em outros alvos: som de acerto; inimigos/alvos mortos explodem
-  // (a morte de jogadores, no PvP, é tratada pela arena)
+  const beat = () => {
+    const { hp, maxHp } = player.vitals;
+    const left = hp / (maxHp * LOW_HP);
+    const weak = player.alive && left <= 1;
+    if (weak) play('heartbeat');
+    scene.time.delayedCall(weak ? BEAT_MS[0] + (BEAT_MS[1] - BEAT_MS[0]) * left : 300, beat);
+  };
+  beat();
+
+  // Tiro na cabeça do jogador local: o estalo no crânio (o golpe em si já soa no sangue, ver VisualRenderer).
+  // Quem não sangra explode ao morrer; a morte de jogadores, no PvP, é tratada pela arena.
   combat?.on('hit', (target: Target, hit: Hit, died: boolean) => {
     if (target === player || hit.attacker !== player) return;
-    if (!died) return hit.head ? sfx.headshot() : sfx.enemyHit();
-    sfx.enemyDie();
-    if (target.fxColor !== undefined && target.blood === undefined) fx.burst(target.body.center.x, target.body.center.y, target.fxColor);
+    const at = target.body.center;
+    if (hit.head) play('hit.skull', at);
+    if (!died || target.blood !== undefined) return;
+    play('shatter', at);
+    if (target.fxColor !== undefined) fx.burst(at.x, at.y, target.fxColor);
   });
 }

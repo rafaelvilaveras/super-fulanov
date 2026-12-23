@@ -2,7 +2,7 @@
 // cripta.mjs) diz o que vai em cada lugar; aqui fica a ordem e a sombra que as coisas fazem na parede.
 import { PLANE } from '../normals.mjs';
 import { Canvas } from './canvas.mjs';
-import { rock, scaffold, slabs, spikes, weather } from './layers.mjs';
+import { rock, scaffold, slabs, weather } from './layers.mjs';
 import { prop } from './props.mjs';
 import { Relief, reveal } from './relief.mjs';
 
@@ -87,7 +87,6 @@ export function paintWindow(scene, plan, win) {
   layer((R) => scene.hung(R), mats.wall, PLANE.mid);
   stamp(back, PLANE.mid);
   canvas.paint(reveal(frame, mats.rock), PLANE.mid);
-  layer((R) => spikes(R, plan), mats.rock, PLANE.mid);
   paintRock(canvas, look, plan, fields);
   stamp(front, PLANE.ground);
   canvas.paint(reveal(planks, mats.rock), PLANE.ground);

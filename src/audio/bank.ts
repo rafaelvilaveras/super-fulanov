@@ -1,0 +1,200 @@
+// Todos os sons do jogo, por nome. Nada aqui toca: `bake` devolve as amostras prontas (no worker, ver baker.ts) e quem
+// toca é o systems/Audio.ts. O volume de cada som é o que o ouvido percebe, não o pico: a mixagem inteira fica aqui.
+// Conferir com `pnpm check:sounds [filtro] [--desenha=pasta]`.
+
+import { finish, Rng, setRate, type Sig, type Stereo } from './dsp';
+import { echoOf } from './rooms';
+import { BEDS, EMITTERS, OMENS } from './sounds/ambience';
+import { BEASTS, stomp } from './sounds/beasts';
+import { blast, buildUp, collapse, discharge, quake, slam, type BlastKind } from './sounds/blasts';
+import * as body from './sounds/body';
+import * as guns from './sounds/guns';
+import * as hits from './sounds/hits';
+import * as magic from './sounds/magic';
+import * as world from './sounds/world';
+
+export interface Sound {
+  make: (r: Rng) => Sig | Stereo;
+  /** Volume percebido em dB: -10 é uma explosão na cara, -36 é um passo */
+  loud: number;
+  /** Versões sorteadas, para não repetir */
+  takes: number;
+  /** Quanto vai para o eco da sala */
+  echo: number;
+  /** Altura sorteada ao tocar (± fração) */
+  sway: number;
+  /** Som que não para */
+  loop: boolean;
+  /** Som abafado: metade das amostras basta */
+  dull: boolean;
+  /** Até onde se ouve (px do mundo) */
+  reach: number;
+}
+/** Até onde se ouve cada família; as outras, 700 px */
+const REACH: Record<string, number> = {
+  gun: 1000, magic: 1000, arc: 800, eel: 800, fly: 480, bounce: 480, case: 280, collapse: 1500, quake: 2200, slam: 1200, discharge: 900,
+  shatter: 800, step: 420, jump: 420, airjump: 460, land: 460, landhard: 620, item: 520, gate: 1300, sluice: 1800, save: 900, omen: 1100, vent: 420,
+};
+
+export const BANK: Record<string, Sound> = {};
+type Extra = Partial<Omit<Sound, 'make' | 'loud' | 'takes'>>;
+const add = (name: string, loud: number, takes: number, make: Sound['make'], extra: Extra = {}) => {
+  BANK[name] = { make, loud, takes, echo: 0.25, sway: 0.03, loop: false, dull: false, reach: REACH[name.split('.')[0]] ?? 700, ...extra };
+};
+/** Os três níveis de uma arma */
+const levels = (name: string, loud: number, takes: number, make: (r: Rng, lv: number) => Sig | Stereo, extra: Extra = {}) => {
+  for (const lv of [0, 1, 2]) add(`${name}.${lv}`, loud + lv * 0.8, takes, (r) => make(r, lv), extra);
+};
+const LOOP: Extra = { loop: true, sway: 0, echo: 0.2 };
+
+// ---------- armas
+levels('gun.pistol', -22, 3, guns.pistol, { echo: 0.34 });
+levels('gun.mg', -21, 6, guns.rifle, { echo: 0.2 });
+levels('gun.shotgun', -14, 3, guns.shotgun, { echo: 0.4 });
+levels('gun.dshotgun', -12, 2, guns.doubleShotgun, { echo: 0.45 });
+levels('gun.grenade', -18, 3, guns.launcher, { echo: 0.3 });
+levels('gun.rocket', -15.5, 2, guns.rocketLaunch, { echo: 0.36 });
+levels('gun.rail', -12.5, 2, guns.rail, { echo: 0.5 });
+levels('gun.plasma', -20, 5, guns.plasma, { echo: 0.2 });
+levels('gun.disintegrator', -10.5, 1, guns.disintegrator, { echo: 0.5 });
+levels('arc.loop', -25.5, 1, guns.arcLoop, LOOP);
+levels('arc.start', -19, 2, guns.arcStart);
+add('arc.end', -25, 2, guns.arcEnd, { echo: 0.4 });
+
+// ---------- magias
+levels('magic.saw', -21.5, 4, magic.whip, { echo: 0.36 });
+levels('magic.shotgun', -17, 3, magic.iceFan, { echo: 0.4 });
+levels('magic.dshotgun', -14, 2, magic.hail, { echo: 0.45 });
+levels('magic.mg', -23, 6, magic.needles, { echo: 0.2 });
+levels('magic.grenade', -19, 3, magic.abyssBubble, { echo: 0.3 });
+levels('magic.rocket', -16, 2, magic.inkJet, { echo: 0.36 });
+levels('magic.rail', -15, 2, magic.harpoon, { echo: 0.45 });
+levels('magic.plasma', -21, 5, magic.orb, { echo: 0.28 });
+levels('magic.disintegrator', -10.5, 1, magic.vortex, { echo: 0.5 });
+levels('eel.loop', -26.5, 1, magic.eelLoop, LOOP);
+levels('eel.start', -20, 2, magic.eelStart);
+add('eel.end', -26, 2, magic.eelEnd, { echo: 0.4 });
+
+// ---------- o que voa
+levels('fly.rocket', -27, 1, guns.rocketFlight, LOOP);
+add('fly.orb', -23, 1, guns.orbFlight, LOOP);
+add('fly.ink', -28, 1, magic.inkFlight, LOOP);
+add('fly.vortex', -23, 1, magic.vortexFlight, LOOP);
+add('bounce.steel', -28, 4, guns.grenadeBounce);
+add('bounce.bubble', -30, 3, (r) => hits.jelly(r));
+add('case.brass', -40, 5, guns.brassCase, { sway: 0.06, echo: 0.35 });
+add('case.shell', -38, 3, guns.hullCase, { sway: 0.06, echo: 0.3 });
+
+// ---------- explosões
+for (const kind of ['fire', 'arc', 'tide', 'hex', 'acid', 'coral', 'gold', 'steel'] as BlastKind[])
+  for (const size of [0, 1, 2] as const) {
+    const loud = [-20.5, -12, -8.5][size] - (kind === 'acid' ? 2 : kind === 'steel' ? 1.5 : 0);
+    add(`blast.${kind}.${size}`, loud, size === 2 ? 1 : 3, (r) => blast(r, kind, size), { echo: [0.25, 0.42, 0.55][size], reach: [800, 1200, 1700][size] });
+  }
+add('collapse', -14, 2, collapse, { echo: 0.4 });
+add('quake', -17, 1, quake, { echo: 0.3 });
+add('slam.1', -15, 2, (r) => slam(r, 1), { echo: 0.36 });
+add('slam.2', -11, 2, (r) => slam(r, 2), { echo: 0.5 });
+add('discharge', -15, 2, discharge, { echo: 0.4 });
+add('buildup', -24, 2, buildUp, { sway: 0 });
+
+// ---------- impactos
+add('hit.stone', -29, 6, hits.stone, { sway: 0.06 });
+add('hit.ricochet', -29, 4, hits.ricochet, { sway: 0.08, echo: 0.4 });
+add('hit.metal', -25, 4, (r) => hits.metal(r), { sway: 0.06 });
+add('hit.shield', -23, 4, (r) => hits.metal(r, 'plate', 1.5), { sway: 0.06, echo: 0.35 });
+add('hit.bronze', -23, 3, hits.bronze, { sway: 0.03, echo: 0.5 });
+add('hit.flesh', -25, 6, (r) => hits.flesh(r), { sway: 0.07, echo: 0.1 });
+add('hit.rotten', -25, 5, hits.rotten, { sway: 0.07, echo: 0.1 });
+add('hit.bone', -26, 4, hits.bone, { sway: 0.07 });
+add('hit.shell', -25, 4, hits.shell, { sway: 0.06 });
+add('hit.jelly', -26, 3, hits.jelly, { sway: 0.08, echo: 0.1 });
+add('hit.mist', -28, 3, hits.mist, { sway: 0.08 });
+add('hit.wood', -25, 4, hits.wood, { sway: 0.06 });
+add('hit.skull', -19, 4, hits.skull, { echo: 0.2 });
+add('gibs', -17.5, 4, hits.gibs, { echo: 0.2 });
+add('shatter', -21, 3, hits.shatter, { echo: 0.3 });
+add('spikes', -20, 3, hits.spikes);
+add('ward', -26, 3, hits.ward, { echo: 0.6 });
+
+// ---------- o corpo do jogador (seco no Ato 1, molhado no 2)
+for (const [suffix, wet] of [['.dry', false], ['.wet', true]] as const) {
+  add(`step${suffix}`, -34.5, 8, (r) => body.step(r, wet), { sway: 0.06, echo: 0.22 });
+  add(`jump${suffix}`, -31, 4, (r) => body.jump(r, wet), { echo: 0.15 });
+  add(`airjump${suffix}`, -26, 3, (r) => body.airJump(r, wet));
+  add(`land${suffix}`, -29, 4, (r) => body.land(r, wet, false), { echo: 0.2 });
+  add(`landhard${suffix}`, -23, 3, (r) => body.land(r, wet, true));
+  add(`hurt${suffix}`, -18, 5, (r) => body.hurt(r, wet), { echo: 0.12 });
+  add(`death${suffix}`, -13, 2, (r) => body.death(r, wet), { echo: 0.4 });
+}
+add('dash', -21, 3, body.dash);
+add('plunge', -21, 3, (r) => body.plunge(r, true));
+add('surface', -26, 3, (r) => body.plunge(r, false));
+add('stroke', -32, 4, body.stroke, { sway: 0.08 });
+add('choke', -21, 3, body.choke, { echo: 0.1 });
+add('gasp', -25, 2, body.gasp, { echo: 0.1 });
+add('heartbeat', -25, 1, () => body.heartbeat(), { sway: 0, echo: 0 });
+add('draw.light', -30, 3, (r) => guns.draw(r, 0.9), { echo: 0.12 });
+add('draw.heavy', -28, 3, (r) => guns.draw(r, 1.7), { echo: 0.12 });
+add('draw.energy', -29, 3, (r) => guns.drawEnergy(r, 1.2), { echo: 0.12 });
+add('draw.magic', -30, 4, magic.drawMagic, { echo: 0.12 });
+add('dry', -32, 2, guns.dryFire, { echo: 0.1 });
+
+// ---------- monstros
+for (const [kind, acts] of Object.entries(BEASTS))
+  for (const [act, cry] of Object.entries(acts))
+    // Resmungo só de perto; urro de chefe enche a fase
+    add(`beast.${kind}.${act}`, cry.loud, cry.takes, cry.make, { sway: 0.05, echo: act === 'idle' ? 0.4 : 0.32, reach: act === 'idle' ? 520 : cry.loud > -14 ? 2400 : 760 });
+add('stomp.1', -31, 4, (r) => stomp(r, 1), { echo: 0.2 });
+add('stomp.2', -25, 4, (r) => stomp(r, 2.4), { echo: 0.25 });
+add('swing.1', -28, 3, (r) => hits.swing(r, 1), { echo: 0.12 });
+add('swing.2', -25, 3, (r) => hits.swing(r, 2), { echo: 0.15 });
+
+// ---------- o mundo
+add('gate.open', -18, 1, world.gateOpen, { echo: 0.4 });
+add('gate.shut', -13, 1, world.gateShut, { echo: 0.45 });
+add('lever', -20, 1, world.lever, { echo: 0.36 });
+add('rune', -18, 1, world.rune, { sway: 0, echo: 0.6 });
+add('secret', -18, 1, world.secret, { sway: 0, echo: 0.6 });
+add('key', -21, 1, world.key, { sway: 0, echo: 0.5 });
+add('locked', -24, 2, world.locked);
+add('pad.dry', -20, 2, (r) => world.pad(r, false));
+add('pad.wet', -20, 2, (r) => world.pad(r, true));
+add('item.ammo', -23, 3, world.ammo);
+add('item.heal', -22, 2, world.heal);
+add('item.armor', -21, 2, world.plates);
+add('item.weapon', -16.5, 1, world.weapon, { sway: 0, echo: 0.45 });
+add('item.relic', -16, 1, world.relic, { sway: 0, echo: 0.5 });
+add('item.power', -17, 1, world.power, { sway: 0, echo: 0.4 });
+add('save', -16.5, 1, world.save, { sway: 0, echo: 0.55 });
+add('sluice', -16, 1, world.sluice, { sway: 0, echo: 0.35 });
+add('vent', -23, 3, world.vent);
+add('toll', -16, 1, world.toll, { sway: 0, echo: 0.5 });
+add('frag', -20, 2, world.frag);
+
+// ---------- menus
+add('ui.tick', -31, 4, world.tick, { echo: 0.1 });
+add('ui.confirm', -21, 2, world.confirm, { echo: 0.4 });
+add('ui.back', -26, 2, world.back);
+add('ui.notice', -25, 1, () => world.notice(), { sway: 0, echo: 0.5 });
+
+// ---------- o ar de cada lugar
+for (const [name, make] of Object.entries(BEDS)) add(`bed.${name}`, -47, 1, make, { ...LOOP, echo: 0, dull: true });
+for (const [name, make] of Object.entries(EMITTERS)) add(`near.${name}`, name === 'torch' ? -42 : -36, 1, make, { ...LOOP, echo: 0.15, reach: name === 'torch' ? 240 : 420 });
+const OMEN_LOUD: Record<string, number> = { drip: -37, whisper: -43, moan: -38, thunder: -29, choir: -38, whale: -34, foghorn: -34, rats: -43, crow: -37, gull: -39, pulse: -33 };
+for (const [name, make] of Object.entries(OMENS)) add(`omen.${name}`, OMEN_LOUD[name] ?? -37, name === 'drip' ? 8 : 3, make, { sway: 0.05, echo: 0.9 });
+
+/** Uma versão pronta de um som, na taxa pedida (`room.<lugar>` = o eco dele) */
+export function bake(name: string, take: number, rate: number): { channels: Sig[]; rate: number } {
+  if (name.startsWith('room.')) {
+    setRate(rate);
+    return { channels: echoOf(name.slice(5)), rate };
+  }
+  const s = BANK[name];
+  const hz = s.dull ? rate / 2 : rate;
+  setRate(hz);
+  const made = s.make(new Rng(`${name}#${take}`));
+  const channels = Array.isArray(made) ? made : [made];
+  finish(channels, s.loud, s.loop);
+  return { channels, rate: hz };
+}

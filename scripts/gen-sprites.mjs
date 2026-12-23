@@ -1,21 +1,22 @@
 // Gera as folhas de sprites a partir dos desenhos em scripts/art/.
-// Uso: pnpm gen:sprites  →  public/assets/sprites/*.png + rig.json
+// Uso: pnpm gen:sprites  →  public/assets/sprites/*.png + rig.json + fx.json
+//      pnpm gen:sprites efeitos inimigos  →  só essas partes (personagens, efeitos, inimigos, itens)
 //
 // Personagens, armas, magias e inimigos do Ato 1 são esculturas 3D (sculpt.mjs) reveladas em pixel art de poucos tons
-// (develop.mjs), calculadas em paralelo por bake.mjs. Chefes, monstros do Ato 2, projéteis e itens usam o pincel
-// volumétrico de antes (volume.mjs).
+// (develop.mjs), calculadas em paralelo por bake.mjs, assim como os efeitos (projéteis, clarões, explosões, gore:
+// effects.mjs). Chefes, monstros do Ato 2 e itens usam o pincel volumétrico de antes (volume.mjs).
 // Os PNGs podem ser retocados no Aseprite, mas rodar o script de novo sobrescreve.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { bounds, crop, pack, strip, trim } from './art/atlas.mjs';
 import { AIMS, ARSENALS, FRAMES, MONSTERS, SHAPES, shoulderPath } from './art/bake.mjs';
 import { BOSS_SHEETS } from './art/bosses.mjs';
+import { EFFECT_SHEETS } from './art/effects.mjs';
 import { HOLDS } from './art/figures.mjs';
 import { ITEM_SHEETS } from './art/items.mjs';
 import { MONSTER_SHEETS } from './art/monsters.mjs';
 import { MONSTER_SHEETS_2 } from './art/monsters2.mjs';
-import { PROJECTILE_SHEETS } from './art/projectiles.mjs';
+import { spikeFrames } from './art/traps.mjs';
 import { colorSheetPng } from './art/volume.mjs';
-import { WHIP_SHEETS } from './art/whip.mjs';
 import { pngSmall } from './lib/png.mjs';
 import { runAll } from './lib/pool.mjs';
 
@@ -27,12 +28,16 @@ const save = (name, { w, h, px }) => write(name, pngSmall(w, h, px));
  * Folha de personagem: quem aparece nas fases com luz por pixel leva junto as normais, em <nome>-n.png (lista igual a
  * hasNormals em src/art/sprites.ts).
  */
-const LIT = /^(soldado|bastiao$|arms-(soldado|bastiao)$|guns-(weapon|marine)$|monster-)/;
+const LIT = /^(soldado|bastiao$|arms-(soldado|bastiao)$|guns-(weapon|marine)$|monster-|spikes$)/;
 const saveSheet = (name, { w, h, px, nor }) => {
   save(`${name}.png`, { w, h, px });
   if (LIT.test(name)) save(`${name}-n.png`, { w, h, px: nor });
 };
 const start = Date.now();
+const parts = process.argv.slice(2);
+const PARTS = ['personagens', 'efeitos', 'inimigos', 'itens'];
+for (const p of parts) if (!PARTS.includes(p)) throw new Error(`Parte desconhecida: ${p} (existem: ${PARTS.join(', ')})`);
+const asked = (part) => !parts.length || parts.includes(part);
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 const TIERS = [0, 1, 2];
 const mk = (t) => (t ? `-mk${t + 1}` : '');
@@ -41,15 +46,16 @@ const mk = (t) => (t ? `-mk${t + 1}` : '');
 // As armas vão primeiro: são as tarefas mais demoradas
 const tasks = [];
 const want = (...task) => tasks.push(task) - 1;
-const guns = Object.entries(ARSENALS).flatMap(([set, { ids }]) => ids.flatMap((id) => TIERS.map((t) => ({ set, id, t, job: want('weapon', set, id, t) }))));
-const clothes = SHAPES.map((shape, s) => ({
+const guns = !asked('personagens') ? [] : Object.entries(ARSENALS).flatMap(([set, { ids }]) => ids.flatMap((id) => TIERS.map((t) => ({ set, id, t, job: want('weapon', set, id, t) }))));
+const clothes = !asked('personagens') ? [] : SHAPES.map((shape, s) => ({
   ...shape,
   bodies: range(FRAMES).map((f) => want('body', s, f)),
   arms: range(AIMS).map((a) => want('arms', s, a)),
   // Armadura achada nas fases (níveis 1 a 3): o item é a própria roupa
   suit: /-(a|b)[1-3]$/.test(shape.looks[0][0]) ? want('suit', s) : null,
 }));
-const monsters = Object.entries(MONSTERS).map(([kind, { frames }]) => ({ kind, jobs: frames.map((_, i) => want('monster', kind, i)) }));
+const monsters = !asked('inimigos') ? [] : Object.entries(MONSTERS).map(([kind, { frames }]) => ({ kind, jobs: frames.map((_, i) => want('monster', kind, i)) }));
+const effects = !asked('efeitos') ? [] : Object.entries(EFFECT_SHEETS).map(([sheet, list]) => ({ sheet, jobs: list.map((_, i) => want('effect', sheet, i)) }));
 const baked = await runAll(new URL('./art/bake.mjs', import.meta.url), tasks);
 
 // ---------- personagens ----------
@@ -84,7 +90,7 @@ for (const [family, members] of families) {
 }
 
 // ---------- armas ----------
-for (const set of Object.keys(ARSENALS)) {
+for (const set of guns.length ? Object.keys(ARSENALS) : []) {
   const own = guns.filter((g) => g.set === set);
   const atlas = pack(own.flatMap((g) => baked[g.job].aims));
   saveSheet(`guns-${set}`, atlas);
@@ -100,17 +106,37 @@ for (const set of Object.keys(ARSENALS)) {
     icons.forEach((f, t) => save(`${set}-${id}${mk(t)}.png`, crop(f, box)));
   }
 }
-write('rig.json', JSON.stringify(rig));
-// Golpe do Chicote de Maré, por nível
-WHIP_SHEETS.forEach((frames, i) => write(`whip-mk${i + 1}.png`, colorSheetPng(frames)));
+if (guns.length) write('rig.json', JSON.stringify(rig));
 
-// ---------- inimigos, projéteis e itens ----------
+// ---------- efeitos ----------
+// fx.json: em cada folha, os lugares dos quadros em fila (6 números cada: pack) e, por efeito, onde começam os dele
+const fx = {};
+for (const { sheet, jobs } of effects) {
+  const list = jobs.flatMap((job) => baked[job]);
+  const atlas = pack(list.flatMap((e) => e.cels), 2048);
+  save(`${sheet}.png`, atlas);
+  let first = 0;
+  fx[sheet] = { places: atlas.places.flat(), effects: {} };
+  for (const { key, size, turns, variants, frames, fps, cels } of list) {
+    fx[sheet].effects[key] = [first, size, turns, variants, frames, fps];
+    first += cels.length;
+  }
+}
+if (effects.length) write('fx.json', JSON.stringify(fx));
+
+// ---------- inimigos, armadilhas e itens ----------
 for (const { kind, jobs } of monsters) saveSheet(`monster-${kind}`, strip(jobs.map((job) => baked[job])));
-for (const [key, { frames }] of Object.entries({ ...MONSTER_SHEETS, ...MONSTER_SHEETS_2, ...BOSS_SHEETS })) write(`monster-${key}.png`, colorSheetPng(frames));
-for (const [key, { png }] of Object.entries(PROJECTILE_SHEETS)) write(`proj-${key}.png`, png);
-for (const [key, grid] of Object.entries(ITEM_SHEETS)) write(`${key}.png`, colorSheetPng([grid]));
+const drawn = asked('inimigos') ? Object.entries({ ...MONSTER_SHEETS, ...MONSTER_SHEETS_2, ...BOSS_SHEETS }) : [];
+for (const [key, { frames }] of drawn) write(`monster-${key}.png`, colorSheetPng(frames));
+if (asked('inimigos')) saveSheet('spikes', strip(spikeFrames()));
+const items = asked('itens') ? Object.entries(ITEM_SHEETS) : [];
+for (const [key, grid] of items) write(`${key}.png`, colorSheetPng([grid]));
 
-console.log(
-  `sprites gerados em ${((Date.now() - start) / 1000).toFixed(0)} s: ${Object.keys(rig.shoulders).length} roupas, ${guns.length} armas e magias, ` +
-    `${monsters.length + Object.keys({ ...MONSTER_SHEETS, ...MONSTER_SHEETS_2, ...BOSS_SHEETS }).length} inimigos, ${Object.keys(PROJECTILE_SHEETS).length} projéteis, ${Object.keys(ITEM_SHEETS).length} itens`,
-);
+const count = Object.entries({
+  roupas: Object.keys(rig.shoulders).length,
+  'armas e magias': guns.length,
+  inimigos: monsters.length + drawn.length,
+  efeitos: effects.reduce((n, e) => n + Object.keys(fx[e.sheet].effects).length, 0),
+  itens: items.length,
+}).filter(([, n]) => n);
+console.log(`sprites gerados em ${((Date.now() - start) / 1000).toFixed(0)} s: ${count.map(([what, n]) => `${n} ${what}`).join(', ')}`);

@@ -72,7 +72,7 @@ export class Shooter extends Enemy {
       this.dir = Math.cos(angle) >= 0 ? 1 : -1;
       for (let i = 0; i < s.burst; i++) {
         this.scene.time.delayedCall(i * s.interval, () => {
-          if (this.dead || this.player.dead) return;
+          if (this.dead || this.playerGone) return;
           this.play(`${this.kind}-fire`);
           this.ctx.combat.fire(this, MONSTER_ATTACKS[this.kind as ShooterKind], this.x, this.y - GUN_Y, angle);
         });
@@ -112,7 +112,7 @@ export class Fallen extends Enemy {
     // kx empurra para longe de quem bateu: vindo da frente, empurra para trás
     const fromFront = hit.kx !== 0 && Math.sign(hit.kx) === -this.dir;
     if (!this.dead && fromFront && !hit.splash && !hit.instakill && !this.busy) {
-      this.ctx.combat.show({ k: 'spark', x: Math.round(this.x + this.dir * 12), y: Math.round(this.y - 24), snd: true });
+      this.ctx.combat.show({ k: 'spark', x: Math.round(this.x + this.dir * 12), y: Math.round(this.y - 24), snd: 'shield' });
       return super.takeHit({ ...hit, damage: hit.damage * s.block, kx: hit.kx * 0.3 });
     }
     return super.takeHit(hit);
@@ -147,13 +147,15 @@ export class Fallen extends Enemy {
     this.busy = true;
     this.body.setVelocityX(0);
     this.play('fallen-windup');
+    this.cry('windup');
     this.scene.time.delayedCall(s.windup, () => {
       if (this.dead) return;
       this.play('fallen-slash');
+      this.cry('attack');
       this.body.setVelocityX(this.dir * 120); // passo à frente no golpe
       const p = this.player;
       const ahead = (p.x - this.x) * this.dir;
-      if (!p.dead && ahead > -8 && ahead <= s.reach + 10 && Math.abs(p.y - this.y) < 48) p.contactHit(this.x, s.slash);
+      if (!this.playerGone && ahead > -8 && ahead <= s.reach + 10 && Math.abs(p.y - this.y) < 48) p.contactHit(this.x, s.slash);
       this.scene.time.delayedCall(320, () => {
         this.busy = false;
         this.cooldown = s.cooldown;
@@ -191,7 +193,8 @@ export class Wraith extends Enemy {
     const p = this.player;
     this.cooldown -= delta;
     const dist = Math.hypot(p.x - this.x, p.y - this.y);
-    const sees = !p.dead && dist < s.sight && this.ctx.combat.clearLine(this.x, this.y - 20, p.x, p.body.center.y);
+    const sees = !this.playerGone && dist < s.sight && this.ctx.combat.clearLine(this.x, this.y - 20, p.x, p.body.center.y);
+    if (sees) this.notice();
     if (this.casting) {
       this.body.setVelocity(0, 0);
       this.aim.update();
@@ -214,6 +217,7 @@ export class Wraith extends Enemy {
     const s = MONSTERS.wraith;
     this.casting = true;
     this.play('wraith-cast');
+    this.cry('windup');
     this.aim.start(s.windup);
     this.scene.time.delayedCall(s.windup, () => {
       this.casting = false;
@@ -222,7 +226,8 @@ export class Wraith extends Enemy {
       this.releaseAttack();
       if (this.dead) return;
       this.play('wraith-float');
-      if (this.player.dead) return;
+      if (this.playerGone) return;
+      this.cry('attack');
       // Sai na linha travada
       this.ctx.combat.launch(this, MONSTER_ATTACKS.orb, this.x + this.dir * 18, this.y - 30, this.aim.angle);
     });
