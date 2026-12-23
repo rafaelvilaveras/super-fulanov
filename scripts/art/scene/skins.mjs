@@ -1,6 +1,7 @@
 // Rocha que não é pedra: trechos sólidos da planta desenhados como outra coisa (`look.regions`: [{ skin, x0, y0, x1, y1 }]
 // em tiles), com o piso que combina. O contorno do jogo não muda.
 import { caveRock } from './cavern.mjs';
+import { veined } from './manueline.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { TILE as T } from './plan.mjs';
 
@@ -272,6 +273,105 @@ function mullion(R, look, { w, inside }, [x0, y0, x1, y1]) {
   });
 }
 
+/**
+ * Mármore do palácio: em volta dos vãos, um cabo torcido de pedra e um filete de ouro; dali para dentro, blocos polidos com
+ * veios, que somem no breu
+ */
+const BLOCK = { w: 92, h: 46 };
+/** Miolo da parede onde o mármore caiu: tijolo assentado de qualquer jeito, com argamassa e uma ou outra pedra */
+function rubbleCore(x, y, seed) {
+  const row = Math.floor((y + (fbm(x, 3, 40, seed) - 0.5) * 7) / 9);
+  const s = x + (row % 2) * 8.5 + (fbm(row, y, 20, seed + 1) - 0.5) * 6 + 900;
+  const [k, u, v] = [Math.floor(s / 17), s % 17, (y + (fbm(x, 3, 40, seed) - 0.5) * 7) % 9];
+  const id = hash(row, k, seed);
+  if (u < 1.6 || v < 1.6 || id < 0.08) return { h: -1.4 + (noise(x, y, 3, seed) - 0.5) * 1.4, mat: 'junta', tone: 0.1 };
+  return { h: 0.6 + id * 1.6 + (noise(x, y, 3, seed) - 0.5) * 1.3, mat: id < 0.3 ? 'tijoloEscuro' : id > 0.86 ? 'pedra' : 'tijolo', tone: (id - 0.5) * 0.24 };
+}
+/** `fallen(x, y)` = até que distância do vão (px) o revestimento caiu ali (0 = inteiro) */
+function marble(R, look, { w, inside, top, bottom }, [x0, y0, x1, y1], fallen = null) {
+  const seed = look.seed + 901;
+  const skins = [veined(seed), veined(seed + 9), veined(seed + 17, 'marmoreRosa')];
+  R.area(x0, y0, x1, y1, (x, y) => {
+    const i = y * w + x;
+    const d = inside[i];
+    if (!d) return;
+    if (d > DEEP) return R.set(x, y, 0, 'veio', -0.62);
+    const dark = depthTone(d);
+    const gone = fallen?.(x, y) ?? 0;
+    if (d < gone) {
+      // Beirada roída (nunca em cima, onde se pisa); depois o tijolo, na sombra da quina do mármore
+      if (top[i] > d + 0.5 && d < (fbm(x, y, 9, seed + 31) - 0.4) * 13) return;
+      const core = rubbleCore(x, y, seed + 33);
+      return R.set(x, y, core.h - 1.6 * (1 - smooth(0, 5, d)), core.mat, core.tone + dark - 0.16 * smooth(gone - 6, gone, d));
+    }
+    const lip = gone > 1 && d < gone + 2.4;
+    if (lip) return R.set(x, y, 4.6, 'marmore', 0.12 + dark);
+    if (d <= 3) return R.set(x, y, 3.4 + (d - 1) * 0.9 + (fbm(x, y, 8, seed) - 0.5) * 0.8, 'pedraClara', -0.02);
+    if (d <= 13) {
+      // A torção anda ao longo da borda mais próxima
+      const flat = bottom[i] <= d + 1.5 || top[i] <= d + 1.5;
+      const k = (d - 3) / 10;
+      const f = ((flat ? x : y) + 4000) / 17 + k * 0.62;
+      const lay = f - Math.floor(f);
+      const groove = lay < 0.13;
+      return R.set(x, y, 3 + Math.sqrt(Math.max(0, 1 - (k * 2 - 1) ** 2)) * 5 + Math.sin(lay * Math.PI) * 1.4 - (groove ? 1.6 : 0), 'pedraClara', groove ? -0.16 : -0.02);
+    }
+    if (d <= 16) return R.set(x, y, 3.6, 'dourado', dark);
+    const row = Math.floor(y / BLOCK.h);
+    const s = x + (row % 2) * (BLOCK.w / 2) + 920;
+    const col = Math.floor(s / BLOCK.w);
+    const [u, v] = [s - col * BLOCK.w, y - row * BLOCK.h];
+    const joint = Math.min(u, v, BLOCK.w - 1 - u, BLOCK.h - 1 - v);
+    const id = row * 71 + col;
+    const skin = skins[Math.floor(hash(id, 1, seed) * 2.5)](x, y);
+    R.set(x, y, (3 + (hash(id, 2, seed) - 0.5) - (joint < 1 ? 1.8 : 0)) * (1 - smooth(34, 50, d)), joint < 1 ? 'junta' : skin, dark + (hash(id, 3, seed) - 0.5) * 0.12);
+  });
+}
+
+/**
+ * O mesmo mármore em volta de um rombo: perto do buraco o cabo, o filete e o revestimento caíram, e aparece o miolo de
+ * tijolo; perto dos lados do trecho tudo continua inteiro, para emendar com a parede vizinha
+ */
+function breach(R, look, fields, box) {
+  const seed = look.seed + 951;
+  const [x0, , x1] = box;
+  marble(R, look, fields, box, (x, y) => {
+    const near = Math.min(x - x0, x1 - 1 - x) + (fbm(x, y, 13, seed) - 0.5) * 30;
+    return (13 + fbm(x, y, 24, seed + 1) * 34) * smooth(30, 66, near);
+  });
+}
+
+/** Monte de ouro do cofre: moedas em camadas, com uma taça, uma joia ou um prato aqui e ali */
+function hoard(R, look, { w, inside, top }, [x0, y0, x1, y1]) {
+  const seed = look.seed + 1001;
+  const CELL = 8;
+  R.area(x0, y0, x1, y1, (x, y) => {
+    const i = y * w + x;
+    const d = inside[i];
+    if (!d) return;
+    if (d > DEEP) return R.set(x, y, 0, 'madeira2', -0.6);
+    if (top[i] > d + 0.5 && d < (fbm(x, y, 9, seed) - 0.36) * 9) return;
+    const [gx, gy] = [Math.floor(x / CELL), Math.floor(y / (CELL * 0.62))];
+    let best = null;
+    for (let cy = gy - 1; cy <= gy + 1; cy++)
+      for (let cx = gx - 1; cx <= gx + 1; cx++) {
+        const z = hash(cx, cy, seed);
+        if (best && best.z > z) continue;
+        const [px, py] = [(cx + 0.2 + 0.6 * hash(cx, cy, seed + 1)) * CELL, (cy + 0.2 + 0.6 * hash(cx, cy, seed + 2)) * CELL * 0.62];
+        const a = (hash(cx, cy, seed + 3) - 0.5) * 1.3;
+        const [dx, dy] = [x + 0.5 - px, y + 0.5 - py];
+        const [p, q] = [(dx * Math.cos(a) + dy * Math.sin(a)) / 5.6, (dy * Math.cos(a) - dx * Math.sin(a)) / (1.9 + hash(cx, cy, seed + 4) * 2.4)];
+        const r = p * p + q * q;
+        if (r < 1) best = { z, r, q, id: cx * 131 + cy };
+      }
+    const dark = depthTone(d, 0.9) - 0.04;
+    if (!best) return R.set(x, y, -1, 'madeira2', dark - 0.1);
+    const gem = hash(best.id, 5, seed);
+    const mat = gem < 0.025 ? 'pano' : gem < 0.045 ? 'lapis' : gem < 0.06 ? 'cristal' : 'dourado';
+    R.set(x, y, (3 + best.z * 3 + (best.r > 0.6 ? 0.8 : 0) - best.q * 0.5) * (1 - smooth(50, 70, d)), mat, dark + (best.z - 0.5) * 0.18 + (best.r > 0.62 ? 0.05 : 0));
+  });
+}
+
 export const SKINS = {
   hull: { rock: hull, floor: 'planks' },
   house: { rock: house, floor: null },
@@ -284,6 +384,11 @@ export const SKINS = {
   mullion: { rock: mullion, floor: null },
   /** Laje de tijolo com ladrilho preto e branco */
   lantern: { rock: brick, floor: 'tiles' },
+  marble: { rock: (R, look, fields, box) => marble(R, look, fields, box), floor: 'inlay' },
+  /** O mesmo mármore com a passadeira da sala do trono */
+  dais: { rock: (R, look, fields, box) => marble(R, look, fields, box), floor: 'carpet' },
+  breach: { rock: breach, floor: 'inlay' },
+  hoard: { rock: hoard, floor: null },
 };
 
 // ---------- pisos ----------
@@ -353,7 +458,41 @@ function tiles(R, x0, x1, y0, seed) {
     R.set(x, y, lip - ((x + 300) % 58 < 1 ? 1.8 : 0) + (fbm(x, y, 7, seed) - 0.5) * 1.4, 'pedraClara', v === 5 ? -0.12 : v > 10 ? -0.14 : 0);
   });
 }
-export const FLOORS = { planks, sand, tiles };
+/** Beiral dos pisos de mármore, das linhas 5 a 14: filete de ouro, um toro e a sombra debaixo dele */
+function nosing(R, x, y, v, seed) {
+  if (v === 5) return R.set(x, y, 6.4, 'dourado', 0.06);
+  if (v < 11) return R.set(x, y, 5 + Math.sin(((v - 5.5) / 5) * Math.PI) * 2.2 + (fbm(x, y, 7, seed) - 0.5) * 0.8 - ((x + 300) % 96 < 1 ? 1.8 : 0), 'pedraClara', v > 8 ? -0.08 : 0);
+  R.set(x, y, 3 - (v - 11) * 0.3, 'pedraClara', -0.2);
+}
+/** Mármore com losangos de lápis-lazúli embutidos, vistos de quina */
+function inlay(R, x0, x1, y0, seed) {
+  const step = 32;
+  R.area(x0, y0, x1, y0 + 15, (x, y) => {
+    const v = y - y0;
+    if (v >= 5) return nosing(R, x, y, v, seed);
+    const k = Math.floor(x / step);
+    const u = x - k * step;
+    const lozenge = Math.abs(u - 15.5) / 12 + Math.abs(v - 2.4) / 3;
+    const joint = u < 1;
+    const chip = hash(k, 5, seed) < 0.1 && v < 1 && u > 20 && u < 27;
+    if (chip) return;
+    const mat = joint ? 'junta' : lozenge < 0.72 ? 'lapis' : lozenge < 0.98 ? 'dourado' : hash(k, 6, seed) < 0.2 ? 'marmoreRosa' : 'pedraClara';
+    R.set(x, y, 7 - (joint ? 1.6 : 0) + (fbm(x, y, 9, seed) - 0.5) * 0.5, mat, (v < 1 ? 0.14 : 0.04) + (hash(k, 7, seed) - 0.5) * 0.08);
+  });
+}
+/** Passadeira de veludo com barra de ouro e franja, por cima do mesmo mármore */
+function carpet(R, x0, x1, y0, seed) {
+  R.area(x0, y0, x1, y0 + 15, (x, y) => {
+    const v = y - y0;
+    const fringe = v >= 5 && v < 9 && (x + (v > 7 ? 1 : 0)) % 3 < 2;
+    if (v >= 5 && !fringe) return nosing(R, x, y, v, seed);
+    if (fringe) return R.set(x, y, 8 - (v - 5) * 0.3, 'dourado', -0.02 - (v - 5) * 0.03);
+    const worn = fbm(x, y * 3, 22, seed) > 0.7;
+    const motif = Math.abs(((x + 400) % 26) - 13) + Math.abs(v - 2) * 2.4 < 4;
+    R.set(x, y, 7.6 + Math.sin(x * 0.4) * 0.3, v === 4 || motif ? 'dourado' : worn ? 'pedraUmida' : 'pano', v < 1 ? 0.18 : 0.06);
+  });
+}
+export const FLOORS = { planks, sand, tiles, inlay, carpet };
 
 /** O trecho (look.regions) em que a coluna e a linha (tiles) caem, ou undefined; vale o último da lista */
 export const regionAt = (look, tx, ty) => look.regions?.findLast((r) => tx >= r.x0 && tx < r.x1 && ty >= r.y0 && ty < r.y1);

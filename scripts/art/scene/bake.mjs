@@ -8,6 +8,7 @@ import catedral from './rooms/catedral.mjs';
 import claustro from './rooms/claustro.mjs';
 import covil from './rooms/covil.mjs';
 import cisternas from './rooms/cisternas.mjs';
+import palacio from './rooms/palacio.mjs';
 import cripta from './rooms/cripta.mjs';
 import fosso from './rooms/fosso.mjs';
 import fundicao from './rooms/fundicao.mjs';
@@ -18,7 +19,7 @@ import mercado from './rooms/mercado.mjs';
 import porto from './rooms/porto.mjs';
 
 /** Fases que já têm cenário (as mesmas de SCENE_ROOMS em src/art/scenes.ts) */
-export const SCENES = { cripta, masmorras, catedral, fosso, fundicao, claustro, covil, porto, canais, mercado, farol, cisternas };
+export const SCENES = { cripta, masmorras, catedral, fosso, fundicao, claustro, covil, porto, canais, mercado, farol, cisternas, palacio };
 /** Planta da última fase pedida: os pedaços dela aproveitam as distâncias já medidas */
 let last = null;
 const planOf = (room) => {

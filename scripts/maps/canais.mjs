@@ -32,7 +32,7 @@ export default function canais() {
   // Câmara alta na parede leste: só nadando, com a eclusa cheia (Mk II das Agulhas)
   m.carve(78, 15, 5, 2).secret(78, 15, 5, 2).powerup('mkm-mg', 81, 16);
   // Câmara sob o fundo da bacia, por uma viga (Patente I)
-  m.carve(66, 41, 7, 2).beam(68, 40, 2).water(66, 41, 7, 2).secret(66, 41, 7, 2).powerup('abyss1', 71, 42);
+  m.carve(66, 41, 7, 2).beam(68, 40, 2).water(66, 40, 7, 3).secret(66, 41, 7, 2).powerup('abyss1', 71, 42);
 
   // Túnel do fundo e a gruta das Bolhas Abissais (bolsão de ar em cima da água)
   m.carve(31, 36, 3, 4);

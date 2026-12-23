@@ -72,6 +72,8 @@ export class WaterLook {
     private swell = 1.3,
     /** Topo de cada queda d'água */
     private falls: { x: number; y: number }[] = [],
+    /** Segredo ainda tapado: nem superfície nem bolha por cima da rocha que o esconde */
+    private covered: (x: number, y: number) => boolean = () => false,
   ) {
     this.veil = scene.add.graphics().setDepth(WATER_DEPTH);
     this.shine = scene.add.graphics().setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
@@ -151,7 +153,7 @@ export class WaterLook {
     for (let c = Math.max(0, Math.floor(at - r)); c <= Math.min(v.length - 1, at + r); c++) v[c] += kick * Math.cos(((c - at) / (r + 1)) * 1.57);
   }
   private bubble(x: number, y: number, top: number, size: number, force = 0.6, rise = BUBBLE_RISE) {
-    if (y - top < 6 || this.solid(x, y)) return;
+    if (y - top < 6 || this.solid(x, y) || this.covered(x, y)) return;
     const vy = -rise * between(0.7, 1.3);
     this.fx.pixels.mote({ kind: 'bubble', heat: 'tide', x, y, vx: between(-5, 5), vy, size, force, life: Math.min(4200, ((y - top) / -vy) * 1000) });
   }
@@ -224,7 +226,7 @@ export class WaterLook {
       const flush = (x: number) => {
         if (x <= from || Number.isNaN(was)) return;
         const wide = x - from;
-        if (this.solid(from + 1, p.y + 3)) return;
+        if (this.solid(from + 1, p.y + 3) || this.covered(from + 1, p.y + 3)) return;
         veil.fillStyle(VEIL, alpha).fillRect(from, was, wide, Math.max(0, Math.min(low, p.bottom) - was));
         veil.fillStyle(CREST, 0.6).fillRect(from, was, wide, 1);
         veil.fillStyle(CREST, 0.24).fillRect(from, was + 1, wide, rough ? 3 : 1);

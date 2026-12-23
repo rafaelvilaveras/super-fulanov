@@ -17997,10 +17997,10 @@
           "visible": true,
           "type": "water",
           "name": "water",
-          "x": 256,
+          "x": 0,
           "y": 704,
-          "width": 2400,
-          "height": 640,
+          "width": 2656,
+          "height": 768,
           "properties": []
         },
         {
@@ -18242,18 +18242,6 @@
           "id": 31,
           "rotation": 0,
           "visible": true,
-          "type": "water",
-          "name": "water",
-          "x": 128,
-          "y": 1184,
-          "width": 128,
-          "height": 64,
-          "properties": []
-        },
-        {
-          "id": 32,
-          "rotation": 0,
-          "visible": true,
           "type": "secret",
           "name": "secret",
           "x": 128,
@@ -18263,7 +18251,7 @@
           "properties": []
         },
         {
-          "id": 33,
+          "id": 32,
           "rotation": 0,
           "visible": true,
           "type": "powerup",
@@ -18282,7 +18270,7 @@
           ]
         },
         {
-          "id": 34,
+          "id": 33,
           "rotation": 0,
           "visible": true,
           "type": "current",
@@ -18305,7 +18293,7 @@
           ]
         },
         {
-          "id": 35,
+          "id": 34,
           "rotation": 0,
           "visible": true,
           "type": "vent",
@@ -18318,7 +18306,7 @@
           "properties": []
         },
         {
-          "id": 36,
+          "id": 35,
           "rotation": 0,
           "visible": true,
           "type": "vent",
@@ -18331,7 +18319,7 @@
           "properties": []
         },
         {
-          "id": 37,
+          "id": 36,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -18350,7 +18338,7 @@
           ]
         },
         {
-          "id": 38,
+          "id": 37,
           "rotation": 0,
           "visible": true,
           "type": "coral",
@@ -18362,7 +18350,7 @@
           "properties": []
         },
         {
-          "id": 39,
+          "id": 38,
           "rotation": 0,
           "visible": true,
           "type": "water",
@@ -18370,11 +18358,11 @@
           "x": 2656,
           "y": 960,
           "width": 512,
-          "height": 160,
+          "height": 512,
           "properties": []
         },
         {
-          "id": 40,
+          "id": 39,
           "rotation": 0,
           "visible": true,
           "type": "key",
@@ -18393,7 +18381,7 @@
           ]
         },
         {
-          "id": 41,
+          "id": 40,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18412,7 +18400,7 @@
           ]
         },
         {
-          "id": 42,
+          "id": 41,
           "rotation": 0,
           "visible": true,
           "type": "gate",
@@ -18435,7 +18423,7 @@
           ]
         },
         {
-          "id": 43,
+          "id": 42,
           "rotation": 0,
           "visible": true,
           "type": "save",
@@ -18454,7 +18442,7 @@
           ]
         },
         {
-          "id": 44,
+          "id": 43,
           "rotation": 0,
           "visible": true,
           "type": "spawn",
@@ -18467,7 +18455,7 @@
           "properties": []
         },
         {
-          "id": 45,
+          "id": 44,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -18486,7 +18474,7 @@
           ]
         },
         {
-          "id": 46,
+          "id": 45,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -18505,7 +18493,7 @@
           ]
         },
         {
-          "id": 47,
+          "id": 46,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18524,7 +18512,7 @@
           ]
         },
         {
-          "id": 48,
+          "id": 47,
           "rotation": 0,
           "visible": true,
           "type": "secret",
@@ -18536,7 +18524,7 @@
           "properties": []
         },
         {
-          "id": 49,
+          "id": 48,
           "rotation": 0,
           "visible": true,
           "type": "powerup",
@@ -18555,7 +18543,7 @@
           ]
         },
         {
-          "id": 50,
+          "id": 49,
           "rotation": 0,
           "visible": true,
           "type": "exit",
@@ -18573,7 +18561,7 @@
           ]
         },
         {
-          "id": 51,
+          "id": 50,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18592,7 +18580,7 @@
           ]
         },
         {
-          "id": 52,
+          "id": 51,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18611,7 +18599,7 @@
           ]
         },
         {
-          "id": 53,
+          "id": 52,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18647,5 +18635,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 54
+  "nextobjectid": 53
 }

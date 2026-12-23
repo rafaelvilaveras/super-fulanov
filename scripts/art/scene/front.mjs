@@ -165,6 +165,52 @@ const FRAMES = {
         });
     },
   },
+  /** Sanefa em festões, com franja e borlas, e a ponta de uma cortina recolhida por um cordão */
+  swags: {
+    w: 236,
+    h: 118,
+    edge: 'top',
+    draw(R) {
+      const fringe = (x, y, d) => R.max(x, y, 8 + (x % 3 ? 0 : -1.6), 'ouro', d * 0.02);
+      // Cortina da ponta: pregas que se juntam no cordão e abrem de novo
+      R.area(188, 0, 236, 118, (x, y) => {
+        const tie = 66;
+        const half = y < tie ? 21 - 11 * smooth(10, tie, y) : 10 + 9 * smooth(tie, 112, y);
+        const cx = 210 + Math.sin(y * 0.03) * 3;
+        const u = (x + 0.5 - cx) / half;
+        const end = 108 + Math.sin(x * 0.4) * 2;
+        if (Math.abs(u) > 1 || y > end + 6) return;
+        if (Math.abs(y - tie) < 2.6 || y > end) return fringe(x, y, 0);
+        R.max(x, y, 5 + Math.sqrt(1 - u * u) * 4 + Math.sin(u * 9 + Math.sin(y * 0.02) * 2) * 1.8, 'pano', -0.03 - Math.abs(y - tie) * 0.0006);
+      });
+      for (const [a, b, deep] of [
+        [0, 82, 40],
+        [72, 146, 33],
+        [136, 200, 44],
+      ])
+        R.area(a, 0, b, deep + 16, (x, y) => {
+          const u = ((x + 0.5 - a) / (b - a)) * 2 - 1;
+          const low = 9 + deep * Math.max(0, 1 - u * u) ** 0.8;
+          if (y > low + 5) return;
+          if (y > low - 1) return fringe(x, y, y - low);
+          const t = y / low;
+          R.max(x, y, 9 + Math.sin(t * Math.PI * (2.2 + deep * 0.05)) * 2.2 - Math.abs(u) * 2, 'pano', -t * 0.08);
+        });
+      // Borlas nas emendas dos festões
+      for (const [x, long] of [
+        [77, 46],
+        [141, 60],
+      ]) {
+        rope(R, [x, 0], [x + 0.6, long], 0, { r: 1.2, h0: 9, mat: 'ouro' });
+        R.area(x - 6, long - 3, x + 7, long + 20, (px, py) => {
+          const [u, v] = [Math.abs(px + 0.5 - x), py - long];
+          const r = v < 6 ? Math.sqrt(Math.max(0, 1 - ((v - 2) / 4.6) ** 2)) * 4.4 : 2.6 + (v - 6) * 0.24;
+          if (u < r) R.max(px, py, 9 + (1 - u / r) * 2 - (v > 7 && px % 2 ? 1.6 : 0), 'ouro', v < 6 ? 0.04 : -0.04);
+        });
+      }
+      R.area(0, 0, 236, 5, (x, y) => R.max(x, y, 12 - Math.abs(y - 2), 'ouro', 0.02));
+    },
+  },
   spears: {
     w: 200,
     h: 66,

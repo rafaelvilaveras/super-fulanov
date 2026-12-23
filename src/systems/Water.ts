@@ -42,6 +42,8 @@ interface Body extends Pool {
 export interface WaterScenery {
   swell?: number;
   falls?: { x: number; y: number }[];
+  /** O ponto (px) ainda está atrás da rocha que tapa um segredo? */
+  covered?: (x: number, y: number) => boolean;
 }
 
 const inside = (a: Area, x: number, y: number) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h;
@@ -70,8 +72,8 @@ export class Water {
     private triggers: (Area & { target: string })[],
     /** Comportas já abertas nesta fase (ids) */
     opened: string[],
-    /** O que o cenário desenhado diz da água: altura da ondulação de sempre (px) e o topo de cada queda */
-    { swell, falls }: WaterScenery = {},
+    /** O que o cenário desenhado diz da água: altura da ondulação de sempre (px), o topo de cada queda e o que está tapado */
+    { swell, falls, covered }: WaterScenery = {},
   ) {
     for (const area of waters) {
       const { x, y, w, h, id, rise, to } = area;
@@ -80,7 +82,7 @@ export class Water {
     }
     // Respiradouros: a coluna de bolhas que enche o fôlego
     this.vents = vents.map((v) => ({ x: v.x - VENT_W / 2, y: v.y - VENT_H, w: VENT_W, h: VENT_H }));
-    this.look = new WaterLook(scene, fx, this.bodies, vents, (x, y) => !!ground.getTileAtWorldXY(x, y)?.collides, swell, falls);
+    this.look = new WaterLook(scene, fx, this.bodies, vents, (x, y) => !!ground.getTileAtWorldXY(x, y)?.collides, swell, falls, covered);
     const onExplode = (x: number, y: number, radius: number) => this.look.splash(x, y, Math.min(1, radius / 70));
     combat.on('explode', onExplode);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => combat.off('explode', onExplode));

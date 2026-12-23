@@ -226,7 +226,11 @@ export class GameScene extends Phaser.Scene {
       reveal: (x, y, open) => this.reveal(x, y, open),
       scenery: backdrop
         ? {
-            water: { swell: backdrop.data.look.water?.swell, falls: backdrop.data.falls.filter(([, , , kind]) => kind === 'water').map(([x, y]) => ({ x, y })) },
+            water: {
+              swell: backdrop.data.look.water?.swell,
+              falls: backdrop.data.falls.filter(([, , , kind]) => kind === 'water').map(([x, y]) => ({ x, y })),
+              covered: (x, y) => backdrop.veiled(`${Math.floor(x / tile)},${Math.floor(y / tile)}`),
+            },
             unveil: (at, instant) => {
               backdrop.unveil(at, instant);
               this.pixelLight?.kindle(at);

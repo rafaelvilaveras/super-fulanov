@@ -3,6 +3,7 @@
 // desce do teto. Cada direção de arte escolhe o seu tipo em `look.deck`.
 import { enamel, ironBeam } from './arcade.mjs';
 import { column } from './architecture.mjs';
+import { balusters, cord, scallop, twisted } from './manueline.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { bezier, taper } from './organic.mjs';
 import { chain } from './ornaments.mjs';
@@ -339,7 +340,106 @@ const awning = {
 /** Só o pano, para o que já tem armação própria (o quiosque) */
 const canopy = { ...awning, legs: Infinity, posts: () => [] };
 
-const DECKS = { wood, iron, gantry, stone, rope, bone, pier, gallery, awning, canopy };
+/**
+ * Sacada do palácio: laje de mármore com filete de ouro e dentículos, balaustrada atrás (se couber) e colunas torsas; do
+ * lado que encosta na rocha, uma mísula
+ */
+const balcony = {
+  top(R, x0, x1, y, id) {
+    R.area(x0 - 4, y, x1 + 4, y + 17, (x, yy) => {
+      const v = yy - y;
+      const inset = v < 6 ? 0 : v < 11 ? 3 : 7;
+      if (Math.min(x - x0 + 4, x1 + 3 - x) < inset) return;
+      const grain = (fbm(x, yy, 8, id) - 0.5) * 0.9;
+      if (v < 4) return R.max(x, yy, 8 - (v ? 0 : 1) + grain * 0.5 - ((x - x0 + 200) % 52 < 1 ? 1.6 : 0), 'pedraClara', v ? 0.03 : 0.14);
+      if (v < 6) return R.max(x, yy, 7.4, 'dourado', v === 4 ? 0.06 : -0.06);
+      if (v < 11) return R.max(x, yy, 4.6 + Math.sin(((v - 6) / 5) * Math.PI) * 1.8 + grain, 'pedraClara', -0.06);
+      if ((x - x0 + 200) % 9 < 5) R.max(x, yy, 4 + grain, 'pedraClara', -0.14);
+    });
+  },
+  rail: (R, x0, x1, y, id) => x1 - x0 > 3 * T && balusters(R, x0 + 3, x1 - 3, y, { seed: id, tall: 30, h0: 2 }),
+  post: (R, cx, y0, y1, id) => twisted(R, cx, y0 + 4, y1, 5.4, { h0: 1, seed: id, belt: 0.5 }),
+  /** Encostada na rocha: a mísula segura esse lado, e só as compridas têm coluna na outra ponta */
+  posts: (x0, x1, { left, right }) => (!left && !right ? [x0 + 14, x1 - 15] : x1 - x0 < 3.5 * T ? [] : [left ? x1 - 15 : x0 + 14]),
+  corbel(R, x0, x1, y, { left, right }, id) {
+    for (const [at, dir, on] of [
+      [x0, 1, left],
+      [x1, -1, right],
+    ]) {
+      if (!on) continue;
+      const [deep, long] = [50, Math.min(58, (x1 - x0) * 0.72)];
+      R.area(at - 62, y + 15, at + 62, y + 18 + deep, (x, yy) => {
+        const u = (x + 0.5 - at) * dir;
+        const v = (yy - y - 15) / deep;
+        // Perfil em S: sai cheia debaixo da laje e se recolhe num rolo junto à parede
+        const reach = 9 + (long - 9) * (1 - v) ** 2.1 + Math.sin(v * Math.PI) * 5;
+        if (u < 0 || u > reach || v > 1) return;
+        const rim = reach - u;
+        // Vazada: a voluta, a haste junto à parede e, no canto, um anel com um botão
+        const ring = Math.hypot(u - 17, yy - y - 28);
+        const inner = u < 7 || (ring > 5.6 && ring < 8.6) || ring < 2.6;
+        if (rim > 8 && !inner) return;
+        const gilt = rim < 1.6 || (rim > 4 && rim < 5.4) || ring < 2.6;
+        const bulge = rim <= 8 ? Math.sin((rim / 8) * Math.PI) * 2.4 : 1.4;
+        R.max(x, yy, 3 + bulge + (fbm(x, yy, 8, id) - 0.5), gilt ? 'dourado' : 'pedraClara', -0.06 - v * 0.08);
+      });
+      scallop(R, at + dir * 10, y + 14 + deep, 11, { h0: 4, up: -1, mat: 'pedraClara', ribs: 7, tone: -0.05 });
+    }
+  },
+  brace: null,
+  hang: (R, cx, y0, y1) => chain(R, cx, y0, y1),
+};
+/** Lustre de ouro e cristal: em cima do aro é que se pisa; uma corrente só o segura */
+const luster = {
+  top(R, x0, x1, y, id) {
+    const wide = x1 - x0;
+    R.area(x0 - 3, y, x1 + 3, y + 10, (x, yy) => {
+      const v = yy - y;
+      const worn = fbm(x, yy, 9, id) > 0.72;
+      const boss = Math.abs(((x - x0 + 210) % 21) - 10) < 3 && v > 2 && v < 8;
+      R.max(x, yy, 8 + (v < 2 ? 1.4 : Math.sin(((v - 2) / 8) * Math.PI) * 1.6) + (boss ? 1.8 : 0), boss ? 'cristal' : worn ? 'madeira2' : 'dourado', (v < 1 ? 0.14 : 0) - (v > 7 ? 0.08 : 0));
+    });
+    // Fios de cristal lapidado, mais compridos no meio: contas em losango e uma gota maior na ponta
+    for (let x = x0 + 7, k = 0; x < x1 - 4; x += 14, k++) {
+      if (hash(k, 1, id) < 0.12) continue;
+      const u = 1 - Math.abs((x - x0) / wide - 0.5) * 2;
+      const beads = 1 + Math.round(u * 2 + hash(k, 2, id));
+      for (let j = 0; j <= beads; j++) {
+        const [r, tall] = j === beads ? [4.4, 8.4] : [2.9, 3.9];
+        const cy = y + 13.5 + j * 7.6 + (j === beads ? 4 : 0);
+        R.area(x - 5, Math.floor(cy - tall), x + 6, Math.ceil(cy + tall) + 1, (px, py) => {
+          const [du, dv] = [px + 0.5 - x, py + 0.5 - cy];
+          const d = Math.abs(du) / r + Math.abs(dv) / tall;
+          // Quatro faces: a de cima à esquerda pega a luz, a de baixo à direita fica na sombra
+          if (d < 1) R.max(px, py, 5 + (1 - d) * 4, 'cristal', (du < 0 ? 0.1 : -0.14) + (dv < 0 ? 0.08 : -0.08));
+        });
+      }
+    }
+  },
+  /** Corrente do teto até o botão, e dele três braços de contas até o aro */
+  suspend(R, x0, x1, y, ceiling, id) {
+    const cx = (x0 + x1) / 2;
+    const knob = Math.max(ceiling + 20, y - 78);
+    chain(R, Math.round(cx), ceiling, knob - 5);
+    R.area(cx - 9, knob - 9, cx + 10, knob + 14, (x, yy) => {
+      const v = yy - knob;
+      const r = v < 6 ? 7.4 - Math.abs(v) * 0.5 : Math.max(0, 6 - (v - 6) * 0.8);
+      const u = Math.abs(x + 0.5 - cx);
+      if (u < r) R.max(x, yy, 4 + Math.sqrt(1 - (u / r) ** 2) * 5, 'dourado', v > 6 ? -0.06 : 0);
+    });
+    for (const at of [x0 + 5, x1 - 6]) {
+      const path = Array.from({ length: 15 }, (_, i) => [cx + (at - cx) * (i / 14), knob + 4 + (y - knob - 3) * (i / 14) ** 0.72]);
+      cord(R, path, 1.5, { h0: 3, mat: 'dourado', lay: 3.4 });
+      for (let i = 3; i < 14; i += 3) R.area(path[i][0] - 3, path[i][1] - 2, path[i][0] + 4, path[i][1] + 9, (x, yy) => {
+        const d = Math.abs(x + 0.5 - path[i][0]) / 2 + Math.abs(yy + 0.5 - path[i][1] - 4) / 4;
+        if (d < 1) R.max(x, yy, 4 + (1 - d) * 2, 'cristal', 0);
+      });
+    }
+    scallop(R, cx, y + 2, 15, { h0: 2, mat: 'dourado', ribs: 7, tone: -0.06 });
+  },
+};
+
+const DECKS = { wood, iron, gantry, stone, rope, bone, pier, gallery, awning, canopy, balcony, luster };
 
 export function scaffold(planks, frame, plan, look) {
   plan.beams.forEach(([tx, ty, n], k) => {
@@ -351,12 +451,14 @@ export function scaffold(planks, frame, plan, look) {
     const [left, right] = [plan.standBelow(x0 + 14, y + 40), plan.standBelow(x1 - 14, y + 40)];
     // Entre duas paredes (poço, vão no piso): encaixada nelas, sem pés nem correntes
     if (plan.rock(tx - 1, ty) && plan.rock(tx + n, ty)) return;
+    if (deck.suspend) return deck.suspend(frame, x0, x1, y, plan.ceilingAbove((x0 + x1) / 2, y - 4), id);
     if (Math.max(left, right) - y > (deck.legs ?? LEGS_UP_TO)) {
       for (const cx of [x0 + 10, x1 - 11]) deck.hang(frame, cx, plan.ceilingAbove(cx, y - 4), y + 2, id);
       return;
     }
     const posts = deck.posts?.(x0, x1, { left: plan.rock(tx - 1, ty), right: plan.rock(tx + n, ty) }) ?? [x0 + 12, x1 - 13];
     posts.forEach((cx, i) => deck.post(frame, cx, y + 8, plan.standBelow(cx, y + 40), id + i));
+    deck.corbel?.(frame, x0, x1, y, { left: plan.rock(tx - 1, ty), right: plan.rock(tx + n, ty) }, id);
     if (!deck.brace) return;
     for (let yy = y + 14; yy + 40 < Math.min(left, right); yy += 84) {
       const foot = Math.min(yy + 74, Math.min(left, right) - 6);

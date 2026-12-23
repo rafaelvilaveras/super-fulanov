@@ -30,7 +30,8 @@ export default function palacio() {
 
   // Buraco que o lustre abriu, e a galeria das estátuas (piso na linha 35), água da linha 22 para baixo
   m.carve(36, 20, 28, 15).carve(44, 14, 4, 6).beam(44, 20, 4).beam(46, 17, 2);
-  m.water(8, 22, 75, 20);
+  // A água vai até o fundo do mapa (a rocha embaixo dela também fica azul) e já inclui o esconderijo do jardim
+  m.water(0, 22, 83, 24);
   m.solid(43, 34, 6, 1).solid(56, 32, 4, 3);
   m.vent(40, 34).vent(53, 34);
   m.enemy('eel', 51, 34).enemy('jelly', 58, 25, { air: true }).enemy('drowned', 62, 34);
@@ -43,7 +44,7 @@ export default function palacio() {
   m.enemy('jelly', 26, 27, { air: true }).enemy('crab', 19, 41).enemy('eel', 30, 34).enemy('jelly', 14, 30, { air: true });
   m.item('health25', 11, 38);
   // Tanque de vida: parede falsa no fundo oeste
-  m.fakewall(8, 37, 1, 2).carve(4, 37, 4, 2).water(4, 37, 4, 2).secret(4, 37, 4, 2).powerup('hpUp10', 5, 38);
+  m.fakewall(8, 37, 1, 2).carve(4, 37, 4, 2).secret(4, 37, 4, 2).powerup('hpUp10', 5, 38);
 
   // Corredor do sorvedouro, a leste, e o cofre real atrás do coral
   m.carve(64, 30, 19, 5);
@@ -52,7 +53,7 @@ export default function palacio() {
   m.enemy('angler', 79, 34);
   m.coral(83, 31, 2, 4);
   m.carve(85, 24, 14, 11);
-  m.water(83, 30, 16, 5);
+  m.water(83, 30, 16, 16);
   m.solid(90, 29, 9, 6).solid(92, 28, 5, 1);
   m.key('perola', 94, 27);
   m.item('a-grenade', 97, 28);

@@ -28,7 +28,7 @@ uniform sampler2D uRock;
 uniform vec2 uWorld;
 uniform int uPools;
 uniform vec4 uPool[${MAX_POOLS}];
-// Largura (px) da passagem entre dois corpos d'água vizinhos
+// Largura (px) da passagem entre dois corpos d'água vizinhos, ou entre a água e a rocha seca ao lado dela
 const float SEAM = 90.;
 // Pontilhado 4x4: disfarça a passagem entre os degraus de luz
 float dither2(vec2 a) { a = mod(floor(a), 2.); return fract(a.x * .5 + a.y * a.y * .75); }
@@ -49,31 +49,40 @@ float noise(vec2 p) {
   f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
 }
+// Distância (px) até a rocha: positiva no espaço livre, negativa dentro dela
+float rock(vec2 p) { return (texture2D(uRock, vec2(p.x / uWorld.x, 1. - p.y / uWorld.y)).r * 255. - 128.) / 1.6; }
 // Quantos px abaixo da superfície da água o ponto está (-1 fora dela). Onde dois corpos d'água de alturas diferentes se
-// encostam (um sifão, por exemplo), a passagem de um para o outro é gradual, sem emenda.
+// encostam (um sifão, por exemplo), a passagem de um para o outro é gradual, sem emenda; onde a água acaba dentro da
+// rocha, a cor dela também some aos poucos, metade de cada lado da divisa.
 float sunk(vec2 w) {
   float below = -1.;
+  float edge = SEAM;
+  float beside = 0.;
   int own = -1;
+  bool joined = false;
   for (int i = 0; i < ${MAX_POOLS}; i++) {
     if (i >= uPools) break;
     vec4 p = uPool[i];
     if (w.x < p.x || w.x > p.y || w.y < p.z || w.y > p.w) continue;
     below = w.y - p.z;
+    // A borda do mapa não é divisa
+    edge = min(p.x < 1. ? SEAM : w.x - p.x, p.y > uWorld.x - 1. ? SEAM : p.y - w.x);
     own = i;
     break;
   }
-  if (own < 0) return below;
   for (int i = 0; i < ${MAX_POOLS}; i++) {
     if (i >= uPools) break;
     vec4 p = uPool[i];
     float aside = max(p.x - w.x, w.x - p.y);
     if (i == own || aside < 0. || aside > SEAM || w.y < p.z || w.y > p.w) continue;
-    below = mix(below, w.y - p.z, .5 * (1. - smoothstep(0., SEAM, aside)));
+    float near = .5 * (1. - smoothstep(0., SEAM, aside));
+    if (own < 0) beside = max(beside, (w.y - p.z) * near);
+    else { below = mix(below, w.y - p.z, near); joined = true; }
   }
-  return below;
+  if (own < 0) return beside > 0. && rock(w) < -2. ? beside : -1.;
+  if (joined || edge >= SEAM || rock(w) > -2.) return below;
+  return below * (.5 + .5 * smoothstep(0., SEAM, edge));
 }
-// Distância (px) até a rocha: positiva no espaço livre, negativa dentro dela
-float rock(vec2 p) { return (texture2D(uRock, vec2(p.x / uWorld.x, 1. - p.y / uWorld.y)).r * 255. - 128.) / 1.6; }
 `;
 
 /** Quanto a cor de cada pixel é multiplicada (dividido por 2, para caber até 2x) */

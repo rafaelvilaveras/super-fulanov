@@ -29,7 +29,7 @@ export default function mercado() {
   m.enemy('drowned', 38, 5).enemy('barnacle', 22, 5);
   m.item('a-lightning', 48, 5);
   // Debaixo do piso, por um alçapão, sempre alagada: Mk II da Enguia
-  m.carve(47, 30, 2, 1).carve(43, 31, 8, 2).beam(47, 30, 2).water(43, 31, 8, 2).secret(43, 31, 8, 2).powerup('mkm-lightning', 44, 32);
+  m.carve(47, 30, 2, 1).carve(43, 31, 8, 2).beam(47, 30, 2).water(43, 30, 8, 3).secret(43, 31, 8, 2).powerup('mkm-lightning', 44, 32);
 
   // Sala do relógio (piso na linha 6), com a alavanca do ralo; parede falsa no fundo (tanque de vida)
   m.carve(5, 1, 9, 5);

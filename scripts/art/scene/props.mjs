@@ -11,6 +11,7 @@ import { GRAVE_PROPS } from './props-grave.mjs';
 import { IRON_PROPS } from './props-iron.mjs';
 import { LIGHT_PROPS } from './props-light.mjs';
 import { MARKET_PROPS } from './props-market.mjs';
+import { PALACE_PROPS } from './props-palace.mjs';
 import { SEA_PROPS } from './props-sea.mjs';
 
 const FLAME = 0xffc860;
@@ -422,7 +423,7 @@ function plinth() {
   return { w: 52, h: 16, ox: cx, oy: y1 + 1, m };
 }
 
-const PROPS = { tomb, statue, candles, altar, chandelier, brazier, rubble, bones, urn, cage, torch, drum, pew, plinth, ...IRON_PROPS, ...CAVE_PROPS, ...GRAVE_PROPS, ...CHURCH_PROPS, ...FLESH_PROPS, ...SEA_PROPS, ...MARKET_PROPS, ...LIGHT_PROPS, ...CISTERN_PROPS };
+const PROPS = { tomb, statue, candles, altar, chandelier, brazier, rubble, bones, urn, cage, torch, drum, pew, plinth, ...IRON_PROPS, ...CAVE_PROPS, ...GRAVE_PROPS, ...CHURCH_PROPS, ...FLESH_PROPS, ...SEA_PROPS, ...MARKET_PROPS, ...LIGHT_PROPS, ...CISTERN_PROPS, ...PALACE_PROPS };
 const BIG = 40000;
 /** Objeto pronto, com as cores dos materiais: { w, h, ox, oy, fire, color, normal, glow } */
 export function prop(name, args, mats) {
