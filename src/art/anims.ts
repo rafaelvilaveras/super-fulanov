@@ -73,7 +73,7 @@ export function createAnims(scene: Phaser.Scene) {
   // Monstros: <tipo>-<animação> (quadros na ordem das folhas em scripts/art/: beasts.mjs, undead.mjs, drowned.mjs...)
   const M = (kind: MonsterKind, name: string, frames: number[], fps: number, repeat = -1) =>
     anim(`${kind}-${name}`, monsterTexture(kind), frames, fps, repeat);
-  // Formas 2 e 3 dos chefes (FormBoss): o espectro e o guerreiro dos dois têm as mesmas animações
+  // O fantasma e o guerreiro dos chefes (FormBoss): os dos dois têm quase as mesmas animações
   const B = (key: BossForm, name: string, frames: number[], fps: number, repeat = -1) => anim(`${key}-${name}`, `monster-${key}`, frames, fps, repeat);
   for (const key of ['abomspecter', 'tidelament'] as const) {
     B(key, 'float', seq(0, 7), 8);
@@ -91,7 +91,19 @@ export function createAnims(scene: Phaser.Scene) {
     B(key, 'land', [20, 21], 5, 0);
     B(key, 'wave', [wave, wave + 1], 7, 0);
     B(key, 'roar', [roar, roar + 1], 9);
+    B(key, 'sleep', seq(roar + 2, roar + 5), 3);
   }
+  B('abomknight', 'wake', [28, 28, 29, 30], 4.5, 0); // abre os olhos, levanta e arranca a espada do chão
+  B('abomknight', 'brace', [31, 32], 9); // finca os pés atrás do escudo
+  B('abomknight', 'charge', seq(31, 36), 21);
+  B('abomknight', 'stun', [37, 38], 3);
+  B('abomknight', 'crouch', [39], 1, 0);
+  B('abomknight', 'rise', [40, 41], 14, 0);
+  B('tidecarapace', 'wake', [30, 30, 31, 31], 4.5, 0);
+  B('tidecarapace', 'brace', [32], 1);
+  B('tidecarapace', 'charge', seq(32, 39), 14.5); // uma volta do sino
+  B('tidecarapace', 'stun', [40, 41], 4);
+  B('tidecarapace', 'toll', [42, 32, 43, 32], 7.6);
   // O ritmo dos passos acompanha a velocidade de cada um (data/monsters.ts)
   M('larva', 'crawl', seq(0, 5), 9);
   M('larva', 'lunge', [6], 1, 0);

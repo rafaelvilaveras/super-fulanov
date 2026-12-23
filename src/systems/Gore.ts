@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { effectOf, showEffect } from '../art/effects';
 import { GRAVITY } from '../config';
+import { play } from './Audio';
 import type { Decals } from './Decals';
 import type { Fx } from './Fx';
 import { pixelColor } from './PixelFx';
@@ -14,6 +15,13 @@ const MAX_DRIPS = 40;
 /** Pedaços: os comuns saem mais; crânio, costelas e olho, no máximo um de cada por corpo */
 const COMMON = ['naco', 'naco', 'posta', 'posta', 'osso', 'tripas', 'mao'];
 const RARE = ['cranio', 'costelas', 'olho'];
+/** Estilhaços do que um chefe vestia: as peças grandes saem uma vez cada; o resto é lasca */
+const SHARDS = {
+  aco: { big: ['elmo', 'ombreira', 'placa', 'placa', 'espigao'], small: 'lasca', clink: 'bounce.steel' },
+  bronze: { big: ['alca', 'beira', 'beira', 'caco', 'caco', 'coral'], small: 'lasca', clink: 'hit.bronze' },
+} as const;
+/** Queda (px/s) mínima para um estilhaço tilintar no chão */
+const CLINK_FROM = 160;
 
 interface Drop {
   x: number;
@@ -31,8 +39,8 @@ interface Drip {
   next: number;
   until: number;
 }
-/** Pedaço de corpo: giro atual e quanto gira por segundo (em quadros) */
-type Gib = Phaser.Physics.Arcade.Image & { key: string; turn: number; spin: number; blood: number; trail: number };
+/** Pedaço de corpo ou estilhaço (tilinta e não sangra): giro atual e quanto gira por segundo (em quadros) */
+type Gib = Phaser.Physics.Arcade.Image & { key: string; turn: number; spin: number; blood: number; trail: number; clink?: string; falling: number };
 
 /** Carne pela cor do sangue: vermelha, de larva/cuspidor ou de afogado */
 function fleshOf(color: number) {
@@ -109,16 +117,25 @@ export class Gore {
     const flesh = fleshOf(color);
     const rare = Phaser.Utils.Array.Shuffle([...RARE]);
     for (let i = 0; i < count; i++) {
-      const old = this.gibs.getChildren();
-      if (old.length >= MAX_GIBS) this.fadeOut(old[0] as Gib);
       const piece = i % 4 === 0 && rare.length ? rare.pop()! : Phaser.Utils.Array.GetRandom(COMMON);
-      const key = `gib-${flesh}-${piece}`;
-      const gib = this.gibs.create(x + Phaser.Math.Between(-10, 10), y + Phaser.Math.Between(-10, 10), effectOf(key).sheet) as Gib;
-      Object.assign(gib, { key, turn: Math.random() * 12, spin: Phaser.Math.FloatBetween(-24, 24), blood: fresh(color), trail: 0 });
-      this.pose(gib);
-      gib.body!.setSize(6, 6);
-      gib.setVelocity(Phaser.Math.Between(-320, 320), Phaser.Math.Between(-620, -180));
+      this.toss(`gib-${flesh}-${piece}`, x, y, 10, { blood: fresh(color) });
     }
+  }
+
+  /** Armadura ou sino que estoura: `count` estilhaços que voam longe, quicam e tilintam (mesmo com o sangue desligado) */
+  shatter(x: number, y: number, count: number, of: keyof typeof SHARDS) {
+    const { big, small, clink } = SHARDS[of];
+    for (let i = 0; i < count; i++) this.toss(`gib-${of}-${big[i] ?? small}`, x, y, 18, { clink });
+  }
+
+  private toss(key: string, x: number, y: number, spread: number, look: { blood?: number; clink?: string }) {
+    const old = this.gibs.getChildren();
+    if (old.length >= MAX_GIBS) this.fadeOut(old[0] as Gib);
+    const gib = this.gibs.create(x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread), effectOf(key).sheet) as Gib;
+    Object.assign(gib, { key, turn: Math.random() * 12, spin: Phaser.Math.FloatBetween(-24, 24), trail: 0, falling: 0, blood: 0, ...look });
+    this.pose(gib);
+    gib.body!.setSize(6, 6);
+    gib.setVelocity(Phaser.Math.Between(-320, 320), Phaser.Math.Between(-620, -180));
   }
 
   private pose(gib: Gib) {
@@ -177,9 +194,14 @@ export class Gore {
     for (const obj of this.gibs.getChildren()) {
       const gib = obj as Gib;
       const b = gib.body as Phaser.Physics.Arcade.Body;
-      if (b.blocked.down) gib.spin = b.velocity.x * 0.12;
+      if (b.blocked.down) {
+        gib.spin = b.velocity.x * 0.12;
+        if (gib.clink && gib.falling > CLINK_FROM) play(gib.clink, gib, { vol: Math.min(0.7, gib.falling / 900), pitch: Phaser.Math.FloatBetween(1.1, 1.7) });
+      }
+      gib.falling = b.blocked.down ? 0 : b.velocity.y;
       gib.turn += gib.spin * dt;
       this.pose(gib);
+      if (gib.clink) continue; // só carne deixa rastro
       if (Math.hypot(b.velocity.x, b.velocity.y) < 120) continue;
       gib.trail -= delta;
       if (gib.trail > 0 || this.drops.length >= MAX_DROPS) continue;

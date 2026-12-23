@@ -2,256 +2,213 @@ import Phaser from 'phaser';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
 import { play } from '../../systems/Audio';
 import { fxOf, STONE } from '../../systems/Fx';
-import { type EnemyContext } from './Enemy';
-import { FormBoss, type KnightForm, type SpecterForm } from './FormBoss';
-export { HUD_BOSS, type HudBoss } from './FormBoss';
+import { FRAME, type Script } from '../../systems/Script';
+import { Brain } from './boss/Brain';
+import type { EnemyContext } from './Enemy';
+import { FormBoss } from './FormBoss';
 
-type Attack = 'slam' | 'vomit' | 'charge' | 'summon' | 'rain';
+const { Clamp: clamp, Between: int } = Phaser.Math;
+const STATS = MONSTERS.abomination;
 
 /**
- * A Abominação, chefe da campanha. Dorme até `wake` (gatilho da arena).
- * Fase 1 (vida > 66%): pancada com onda de choque no chão, vômito de ácido em leque, investida.
- * Fase 2 (> 33%): mais rápida e invoca larvas. Fase 3: enfurecida, faz desabar pedras do teto.
- * Ao zerar a vida vira o Espectro (forma 2) e depois o Cavaleiro (forma 3), cada um com a barra cheia (FormBoss).
+ * A Abominação, chefe do Ato 1: o Cavaleiro, o corpo que cresceu dentro da armadura dele e o Espectro que estava preso na
+ * carne (FormBoss). Dorme até `wake` (gatilho da arena).
  */
 export class Abomination extends FormBoss {
-  private last: Attack | null = null;
-  private phase = 1;
-  private charging = false;
-  protected readonly bossName = MONSTERS.abomination.name;
-  protected readonly specter: SpecterForm = {
-    name: 'O ESPECTRO DA ABOMINAÇÃO',
-    anim: 'abomspecter',
-    body: [44, 80],
-    tint: 0xffffff,
-    hp: 1000,
-    damage: 30,
-    shot: MONSTER_ATTACKS.orb,
-    ringShot: { ...MONSTER_ATTACKS.orb, speed: 220 },
-    color: 0x9a6aff,
-    heat: 'hex',
-  };
-  protected readonly knight: KnightForm = {
-    name: 'O CAVALEIRO DA ABOMINAÇÃO',
-    anim: 'abomknight',
-    body: [34, 88],
-    tint: 0xffffff,
-    hp: 1300,
-    damage: 30,
-    slashDamage: 40,
-    reach: 100,
-    speed: 130,
-    wave: MONSTER_ATTACKS.shock,
-    block: 0.35,
-    // A armadura conduz o Raio, como a do Cavaleiro Caído (aqui x2)
-    weakTo: { weapon: 'lightning', mult: 2 },
-    color: 0xff5040,
-    heat: 'fire',
-    matter: 'metal',
-    guard: 'shield',
-  };
-
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
-    super(scene, x, y, 'abomination', ctx);
-    this.play('abomination-sleep');
+    super(scene, x, y, 'abomination', ctx, (boss) => new Flesh(boss));
+  }
+}
+
+type Move = 'slam' | 'vomit' | 'charge' | 'summon' | 'rain';
+/** Pés do jogador tão acima dos dela (px): está numa viga, a onda de choque não alcança */
+const HIGH = 70;
+/** Parado no mesmo lugar por este tempo (ms): o teto cai em cima */
+const CAMPING = 3600;
+
+/**
+ * O corpo original. Três humores, pela vida: no 1º, pancada com onda de choque, vômito de ácido e investida; no 2º, mais
+ * depressa e com larvas; no 3º, enfurecida, investe de uma parede à outra e faz o teto desabar.
+ */
+class Flesh extends Brain<Move> {
+  private mood = 1;
+
+  /** Quanto dura o aviso de cada golpe: encurta a cada humor */
+  private get haste() {
+    return 1 - (this.mood - 1) * 0.18;
   }
 
-  /** Morreu ou já virou outra forma: os ataques agendados da forma 1 param */
-  private get gone() {
-    return this.dead || this.form !== 1;
+  protected perform(move: Move) {
+    this.boss.face();
+    this.boss.body.setVelocityX(0);
+    return this[move]();
+  }
+  protected override settle() {
+    super.settle();
+    this.rest = [1200, 950, 700][this.mood - 1];
   }
 
-  protected onWake() {
-    this.roar();
+  protected weights() {
+    const { dx, above } = this.gap;
+    const high = above > HIGH;
+    const camp = this.camped > CAMPING;
+    return {
+      slam: high ? 0.2 : dx < 220 ? 3 : 1,
+      vomit: high ? 3 : dx < 140 ? 0.6 : 2,
+      charge: high ? 0.4 : dx > 200 ? 2.2 : 0.8,
+      summon: this.mood > 1 && this.boss.followers < 2 ? 1.2 : 0,
+      rain: camp ? 5 : this.mood > 2 ? 2.4 : 0,
+    };
   }
 
-  protected thinkBase(_t: number, delta: number) {
-    if (!this.busy) {
-      this.face();
-      // Entre os ataques, anda devagar na direção do jogador
-      const { speed } = MONSTERS.abomination;
-      const far = this.held <= 0 && Math.abs(this.player.x - this.x) > 220;
-      this.body.setVelocityX(far ? this.dir * speed * (1 + (this.phase - 1) * 0.3) : 0);
-      if (far) this.stride('abomination-walk', speed);
-      else if (this.held <= 0) this.play('abomination-idle', true);
-      this.cooldown -= delta;
-      if (this.cooldown <= 0 && !this.player.dead) this.attack(this.pick());
+  /** Entre os golpes, anda devagar na direção do jogador */
+  protected roam() {
+    const { boss } = this;
+    boss.face();
+    const far = this.gap.dx > 200 && !boss.hitWall;
+    boss.body.setVelocityX(far ? boss.dir * STATS.speed * (1 + (this.mood - 1) * 0.3) : 0);
+    if (far) boss.stride('abomination-walk', STATS.speed);
+    else boss.pose('idle');
+  }
+
+  override hurt() {
+    const mood = this.left > 2 / 3 ? 1 : this.left > 1 / 3 ? 2 : 3;
+    if (mood === this.mood) return;
+    this.stop();
+    this.mood = mood;
+    this.script.run(this.turn());
+  }
+  override get tint() {
+    return this.mood > 2 ? 0xff9090 : 0xffffff;
+  }
+
+  /** Mudou de humor: para tudo, urra e já mostra o golpe novo */
+  private *turn(): Script {
+    this.boss.bellow('roar');
+    yield 860;
+    yield* this.perform(this.mood > 2 ? 'rain' : 'summon');
+  }
+
+  // ---------- golpes ----------
+  /** Ergue o tentáculo e bate: uma onda de choque corre para cada lado (pule por cima); no 3º humor, duas vezes */
+  private *slam(): Script {
+    const { boss } = this;
+    boss.pose('raise');
+    boss.cry('windup');
+    yield 650 * this.haste;
+    for (let n = this.mood > 2 ? 2 : 1; n > 0; n--) {
+      boss.pose('slam', true);
+      boss.shake(300, 0.012);
+      play('slam.2', boss);
+      boss.cry('attack');
+      for (const side of [1, -1]) boss.ctx.combat.launch(boss, MONSTER_ATTACKS.shock, boss.x + side * 60, boss.y - 13, side > 0 ? 0 : Math.PI);
+      yield 500;
     }
-    if (this.charging) {
-      this.body.setVelocityX(this.dir * MONSTERS.abomination.charge);
-      if (this.hitWall) this.endCharge(true);
-    }
   }
 
-  private pick(): Attack {
-    const options: Attack[] = ['slam', 'vomit', 'charge'];
-    if (this.phase >= 2 && this.minions.filter((m) => m.alive).length < 3) options.push('summon');
-    if (this.phase >= 3) options.push('rain', 'rain');
-    const fresh = options.filter((a) => a !== this.last);
-    return fresh[Math.floor(Math.random() * fresh.length)];
+  /** Abre a bocarra e vomita ácido em arcos: um cai em cima do jogador, os outros antes e depois dele */
+  private *vomit(): Script {
+    const { boss } = this;
+    boss.pose('retch');
+    boss.cry('windup');
+    yield 520 * this.haste;
+    boss.face();
+    boss.pose('vomit');
+    const [x, y] = [boss.x + boss.dir * 30, boss.y - 44];
+    const to = boss.player.body.center;
+    const dx = Math.max(40, Math.abs(to.x - x));
+    const up = y - to.y;
+    // Arco que passa pelo jogador: quanto mais alto ele estiver, mais em pé
+    const over = Math.max(70, dx * 0.9);
+    const slope = (Math.max(0, up) + over) / dx;
+    const g = boss.scene.physics.world.gravity.y;
+    const speed = Math.min(1050, Math.sqrt((g * dx * dx * (1 + slope * slope)) / (2 * Math.max(40, dx * slope - up))));
+    const angle = Math.atan(slope);
+    const side = this.mood > 1 ? 3 : 2;
+    for (let i = -side; i <= side; i++)
+      boss.ctx.combat.launch(boss, MONSTER_ATTACKS.acid, x, y, boss.dir > 0 ? -angle : angle - Math.PI, speed * (1 + i * 0.2));
+    boss.cry('attack');
+    play('blast.acid.1', boss, { vol: 0.6 });
+    yield 720;
   }
 
-  private attack(kind: Attack) {
-    this.busy = true;
-    this.last = kind;
-    this.body.setVelocityX(0);
-    const t = this.scene.time;
-    const fast = 1 - (this.phase - 1) * 0.18; // fases seguintes avisam menos
-    const done = (rest: number) =>
-      t.delayedCall(rest, () => {
-        if (this.gone) return;
-        this.busy = false;
-        this.cooldown = [1300, 1000, 750][this.phase - 1];
-      });
-
-    switch (kind) {
-      // Ergue o tentáculo e bate: duas ondas de choque correm pelo chão (pule por cima)
-      case 'slam':
-        this.play('abomination-raise');
-        this.cry('windup');
-        t.delayedCall(650 * fast, () => {
-          if (this.gone) return;
-          this.play('abomination-slam');
-          this.scene.cameras.main.shake(300, 0.012);
-          play('slam.2', this);
-          this.cry('attack');
-          const y = this.y - 13;
-          this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x + 60, y, 0);
-          this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x - 60, y, Math.PI);
-          if (this.phase >= 3) {
-            // fase 3: segunda pancada, atrasada
-            t.delayedCall(500, () => {
-              if (this.gone) return;
-              play('slam.1', this);
-              this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x + 60, y, 0);
-              this.ctx.combat.launch(this, MONSTER_ATTACKS.shock, this.x - 60, y, Math.PI);
-            });
-          }
-          done(500);
-        });
-        break;
-      // Abre a bocarra e vomita ácido em leque
-      case 'vomit':
-        this.play('abomination-retch');
-        this.cry('windup');
-        t.delayedCall(500 * fast, () => {
-          if (this.gone) return;
-          this.play('abomination-vomit');
-          const n = this.phase >= 2 ? 7 : 5;
-          for (let i = 0; i < n; i++) {
-            const deg = -80 + (i * 70) / (n - 1); // de quase vertical até 10° acima do horizonte
-            const a = Phaser.Math.DegToRad(this.dir > 0 ? deg : -180 - deg);
-            this.ctx.combat.launch(this, MONSTER_ATTACKS.acid, this.x + this.dir * 30, this.y - 40, a, 300 + (i % 3) * 90);
-          }
-          this.cry('attack');
-          play('blast.acid.1', this, { vol: 0.6 });
-          done(700);
-        });
-        break;
-      // Treme vermelha e investe até bater na parede
-      case 'charge':
-        this.setTint(0xff5050);
-        this.play('abomination-brace');
-        this.cry('windup');
-        t.delayedCall(700 * fast, () => {
-          if (this.gone) return;
-          this.restoreTint();
-          this.play('abomination-charge');
-          this.charging = true;
-          this.cry('attack');
-          this.contactDamage = Math.round(MONSTERS.abomination.damage * 1.3);
-          t.delayedCall(2200, () => this.charging && !this.gone && this.endCharge(false));
-        });
-        break;
-      // Invoca larvas dos lados da arena
-      case 'summon': {
-        this.roar();
-        this.play('abomination-roar');
-        const a = this.arena;
-        if (a) {
-          for (const x of [a.x + 64, a.x + a.w - 64]) {
-            const m = this.ctx.spawn('larva', x, a.y + a.h);
-            if (m) this.minions.push(m);
-          }
-        }
-        done(900);
-        break;
+  /** Treme vermelha e investe até bater na parede; no 3º humor, volta de uma parede à outra antes de ficar tonta */
+  private *charge(): Script {
+    const { boss } = this;
+    for (let n = this.mood > 2 ? 2 : 1; n > 0; n--) {
+      boss.face();
+      boss.setTint(0xff5050);
+      boss.pose('brace');
+      boss.cry('windup');
+      yield 700 * this.haste;
+      boss.setTint(this.tint);
+      boss.pose('charge');
+      boss.cry('attack');
+      boss.contactDamage = Math.round(STATS.damage * 1.3);
+      let t = 0;
+      while (t < 2200 && !(t > 80 && boss.hitWall)) {
+        boss.body.setVelocityX(boss.dir * STATS.charge);
+        t += yield FRAME;
       }
-      // Pancada no teto: pedras desabam perto do jogador (o pó cai antes, avisando onde)
-      case 'rain': {
-        this.play('abomination-slam');
-        this.scene.cameras.main.shake(500, 0.01);
-        play('slam.1', this);
-        play('quake', this, { delay: 0.1 });
-        const a = this.arena;
-        if (a) {
-          for (let i = 0; i < 7; i++) {
-            const x = Phaser.Math.Clamp(this.player.x + Phaser.Math.Between(-240, 240), a.x + 32, a.x + a.w - 32);
-            const top = a.y + 8;
-            t.delayedCall(i * 180, () => {
-              this.dustWarning(x, top);
-              t.delayedCall(450, () => this.ctx.combat.launch(this, MONSTER_ATTACKS.rock, x, top, Math.PI / 2));
-            });
-          }
-        }
-        done(1600);
-        break;
-      }
+      boss.contactDamage = STATS.damage;
+      boss.body.setVelocityX(0);
+      if (t >= 2200) return;
+      boss.thud();
+      play('collapse', boss, { vol: 0.6 });
+      if (n > 1) yield 160;
     }
+    // Atordoada um instante: a hora de punir
+    boss.pose('stun');
+    yield 1150;
   }
 
-  private endCharge(hitWall: boolean) {
-    this.charging = false;
-    this.contactDamage = MONSTERS.abomination.damage;
-    this.body.setVelocityX(0);
-    this.play(hitWall ? 'abomination-stun' : 'abomination-idle');
-    if (hitWall) {
-      this.scene.cameras.main.shake(350, 0.014);
-      play('slam.2', this);
-      play('collapse', this, { vol: 0.6 });
-    }
-    // Atordoada um instante depois da investida: janela para punir
-    this.scene.time.delayedCall(hitWall ? 1100 : 400, () => {
-      if (this.gone) return;
-      this.busy = false;
-      this.cooldown = 600;
-    });
+  /** Invoca larvas dos dois lados da arena */
+  private *summon(): Script {
+    const { boss } = this;
+    const { x, y, w, h } = boss.arena;
+    boss.pose('roar', true);
+    boss.cry('attack');
+    boss.shake(400, 0.008);
+    for (const at of [x + 64, x + w - 64]) boss.summon('larva', at, y + h);
+    yield 900;
   }
 
-  /** Terra que escorre do teto onde a pedra vai cair */
-  private dustWarning(x: number, y: number) {
-    const fx = fxOf(this.scene);
-    this.scene.time.addEvent({
+  /** Pancada que faz o teto desabar perto do jogador (o pó cai antes, avisando onde) */
+  private *rain(): Script {
+    const { boss } = this;
+    const { x, y, w } = boss.arena;
+    this.camped = 0;
+    boss.pose('raise');
+    boss.cry('windup');
+    yield 420 * this.haste;
+    boss.pose('slam', true);
+    boss.shake(500, 0.01);
+    play('slam.1', boss);
+    play('quake', boss, { delay: 0.1 });
+    // A primeira cai em cima dele; as outras, em volta
+    const count = this.mood > 2 ? 8 : 5;
+    for (let i = 0; i < count; i++) {
+      const at = clamp(boss.player.x + (i ? int(-230, 230) : 0), x + 32, x + w - 32);
+      this.crumble(at, y + 8);
+      yield 170;
+    }
+    yield 700;
+  }
+
+  /** Terra que escorre do teto e, logo depois, a pedra */
+  private crumble(x: number, y: number) {
+    const { boss } = this;
+    const { scene, ctx } = boss;
+    const fx = fxOf(scene);
+    scene.time.addEvent({
       delay: 70,
       repeat: 5,
       callback: () => {
-        fx?.puff('p', 'dust', x + Phaser.Math.Between(-10, 10), y + 4, { vy: 44 });
-        fx?.chips(x + Phaser.Math.Between(-10, 10), y + 2, STONE, 2, { angle: Math.PI / 2, spread: 0.4, speed: [30, 110] });
+        fx?.puff('p', 'dust', x + int(-10, 10), y + 4, { vy: 44 });
+        fx?.chips(x + int(-10, 10), y + 2, STONE, 2, { angle: Math.PI / 2, spread: 0.4, speed: [30, 110] });
       },
     });
-  }
-
-  private roar() {
-    this.bellow('abomination-roar');
-  }
-
-  protected onBaseDamaged() {
-    const ratio = this.hp / this.maxHp;
-    const phase = ratio > 2 / 3 ? 1 : ratio > 1 / 3 ? 2 : 3;
-    if (phase !== this.phase) {
-      this.phase = phase;
-      this.roar();
-      if (phase === 3) this.setTint(0xff9090);
-    }
-  }
-
-  protected baseTint() {
-    if (this.phase >= 3) this.setTint(0xff9090).setTintMode(Phaser.TintModes.MULTIPLY);
-    else super.baseTint();
-  }
-
-  protected resetBase() {
-    this.charging = false;
-    this.clearTint();
+    // A pedra já solta cai mesmo que ela mude de humor; se morrer, não
+    scene.time.delayedCall(450, () => boss.alive && boss.form === 2 && ctx.combat.launch(boss, MONSTER_ATTACKS.rock, x, y, Math.PI / 2));
   }
 }

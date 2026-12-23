@@ -7,7 +7,8 @@ import { ITEMS } from '../data/items';
 import { POWERUPS } from '../data/powerups';
 import { actOf, START } from '../data/rooms';
 import { TILE } from '../data/tiles';
-import { Abomination, createEnemy, FORM, HUD_BOSS, TideMother, Enemy, type EnemyContext } from '../entities/enemies';
+import { isBoss } from '../data/bosses';
+import { createEnemy, FORM, FormBoss, HUD_BOSS, Enemy, type EnemyContext } from '../entities/enemies';
 import { applyItem, itemName, itemSound, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { PowerUp } from '../entities/PowerUp';
@@ -22,6 +23,7 @@ import { campaignArsenal, enemyId, Level } from '../systems/Level';
 import { DARKNESS, Lighting, type Lights } from '../systems/Lighting';
 import { Backdrop } from '../systems/Backdrop';
 import { Beacon } from '../systems/Beacon';
+import { Cinema } from '../systems/Cinema';
 import { PixelLight } from '../systems/PixelLight';
 import { Minimap } from '../systems/Minimap';
 import { buildRoom, fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
@@ -86,6 +88,7 @@ export class GameScene extends Phaser.Scene {
   private updateAim!: () => void;
   private enemies!: Phaser.Physics.Arcade.Group;
   private ambience!: Ambience;
+  private cinema!: Cinema;
   /** Tempo (ms) que a música ainda fica na camada de combate depois do último inimigo por perto */
   private combatMusic = 0;
 
@@ -218,7 +221,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Mecânicas de nível: tochas, portões, alavancas, runas, chaves, armas, jump pads, perigos, saída, chefe
-    let boss: Abomination | TideMother | null = null;
+    let boss: FormBoss | null = null;
     this.registry.set(HUD_BOSS, null);
     this.level = new Level(this, room, target.room, this.player, this.combat, this.fx, {
       exit: (to) => this.finishLevel(to),
@@ -260,11 +263,13 @@ export class GameScene extends Phaser.Scene {
     // Inimigos (o chefe já vencido nesta fase não volta)
     const enemies = this.physics.add.group();
     this.enemies = enemies;
+    this.cinema = new Cinema(this, this.player, this.lookUp, (ms) => this.hitstop(ms));
     const ctx: EnemyContext = {
       player: this.player,
       combat: this.combat,
       ground,
       sanctuary,
+      cinema: this.cinema,
       spawn: (kind, x, y) => addEnemy(kind, x, y),
       drop: (id, x, y) => this.addPickup(id, x, y),
     };
@@ -279,10 +284,10 @@ export class GameScene extends Phaser.Scene {
       return enemy;
     };
     for (const e of room.enemies) {
-      if ((e.kind === 'abomination' || e.kind === 'tidemother') && this.level.bossDone) continue;
+      if (isBoss(e.kind) && this.level.bossDone) continue;
       const enemy = addEnemy(e.kind, e.x, e.y);
       enemy?.once('died', () => this.level.addKill(enemyId(e)));
-      if (enemy instanceof Abomination || enemy instanceof TideMother) {
+      if (enemy instanceof FormBoss) {
         boss = enemy;
         enemy.once('died', () => {
           this.level.bossDefeated();
@@ -296,7 +301,7 @@ export class GameScene extends Phaser.Scene {
 
     // Colisões
     this.player.collideGround(ground);
-    this.physics.add.collider(enemies, ground);
+    this.physics.add.collider(enemies, ground, undefined, (e, t) => !(e as Enemy).floats || (t as Phaser.Tilemaps.Tile).index !== TILE.BEAM);
     this.physics.add.overlap(this.player, enemies, (_p, e) => {
       const enemy = e as Enemy;
       if (enemy.alive && enemy.contactDamage > 0) this.player.contactHit(enemy.x, enemy.contactDamage);
@@ -358,6 +363,7 @@ export class GameScene extends Phaser.Scene {
     this.player.update(this.controls.read(this.player), delta);
     this.level.update(delta);
     this.combat.update();
+    this.cinema.update(delta);
     this.updateAim();
     this.minimap.update(delta, this.player, [{ x: this.player.x, y: this.player.y, color: 0xffcd75, me: true }]);
     this.updateMusic(delta);
@@ -424,7 +430,6 @@ export class GameScene extends Phaser.Scene {
     play('save');
   }
 
-  /** Pausa só a física por `ms` (animações e efeitos seguem): dá peso aos golpes */
   /**
    * Alavanca/olho rúnico abriu algo: se estiver fora da tela, o jogo congela, a câmera vai até lá, mostra
    * abrindo (com luz no lugar) e volta ao jogador. Na tela, só abre.
@@ -461,9 +466,7 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-
-
-
+  /** Pausa só a física por `ms` (animações e efeitos seguem): dá peso aos golpes */
   private hitstop(ms: number) {
     const world = this.physics.world;
     if (world.isPaused || this.transitioning || this.revealing) return;

@@ -548,6 +548,42 @@ export function scale(m, k) {
   return m;
 }
 
+/**
+ * Achata ou estica o modelo inteiro em volta de (ox, oy): `k` = [x, y, z]. Cada peça guarda os próprios eixos, só com as
+ * medidas ajustadas; membros (cones) mudam de lugar sem afinar. A pintura acompanha a forma.
+ */
+export function squash(m, k, [ox, oy]) {
+  const go = (p) => [ox + (p[0] - ox) * k[0], oy + (p[1] - oy) * k[1], p[2] * k[2]];
+  const back = (p) => [ox + (p[0] - ox) / k[0], oy + (p[1] - oy) / k[1], p[2] / k[2]];
+  for (const g of m.groups) {
+    const { paint } = g;
+    if (paint) g.paint = (p, n) => paint(back(p), n);
+    for (const p of g.prims) {
+      p.c = go(p.c);
+      if (p.a) {
+        p.a = go(p.a);
+        p.b = go(p.b);
+        p.c = V.mix(p.a, p.b, 0.5);
+        p.br = V.len(V.sub(p.b, p.a)) / 2 + Math.max(...p.d);
+        continue;
+      }
+      // Quanto cada eixo da peça muda, pelo rumo dele no mundo
+      const f = [0, 1, 2].map((i) => Math.hypot(k[0] * p.R[i], k[1] * p.R[3 + i], k[2] * p.R[6 + i]));
+      const [a, b, c, e] = p.d;
+      if (p.t === ELL || p.t === BOX) p.d = [a * f[0], b * f[1], c * f[2], e];
+      else if (p.t === CYL) p.d = [(a * (f[0] + f[2])) / 2, b * f[1], c, e];
+      else if (p.t === TOR) p.d = [(a * (f[0] + f[2])) / 2, b, c, e];
+      else {
+        p.q = p.q.map(([x, y]) => [x * f[0], y * f[1]]);
+        p.d = [a * f[2], Math.min(b, a * f[2]), Math.min(c, a * f[2] * 0.6), Math.max(0.5, ...p.q.map((q) => Math.abs(q[1])))];
+      }
+      p.br *= Math.max(...f);
+    }
+  }
+  for (const s of m.spots) s.p = go(s.p);
+  return m;
+}
+
 /** Empurra o modelo inteiro (dx, dy) px */
 export function move(m, dx, dy) {
   const shift = (p) => [p[0] + dx, p[1] + dy, p[2]];

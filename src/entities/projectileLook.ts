@@ -140,6 +140,7 @@ const STYLES: Record<string, Style> = {
   acid: { heat: ['acid'], glow: [16, 0.24], light: 25, trail: TRAILS.drip },
   rock: { heat: ['steel'], trail: TRAILS.grit },
   shock: { heat: ['fire'], glow: [38, 0.3], light: 60, trail: TRAILS.embers },
+  crescent: { heat: ['fire'], glow: [34, 0.3], light: 55, trail: TRAILS.embers },
   spine: { heat: ['coral'], glow: [10, 0.16], light: 16 },
   shriek: { heat: ['tide'], glow: [26, 0.2], light: 30 },
   wave: { heat: ['tide'], glow: [38, 0.28], light: 60, trail: TRAILS.spray },

@@ -1,5 +1,6 @@
-// A Mãe das Marés em volume, nas três formas: a rainha afogada sobre tentáculos (forma 1), o Lamento, noiva que o mar
-// não devolveu (forma 2), e a Carapaça, caranguejo ermitão que mora num sino de igreja (forma 3).
+// A Mãe das Marés em volume, nas três formas, na ordem da luta: a Carapaça, caranguejo ermitão que mora num sino de igreja
+// (forma 1); a rainha afogada sobre tentáculos, que nasce de dentro do sino (forma 2); e o Lamento, noiva que o mar não
+// devolveu (forma 3). As passagens de uma para a outra ficam em molt.mjs.
 // Cada função devolve { w, h, ox, oy, m } de UM quadro: modelo, tamanho e ponto de apoio (pés).
 import { V, model, mv, rotM } from './sculpt.mjs';
 import { mat } from './develop.mjs';
@@ -7,9 +8,10 @@ import { cols, ik } from './limbs.mjs';
 import { face, facing, fang, H, hand, K, limb, n3, onBall, ordem, preso, S, su, TAU, veia, volta } from './anatomy.mjs';
 import { afogada, AFOGADO, casco, CASCO, craca, fio, galho, manchada, pinca, sino } from './sea.mjs';
 
-// ---------- forma 1: a rainha afogada ----------
-const MARE = {
+// ---------- forma 2: a rainha afogada ----------
+export const MARE = {
   ...AFOGADO,
+  ...CASCO, // o alto do sino que ficou nas costas dela
   ova: mat(0x2c9a98, { shadow: 0x0a2e50, light: 0xc8fff2, spec: 0.9, gloss: 10 }),
   ova2: mat(0x124a5a, { shadow: 0x081c38, light: 0x6fe0d8, spec: 0.5 }),
   ova3: mat(0x6fe8d8, { glow: true, shadow: 0x147a80, light: 0xf0fffb }),
@@ -26,14 +28,14 @@ const MARE = {
   concha: mat(0xc49a80, { shadow: 0x34183a, spec: 0.35 }),
   concha2: mat(0x8c5c5c, { shadow: 0x28103a }),
 };
-const QUEEN = { w: 192, h: 150, ox: 96, oy: 140 };
-const YAW = -30;
+export const QUEEN = { w: 192, h: 150, ox: 96, oy: 140 };
+export const YAW = -30;
 
 /**
  * Tentáculo que sai da cintura no rumo `a` (radianos), arrasta no chão e enrola a ponta. `alt` = altura da raiz;
  * `lift` = quanto o meio sai do chão; `dx` = passo; `up` = quanto a ponta sobe (0 a 1).
  */
-function tentaculo(m, tela, { a, r0 = 13, alt = 30, len = 44, raio = 8.6, onda = 0, curl = 1, lift = 0, dx = 0, up = 0, achata = 0.8 }) {
+export function tentaculo(m, tela, { a, r0 = 13, alt = 30, len = 44, raio = 8.6, onda = 0, curl = 1, lift = 0, dx = 0, up = 0, achata = 0.8 }) {
   const [c, s] = [K(a), S(a)];
   const N = 24;
   const r = (t) => raio * (1 - t) ** 0.85 + 0.8;
@@ -85,9 +87,10 @@ function tentaculo(m, tela, { a, r0 = 13, alt = 30, len = 44, raio = 8.6, onda =
 
 /**
  * `an` = fase do balanço; `spin` = giro dos tentáculos; `step` = passada (0 a 1); `mouth` = boca; `eyes` = 1 abertos;
- * `nod` = cabeça para baixo (graus); `blow` = cabelo jogado para trás (0 a 1); `handN`/`handF` = mãos no chão do modelo.
+ * `nod` = cabeça para baixo (graus); `blow` = cabelo jogado para trás (0 a 1); `handN`/`handF` = mãos no chão do modelo;
+ * `arms` = tamanho da roda de tentáculos; `frame` = quadro em que ela é posta (o dela, ou o das passagens).
  */
-function queen({
+export function queen({
   an = 0,
   lean = 4,
   rise = 0,
@@ -101,11 +104,13 @@ function queen({
   up = 0,
   curl = 0.3,
   glow = 1,
+  arms = 1,
   handN,
   handF,
+  frame = QUEEN,
 }) {
   const m = model();
-  m.push(rotM(0, YAW, 0), [QUEEN.ox, QUEEN.oy, 0]);
+  m.push(rotM(0, YAW, 0), [frame.ox, frame.oy, 0]);
   const tela = (v) => mv(rotM(0, -YAW, 0), v);
   const P = [0, -36 - rise, 0];
   const R = rotM(0, 0, lean);
@@ -118,7 +123,7 @@ function queen({
     tentaculo(m, tela, {
       a,
       alt: 27 + rise,
-      len: 40 + S(a * 2 + 1) * 7,
+      len: (40 + S(a * 2 + 1) * 7) * arms,
       raio: 8.6 + S(a * 3) * 0.8,
       onda: an + a * 3,
       curl: 0.92 + S(a * 2 + an) * 0.14,
@@ -151,6 +156,11 @@ function queen({
     if (i % 3 !== 1) m.part('tinta', {}, (g) => g.ball(V.add(p, V.mul(n, r * 1.02)), r * 0.4)); // o embrião
     if (glow && i % 2) m.spot(V.add(p, V.add(V.mul(n, r), [-r * 0.4, -r * 0.55, r * 0.4])), 0xe8fffa);
   }
+
+  // ---- o alto do sino da Carapaça, ainda agarrado nas costas ----
+  m.push(rotM(30, 0, -48), [-20, -19, 0]);
+  sino(m, 1.06, 0, { parte: 'cima', trave: false });
+  m.pop();
 
   // recife que cresce nas costas dela
   for (const [x, y, z, len, seed] of [
@@ -346,9 +356,9 @@ function queen({
   braco(-1, handF, [-0.6, 0.5, -0.8]);
   braco(1, handN, [-0.8, 0.5, 0.8]);
   m.pop();
-  return { ...QUEEN, m };
+  return { ...frame, m };
 }
-const RAINHA = {
+export const RAINHA = {
   idle(f) {
     const a = f * TAU;
     return {
@@ -458,8 +468,8 @@ const RAINHA = {
   },
 };
 
-// ---------- forma 2: o Lamento "Noiva afogada" ----------
-const LAMENTO = {
+// ---------- forma 3: o Lamento "Noiva afogada" ----------
+export const LAMENTO = {
   ...AFOGADO,
   pele: mat(0xa3b5a6, { shadow: 0x182448, cool: 0.55, spec: 0.16, light: 0xe8fff0 }),
   pele2: mat(0x71908e, { shadow: 0x141e40, cool: 0.55 }),
@@ -478,7 +488,7 @@ const LAMENTO = {
   alga: mat(0x4a6638, { shadow: 0x0c1c28 }),
   perola: mat(0xd6e4dc, { spec: 1, gloss: 12, shadow: 0x34406c }),
 };
-const BRIDE = { w: 164, h: 170, ox: 82, oy: 152 };
+export const BRIDE = { w: 164, h: 170, ox: 82, oy: 152 };
 /** Buquê de ouriços: `p` = mão, `dir` = para onde abre, `viva` = espinhos acesos (0 a 1) */
 function buque(m, p, dir, viva, an) {
   const d = V.norm(dir);
@@ -524,7 +534,7 @@ function buque(m, p, dir, viva, an) {
  * `an` = fase do balanço; `lean` = graus para a frente; `trail` = quanto a saia e o véu ficam para trás (mergulho);
  * `cast` = buquê aceso (0 a 1); `handN` (buquê) e `handF` = mãos a partir da cintura; `aim` = rumo do buquê.
  */
-function bride({ an = 0, lean = 5, rise = 0, mouth = 0.25, nod = 0, trail = 0, cast = 0, handN, handF, aim = [0.7, -0.7, 0.3] }) {
+export function bride({ an = 0, lean = 5, rise = 0, mouth = 0.25, nod = 0, trail = 0, cast = 0, handN, handF, aim = [0.7, -0.7, 0.3] }) {
   const m = model();
   m.push(rotM(0, YAW, 0), [BRIDE.ox, BRIDE.oy, 0]);
   const P = [0, -62 - rise + S(an) * 1.6, 0];
@@ -732,7 +742,7 @@ function bride({ an = 0, lean = 5, rise = 0, mouth = 0.25, nod = 0, trail = 0, c
   m.pop();
   return { ...BRIDE, m };
 }
-const NOIVA = {
+export const NOIVA = {
   float(f) {
     const a = f * TAU;
     return {
@@ -773,15 +783,18 @@ const NOIVA = {
   }),
 };
 
-// ---------- forma 3: a Carapaça "Ermitã do sino" ----------
-const CARAPACA = { ...AFOGADO, ...CASCO };
-const HERMIT = { w: 236, h: 146, ox: 118, oy: 136 };
+// ---------- forma 1: a Carapaça "Ermitã do sino" ----------
+export const CARAPACA = { ...AFOGADO, ...CASCO };
+export const HERMIT = { w: 236, h: 146, ox: 118, oy: 136 };
+/** Giro da Carapaça para quem olha */
+export const HYAW = -26;
 /**
  * `tilt` = inclinação do sino (graus; 0 = boca para baixo) e `bell` = centro dele; `out` = quanto o caranguejo sai do sino
  * (0 escondido, 1 todo para fora); `claw` = pulso da pinça grande, `aim` = rumo dela na tela (graus), `open` = abertura;
- * `legs` = [passo, altura] de cada uma das 6 patas; `rise` = altura do corpo; `mouth`/`eyes` = rosto do casco.
+ * `legs` = [passo, altura] de cada uma das 6 patas; `rise` = altura do corpo; `mouth`/`eyes` = rosto do casco;
+ * `tuck` = patas recolhidas (de 0,9 em diante só se vê o sino, com a pinça de porta); `racha` = rachaduras acesas no sino.
  */
-function hermit({
+export function hermit({
   an = 0,
   tilt = -44,
   bell = [-16, -52, 0],
@@ -797,10 +810,12 @@ function hermit({
   eyes = 1,
   stalk = 0,
   tuck = 0,
+  racha = 0,
+  frame = HERMIT,
 }) {
   const m = model();
-  m.push(rotM(0, -26, 0), [HERMIT.ox, HERMIT.oy, 0]);
-  const tela = (v) => mv(rotM(0, 26, 0), v);
+  m.push(rotM(0, HYAW, 0), [frame.ox, frame.oy, 0]);
+  const tela = (v) => mv(rotM(0, -HYAW, 0), v);
   const C = [8 + out * 15, -31 - rise, 0]; // centro do corpo do caranguejo
   const R = rotM(0, 0, lean);
   const at = (p) => V.add(mv(R, p), C);
@@ -953,7 +968,8 @@ function hermit({
 
   // ---- o sino ----
   m.push(rotM(0, 0, tilt), bell);
-  sino(m);
+  sino(m, 1, -58, { racha });
+  if (!fora) porta(m, eyes);
   for (let i = 0; i < 10; i++) {
     const [p, n] = onBall([0, -4, 0], [20.4, 26, 20.4], [H(i, 61) * 2 - 1, H(i, 62) * 1.7 - 1, H(i, 63) * 1.4 - 0.2]);
     craca(m, p, n, 1.6 + H(i, 64) * 1.7);
@@ -977,10 +993,44 @@ function hermit({
     if (p[1] < -3) m.part('ferro', {}, (g) => g.ring(p, i % 2 ? [1, 0, 0.3] : [0.2, 0, 1], 1.9, 0.75));
   }
   m.pop();
-  return { ...HERMIT, m };
+  return { ...frame, m };
 }
+/** Fechada, como todo ermitão: a pinça grande e as patas dobradas tapam a boca do sino */
+function porta(m, eyes) {
+  const tinta = preso(m, [0, 14, 0], casco);
+  m.part('casca', { k: 1.6, bump: [0.5, 0.35], paint: tinta }, (g) => g.ball([5, 15, 6], [14, 7, 11]).ball([-9, 14, -6], [11, 6.4, 12]));
+  for (let i = 0; i < 4; i++) {
+    const z = -15 + i * 6;
+    m.part(i % 2 ? 'casca3' : 'casca', { k: 0.5, bump: [0.3, 0.5], paint: tinta }, (g) =>
+      limb(g, [[-17, 13, z], [-13, 21.5, z * 0.8], [-3, 21.4, z * 0.5]], [3.2, 1.6], 6),
+    );
+  }
+  for (let i = 0; i < 4; i++) fang(m, 'dente', [-1 + i * 5, 18.6, 14 - i * 1.6], [0.6 + i * 5, 23.6, 12 - i * 1.6], 1.5, 'casca3');
+  if (eyes > 0.3) m.part('luz', {}, (g) => g.ball([-1, 21.6, -3], [2.6, 2 * eyes, 2.6]).ball([9, 21, -6], [2.6, 2 * eyes, 2.6]));
+}
+/** Contorno do sino visto de lado: beira da boca, bojo, coroa e a travessa */
+const CONTORNO = [
+  [31, 26.6],
+  [30.6, 21],
+  [22, 6],
+  [14, -34],
+  [12, -46.6],
+];
+/** Quanto o sino, inclinado em `tilt` graus, desce abaixo do próprio centro (para encostar no chão) */
+export const pousa = (tilt) => {
+  const [c, s] = [K((tilt * Math.PI) / 180), S((tilt * Math.PI) / 180)];
+  return Math.max(...CONTORNO.flatMap(([x, y]) => [x * s + y * c, -x * s + y * c]));
+};
+/** Centro do sino apoiado só na beira de um lado, balançando sem escorregar */
+const balanca = (tilt) => {
+  const [c, s] = [K((tilt * Math.PI) / 180), S((tilt * Math.PI) / 180)];
+  const lado = tilt < 0 ? -1 : 1;
+  return [lado * 31 - (lado * 31 * c - 26.6 * s), -(lado * 31 * s + 26.6 * c), 0];
+};
+/** Recolhida no sino: nada dela aparece fora da boca */
+export const FECHADA = { tuck: 1, out: -0.42, claw: [20, -30, 16], stalk: -1 };
 /** Patas: as seis no chão */
-const PATAS = [
+export const PATAS = [
   [0, 0],
   [0, 0],
   [0, 0],
@@ -988,7 +1038,7 @@ const PATAS = [
   [0, 0],
   [0, 0],
 ];
-const ERMITA = {
+export const ERMITA = {
   walk(f) {
     const a = f * TAU;
     // trípode: três patas empurram enquanto as outras três voltam pelo ar
@@ -1158,7 +1208,7 @@ const ERMITA = {
   /** O sino bate no chão (0) e ela torna a sair (1) */
   land(i) {
     return [
-      { an: 2, legs: PATAS, tuck: 1, out: -0.42, rise: 4, bell: [0, -29, 0], tilt: 0, claw: [20, -30, 16], eyes: 0, stalk: -1 },
+      { ...FECHADA, an: 2, legs: PATAS, bell: [0, -27, 0], tilt: 0, eyes: 0 },
       {
         an: 3,
         legs: PATAS,
@@ -1200,6 +1250,44 @@ const ERMITA = {
       },
       { an: 3, legs: PATAS, out: 0.7, rise: -3, lean: 9, bell: [-13, -52, 0], tilt: -54, claw: [56, -27, 17], aim: 18, open: 0.1, mouth: 0.4 },
     ][i];
+  },
+  /** Dormindo antes da luta: um sino no fundo da água, a beira enterrada, só as algas se mexem */
+  sleep: (f) => ({ ...FECHADA, an: f * TAU, legs: PATAS, bell: [0, -25, 0], tilt: 3, eyes: 0 }),
+  /** A beira se ergue e os olhos acendem no escuro (0); as patas saem e firmam (1) */
+  wake(i) {
+    return [
+      { ...FECHADA, an: 1, legs: PATAS, bell: V.add(balanca(-17), [0, 1, 0]), tilt: -17, eyes: 1 },
+      { an: 2, legs: PATAS, tuck: 0.4, out: 0, rise: -6, bell: [-11, -41, 0], tilt: -26, claw: [42, -22, 20], aim: 20, open: 0.1, small: [30, -20, -18], stalk: -0.2, mouth: 0.3 },
+    ][i];
+  },
+  /** Fechada, rolando para a frente (uma volta em 8 quadros) */
+  roll(f) {
+    const tilt = f * 360;
+    return { ...FECHADA, an: f * TAU * 2, legs: PATAS, bell: [0, -pousa(tilt), 0], tilt, eyes: 1 };
+  },
+  /** Tonta: o sino tombado de lado, as patas frouxas, a pinça no chão */
+  stun(i) {
+    return {
+      an: i * 2.4,
+      legs: PATAS.map((_, j) => [[13, 4, -7][j % 3] + (j < 3 ? 3 : 0), 0]),
+      out: 0.9,
+      rise: -10 - i,
+      lean: 15 + i * 2,
+      bell: [-17, -39 + i, 0],
+      tilt: -74 - i * 3,
+      claw: [58, -17, 24],
+      aim: 8,
+      open: 0.35 + i * 0.15,
+      small: [44, -12, -26],
+      mouth: 0.5 + i * 0.2,
+      eyes: 0.35,
+      stalk: -0.6 - i * 0.2,
+    };
+  },
+  /** Dobra: fechada no chão, balança de um lado (0) para o outro (1) como sino de torre */
+  toll(i) {
+    const tilt = i ? 24 : -24;
+    return { ...FECHADA, an: 1 + i * 2.6, legs: PATAS, bell: balanca(tilt), tilt, eyes: 1 };
   },
   roar(i) {
     return {
@@ -1246,6 +1334,11 @@ export const TIDE_MOTHER = {
       ...ordem(hermit, ERMITA.land, 2),
       ...ordem(hermit, ERMITA.wave, 2),
       ...ordem(hermit, ERMITA.roar, 2),
+      ...volta(hermit, ERMITA.sleep, 4),
+      ...ordem(hermit, ERMITA.wake, 2),
+      ...volta(hermit, ERMITA.roll, 8),
+      ...ordem(hermit, ERMITA.stun, 2),
+      ...ordem(hermit, ERMITA.toll, 2),
     ],
   },
 };

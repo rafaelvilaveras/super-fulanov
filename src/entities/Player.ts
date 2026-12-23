@@ -443,6 +443,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.emit('launch');
   }
 
+  /** Empurrão sem dano (a onda do chefe trocando de forma): voa em arco livre até tocar o chão */
+  shove(vx: number, vy: number) {
+    if (this.dead || this.ghost) return;
+    this.setCrouch(false);
+    this.body.setVelocity(vx, vy);
+    this.isJumping = false;
+    this.flying = true;
+  }
+
   /** Pisou em espinhos: dano e um pulo para cima (com a invencibilidade normal de contato) */
   spikeHit(damage: number) {
     return this.takeHit({ damage, kx: this.body.velocity.x * 0.3, ky: -PLAYER.knockbackY * 1.3, attacker: null, weapon: 'contact' });

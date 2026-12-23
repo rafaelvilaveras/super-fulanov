@@ -4,7 +4,6 @@ import { POWERS } from '../data/items';
 import { weaponTexture } from '../art/sprites';
 import { SLOT_ORDER, slotRank, weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { UI_CLICK } from '../systems/Input';
-import { HUD_BOSS, type HudBoss } from '../entities/enemies/Abomination';
 import { getMinimap } from '../systems/Minimap';
 import { getSetting, MINIMAP_MODES, setSetting, type MinimapMode } from '../systems/Settings';
 import { fixedCamera } from '../systems/View';
@@ -19,6 +18,7 @@ import {
   type HudPowers,
   type HudVitals,
 } from '../ui/hud';
+import { BossHud } from '../ui/bossHud';
 import { TEXT_STYLE } from '../ui/Menu';
 import { isTyping } from '../ui/typing';
 
@@ -74,8 +74,9 @@ export class UIScene extends Phaser.Scene {
   private toastTitle!: Phaser.GameObjects.Text;
   private toastHint!: Phaser.GameObjects.Text;
   private toastTimer?: Phaser.Time.TimerEvent;
-  private bossBar!: Phaser.GameObjects.Graphics;
-  private bossName!: Phaser.GameObjects.Text;
+  private boss!: BossHud;
+  /** O que some durante as cenas dos chefes */
+  private hud!: Phaser.GameObjects.Layer;
   private miniFrame!: Phaser.GameObjects.Graphics;
   private mini!: Phaser.GameObjects.Image;
   private full!: Phaser.GameObjects.Container;
@@ -101,6 +102,8 @@ export class UIScene extends Phaser.Scene {
     this.mapOpen = false;
     fixedCamera(this);
     const small = { ...TEXT_STYLE, fontSize: '8px' };
+    this.boss = new BossHud(this);
+    this.hud = this.add.layer();
 
     this.bars = this.add.graphics();
     this.hpText = this.add.text(8 + BAR_W + 4, 4, '', small);
@@ -135,6 +138,7 @@ export class UIScene extends Phaser.Scene {
         this.miniMode = MINIMAP_MODES[(MINIMAP_MODES.indexOf(this.miniMode) + 1) % MINIMAP_MODES.length];
         setSetting('minimap', this.miniMode);
       });
+    this.hud.add([this.bars, this.hpText, this.armorText, this.weaponText, this.strip, this.matchText, this.feedText, this.powersText, this.pop, this.miniFrame, this.mini, this.miniBtn]);
     this.fullFrame = this.add.graphics();
     this.fullMap = this.add.image(0, 0, 'pixel').setOrigin(0);
     this.full = this.add
@@ -162,7 +166,6 @@ export class UIScene extends Phaser.Scene {
       [HUD_ARSENAL]: () => this.drawArsenal(),
       [HUD_POWERS]: () => this.drawPowers(),
       [HUD_MATCH]: () => this.drawMatch(),
-      [HUD_BOSS]: () => this.drawBoss(),
     };
     const onData = (_parent: unknown, key: string) => draws[key]?.();
     const onFeed = (text: string) => this.feed.push({ text, until: this.time.now + 5000 });
@@ -175,27 +178,7 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off(FEED, onFeed);
       this.game.events.off(TOAST, onToast);
     });
-    // Barra do chefe: topo, no meio
-    this.bossBar = this.add.graphics();
-    this.bossName = this.add.text(UI_WIDTH / 2, 16, '', { ...small, color: '#e0646a' }).setOrigin(0.5, 0);
     for (const draw of Object.values(draws)) draw();
-  }
-
-  private drawBoss() {
-    const b = this.registry.get(HUD_BOSS) as HudBoss | null | undefined;
-    const g = this.bossBar.clear();
-    this.bossName.setVisible(!!b);
-    if (!b) return;
-    this.bossName.setText(b.name);
-    const w = 160;
-    const x = (UI_WIDTH - w) / 2;
-    const y = 27;
-    g.fillStyle(0x000000, 0.7).fillRect(x - 1, y - 1, w + 2, 6);
-    g.fillStyle(COLORS.barEmpty).fillRect(x, y, w, 4);
-    g.fillStyle(0xa8323a).fillRect(x, y, (w * b.hp) / b.max, 4);
-    g.fillStyle(0xe0646a).fillRect(x, y, (w * b.hp) / b.max, 1);
-    // marcas das fases (2/3 e 1/3)
-    g.fillStyle(0x000000, 0.8).fillRect(x + w / 3, y, 1, 4).fillRect(x + (2 * w) / 3, y, 1, 4);
   }
 
   update(_time: number, delta: number) {
@@ -212,6 +195,8 @@ export class UIScene extends Phaser.Scene {
     this.feedText.setText(this.feed.map((f) => f.text).join('\n'));
     this.board.setVisible(this.tab.isDown && !!this.registry.get(HUD_MATCH));
     this.drawMinimap();
+    this.boss.update(delta);
+    this.hud.setAlpha(1 - this.boss.closed);
   }
 
   private drawMinimap() {

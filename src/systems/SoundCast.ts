@@ -15,8 +15,8 @@ const KIT: Partial<Record<MonsterKind, string[]>> = {
   sentry: ['gun.mg.0', 'case.brass'],
   herald: ['gun.rocket.0', 'fly.rocket.0'],
   jelly: ['buildup', 'discharge'],
-  abomination: ['beast.abomspecter', 'beast.abomknight', 'slam', 'quake', 'omen.pulse', 'near.acid'],
-  tidemother: ['beast.tidelament', 'beast.tidecarapace', 'slam', 'near.current', 'vent'],
+  abomination: ['beast.abomknight', 'beast.abomspecter', 'slam', 'quake', 'buildup', 'discharge', 'blast.hex', 'bounce.steel'],
+  tidemother: ['beast.tidecarapace', 'beast.tidelament', 'slam', 'near.current', 'vent', 'buildup', 'discharge'],
 };
 /** Voo, quique e cápsula de cada arma */
 const GUN_KIT: Partial<Record<WeaponId, (lv: number) => string[]>> = {

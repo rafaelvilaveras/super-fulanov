@@ -12,6 +12,7 @@ import { FIGHTERS, TEAM_SUFFIXES } from './fighters.mjs';
 import { ANGLES, BODY, bodyBuffer, farArm, gunIcon, gunLayer, holdFor, HOLDS, muzzleOf, nearArm, shoulders, suitBuffer } from './figures.mjs';
 import { gun, GUN_FOREND, GUN_IDS, GUN_MATS } from './guns.mjs';
 import { magic, MAGIC_FOREND, MAGIC_IDS, MAGIC_MATS } from './magic.mjs';
+import { MOLTS } from './molt.mjs';
 import { MARINE_FOREND, MARINE_IDS, MARINE_MATS, marineGun } from './marine.mjs';
 import { relic } from './relics.mjs';
 import { move, render } from './sculpt.mjs';
@@ -39,7 +40,7 @@ export const ARSENALS = {
   magic: { ids: MAGIC_IDS, mats: MAGIC_MATS, forend: MAGIC_FOREND, draw: (id, t) => (m, pivot, ang) => magic(m, id, t, pivot, ang) },
   marine: { ids: MARINE_IDS, mats: MARINE_MATS, forend: MARINE_FOREND, draw: (id, t) => (m, pivot, ang) => marineGun(m, id, t, pivot, ang) },
 };
-export const MONSTERS = { ...BEASTS, ...UNDEAD, ...ABOMINATION, ...TIDE_BEASTS, ...TIDE_MOTHER };
+export const MONSTERS = { ...BEASTS, ...UNDEAD, ...ABOMINATION, ...TIDE_BEASTS, ...TIDE_MOTHER, ...MOLTS };
 export const FRAMES = POSES.length;
 export const AIMS = ANGLES.length;
 
@@ -82,8 +83,8 @@ export function suit(shape) {
 /** Um quadro de inimigo, com a mesma folga dos dois lados do ponto de apoio (vira para a esquerda sem sair do lugar) */
 export function monster(kind, i) {
   const { mats, frames } = MONSTERS[kind];
-  const { m, w, h, ox, oy, dx = 0, dy = 0 } = frames[i]();
-  const f = checkMargins(toFrame({ ...develop(render(move(m, dx, dy), w, h), mats), w, h, ox, oy }), `${kind}, quadro ${i}`);
+  const { m, w, h, ox, oy, dx = 0, dy = 0, after = (f) => f } = frames[i]();
+  const f = checkMargins(after(toFrame({ ...develop(render(move(m, dx, dy), w, h), mats), w, h, ox, oy })), `${kind}, quadro ${i}`);
   const r = Math.max(ox, w - ox);
   return crop(f, [ox - r, 0, ox + r, h]);
 }

@@ -14,7 +14,7 @@ export const MONSTERS = {
   carcass: { name: 'Carcaça Alada', hp: 45, damage: 20, speed: 70, dive: 440, sight: 320, body: [28, 20], color: 0xa39a82, blood: 0x6a1a18 },
   /** Pesado: prepara uma investida; bate na parede e fica tonto */
   brute: { name: 'Brutamontes', hp: 320, damage: 40, speed: 45, charge: 440, sight: 340, stun: 1300, body: [40, 56], color: 0x9a5a5a, blood: 0x8a1018 },
-  /** Chefe da campanha */
+  /** Corpo original do chefe do Ato 1 (as outras formas: data/bosses.ts) */
   abomination: { name: 'A ABOMINAÇÃO', hp: 1600, damage: 35, speed: 60, charge: 520, body: [96, 84], color: 0x9a5a5a, blood: 0x8a1018 },
   // Mortos armados: param a uma distância (keep), miram (windup) e atiram (burst tiros a cada interval).
   // Derrubam munição da arma deles ao morrer (drop: id do item em data/items.ts).
@@ -42,8 +42,8 @@ export const MONSTERS = {
   banshee: { name: 'Carpideira Afogada', hp: 130, damage: 12, speed: 90, sight: 520, windup: 600, cooldown: 2700, body: [22, 40], color: 0x9ab0b8, blood: 0x3a4a5a, drop: 'd-plasma', dropChance: 0.5 },
   /** Grande; no escuro só se vê a isca; mordida pesada */
   angler: { name: 'Pescador Abissal', hp: 420, damage: 28, speed: 60, sight: 420, reach: 70, windup: 500, bite: 42, cooldown: 1500, body: [40, 40], color: 0x2a3440, blood: 0x5a1a10, drop: 'health50', dropChance: 0.6 },
-  /** Mãe das Marés, chefe do Ato 2: ondas, leque de espinhos, redemoinho que puxa, afogados (f2), gêiseres (f3) */
-  tidemother: { name: 'A MÃE DAS MARÉS', hp: 2400, damage: 32, speed: 55, pull: 260, body: [96, 92], color: 0x8a9a84, blood: 0x2a5a5a },
+  /** Corpo original do chefe do Ato 2: ondas, leque de espinhos, redemoinho que puxa, afogados e gêiseres (data/bosses.ts) */
+  tidemother: { name: 'A MÃE DAS MARÉS', hp: 2300, damage: 32, speed: 55, pull: 260, body: [96, 92], color: 0x8a9a84, blood: 0x2a5a5a },
   /** Voa e lança orbes arcanos que seguem reto */
   wraith: { name: 'Espectro', hp: 110, damage: 18, speed: 110, sight: 520, windup: 450, cooldown: 2100, body: [24, 36], color: 0x9a6aff, blood: 0x3a2a4a, drop: 'd-plasma' },
 } as const;
@@ -92,6 +92,11 @@ export const MONSTER_ATTACKS = {
   shock: attack('shock', {
     kind: 'projectile', damage: 30, knockback: 1, color: 0xff8a2e,
     texture: 'shock', speed: 360, lifetime: 2600, hitbox: 26,
+  }),
+  /** Meia-lua de fogo que o Cavaleiro da Abominação lança com a espada */
+  crescent: attack('crescent', {
+    kind: 'projectile', damage: 20, knockback: 0.9, color: 0xff8a2e,
+    texture: 'crescent', speed: 400, lifetime: 2600, hitbox: 22,
   }),
   /** Pedra que desaba do teto (fase 3 da Abominação) */
   rock: attack('rock', {

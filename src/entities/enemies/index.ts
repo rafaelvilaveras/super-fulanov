@@ -38,7 +38,5 @@ export function createEnemy(kind: string, scene: Phaser.Scene, x: number, y: num
   return ENEMIES[kind as MonsterKind]?.(scene, x, y, ctx) ?? null;
 }
 
-export { TideMother } from './TideMother';
-export { Abomination } from './Abomination';
-export { FORM, HUD_BOSS, type HudBoss } from './FormBoss';
+export { FORM, FormBoss, HUD_BOSS, type HudBoss } from './FormBoss';
 export { Enemy, type EnemyContext } from './Enemy';

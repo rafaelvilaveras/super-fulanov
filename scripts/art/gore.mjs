@@ -67,6 +67,69 @@ const PIECES = {
   },
 };
 
+// ---------- estilhaços: a armadura do Cavaleiro e o sino da Carapaça ----------
+const HARD = {
+  aco: mat(0x545b6a, { spec: 0.6, gloss: 13, hard: true, shadow: 0x120a20, light: 0xe8f0ff }),
+  aco2: mat(0x363c4a, { spec: 0.45, gloss: 12, hard: true, shadow: 0x0e0818 }),
+  ferrugem: mat(0x693524, { spec: 0.12, shadow: 0x1c0a18 }),
+  osso: BONE.osso,
+  oco: BONE.oco,
+  bronze: mat(0x9a7444, { spec: 0.6, gloss: 11, hard: true, shadow: 0x241428, light: 0xffe6b0 }),
+  zinabre: mat(0x4f9c8c, { spec: 0.25, shadow: 0x0e2838, light: 0xc8fff0 }),
+  madeira: mat(0x5c4634, { shadow: 0x1a1020 }),
+  coral: mat(0xb8483c, { shadow: 0x34102c, light: 0xffc0a0 }),
+};
+/** Manchas de ferrugem (ou de zinabre) espalhadas na chapa */
+const gasto = (cor, corte, semente) => (p) => (wobble(p[0] * 0.34 + semente, p[1] * 0.34, p[2] * 0.2 + semente) > corte ? cor : null);
+/** Casca curva: um gomo de bola oca de raio `r`, cortado torto */
+const casca = (g, r, semente) =>
+  g
+    .ball([0, r * 0.55, 0], [r, r, r])
+    .ball([0, r * 0.55 + 1.5, 0], [r - 1.2, r - 1, r - 1.2], undefined, true)
+    .box([0, r * 1.02, 0], [r * 2, r * 0.72, r * 2], 0.2, [0, 0, 6 + semente * 5], true)
+    .box([r * 0.95, 0, 0], [r * 0.4, r * 2, r * 2], 0.2, [0, 0, 24 + semente * 9], true)
+    .box([-r * 0.95, 0, 0], [r * 0.34, r * 2, r * 2], 0.2, [0, 0, -14 - semente * 11], true);
+const chapa = (cor, borda, semente) => (m) => m.part(cor, { bump: [0.2, 0.4], paint: gasto(borda, 0.3, semente) }, (g) => casca(g, 11 - (semente % 3), semente % 4));
+const SHARDS = {
+  aco: {
+    placa: chapa('aco', 'ferrugem', 1),
+    lasca: chapa('aco2', 'ferrugem', 6),
+    // o elmo coroado de espigões
+    elmo: (m) => {
+      m.part('aco', { k: 1, bump: [0.2, 0.4], paint: gasto('ferrugem', 0.34, 3) }, (g) => g.ball([0, 0, 0], [6.4, 6.8, 6]).box([3.4, 4.6, 0], [3.4, 2.4, 3], 0.8));
+      m.part('oco', {}, (g) => g.box([5.4, -0.4, 1.4], [1.6, 0.9, 3.6], 0.3));
+      for (const k of range(5)) m.part('osso', {}, (g) => g.cone([-4 + k * 2.2, -5.6, 1.6 - (k % 2) * 3], [-7 + k * 3.4, -11.6 - (k % 2) * 1.6, 2 - (k % 2) * 4], 1.1, 0.25));
+    },
+    ombreira: (m) => {
+      for (const k of range(3)) m.part(k === 1 ? 'aco2' : 'aco', { bump: [0.2, 0.4], paint: gasto('ferrugem', 0.32, k) }, (g) => g.ball([0, k * 3.4 - 2, k * 0.8], [8.6 - k, 4.6 - k * 0.5, 6 - k * 0.6]));
+      m.part('osso', {}, (g) => g.cone([-2, -5, 1], [-5, -12, 2], 1.5, 0.3).cone([2.4, -5, 1], [3, -11, 2], 1.4, 0.3));
+    },
+    espigao: (m) => m.part('osso', { bump: [0.2, 0.5] }, (g) => g.cone([-6, 0, 0], [0, -0.8, 0], 2, 1.5).cone([0, -0.8, 0], [7.4, 1, 0], 1.5, 0.25)),
+  },
+  bronze: {
+    caco: chapa('bronze', 'zinabre', 4),
+    lasca: chapa('zinabre', 'bronze', 9),
+    // pedaço grosso da beira
+    beira: (m) =>
+      m.part('bronze', { k: 1, bump: [0.2, 0.4], paint: gasto('zinabre', 0.05, 2) }, (g) => {
+        for (const k of range(6)) {
+          const a = -0.9 + k * 0.3;
+          g.cone([cos(a) * 20 - 18, sin(a) * 20, 0], [cos(a + 0.3) * 20 - 18, sin(a + 0.3) * 20, 0], 2.7, 2.7);
+        }
+        g.box([-4, 0, 0], [3.6, 8.4, 1], 0.4);
+      }),
+    // a coroa de alças, com o resto da travessa
+    alca: (m) => {
+      m.part('bronze', { k: 0.8, paint: gasto('zinabre', 0.1, 7) }, (g) => g.ball([0, 3, 0], [6.4, 2.6, 6]).ring([0, -1.6, 0], [0, 0, 1], 4, 1.5).ring([0, -1, 0], [1, 0, 0.2], 4, 1.5));
+      m.part('madeira', { bump: [0.4, 0.5] }, (g) => g.box([0, -5, 0], [8.4, 1.8, 2], 0.5, [0, 0, 8]));
+    },
+    coral: (m) =>
+      m.part('coral', { k: 0.6, bump: [0.4, 0.6] }, (g) =>
+        g.cone([-5, 3, 0], [0, 0, 0], 1.7, 1.4).cone([0, 0, 0], [5, -5, 1], 1.4, 0.7).cone([0, 0, 0], [6.4, 1.8, 0], 1.3, 0.6).cone([2.8, -2.8, 0.6], [2.4, -7, 0], 0.9, 0.5),
+      ),
+  },
+};
+
 /** Mancha: bolha torta com respingos em volta; tons claros = sangue fresco, escuros = borda que secou */
 function splat(size, r, seed, runs) {
   const c = size / 2;
@@ -109,6 +172,9 @@ export const GORE = Object.fromEntries([
   // Um "giro" por quadro: o jogo escolhe pelo ângulo do pedaço
   ...Object.entries(FLESH).flatMap(([kind, mats]) =>
     Object.entries(PIECES).map(([name, build]) => [`gib-${kind}-${name}`, { turns: 'still', frames: TURNS, fps: 0, draw: (_, f) => solid(20, (f / TURNS) * 360, mats, build, { style: { inner: 1 } }) }]),
+  ),
+  ...Object.entries(SHARDS).flatMap(([kind, pieces]) =>
+    Object.entries(pieces).map(([name, build]) => [`gib-${kind}-${name}`, { turns: 'still', frames: TURNS, fps: 0, draw: (_, f) => solid(46, (f / TURNS) * 360, HARD, build, { style: { inner: 1 } }) }]),
   ),
   ['splat-p', { turns: 'still', frames: 8, fps: 0, draw: (_, f) => splat(14, 2.4, f + 1, 0) }],
   ['splat-m', { turns: 'still', frames: 8, fps: 0, draw: (_, f) => splat(30, 6, f + 11, f % 3) }],

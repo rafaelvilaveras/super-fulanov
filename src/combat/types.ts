@@ -6,6 +6,7 @@ export type Matter = 'flesh' | 'rotten' | 'bone' | 'metal' | 'shield' | 'bronze'
 
 /** Um golpe: dano + empurrão (px/s) + quem causou. */
 export interface Hit {
+  /** Quem não pode ser ferido agora zera (o chefe trocando de forma): assim o golpe não tira sangue */
   damage: number;
   instakill?: boolean;
   kx: number;

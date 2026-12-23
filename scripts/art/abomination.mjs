@@ -1,16 +1,17 @@
-// A Abominação em volume, nas três formas: a massa de corpos costurada pela própria carne (forma 1), o Espectro que sai
-// dos restos (forma 2) e o Cavaleiro feito de armadura e carne (forma 3).
+// A Abominação em volume, nas três formas, na ordem da luta: o Cavaleiro, armadura que a carne tomou por dentro (forma 1); a
+// massa de corpos que arrebenta a armadura (forma 2); e o Espectro que sai dos restos (forma 3). As passagens de uma para
+// a outra ficam em molt.mjs.
 // Cada função devolve { w, h, ox, oy, m } de UM quadro: modelo, tamanho e ponto de apoio (pés).
 import { V, model, mv, rotM } from './sculpt.mjs';
 import { mat } from './develop.mjs';
 import { cols, ik } from './limbs.mjs';
 import { eye, face, facing, fang, H, hand, K, limb, n3, onBall, ordem, preso, S, su, TAU, trace, veia, volta } from './anatomy.mjs';
 
-const OLHO = { ball: 'olho', iris: 'iris', pupil: 'breu', lid: 'palpebra' };
+export const OLHO = { ball: 'olho', iris: 'iris', pupil: 'breu', lid: 'palpebra' };
 const ROSTO = { skin: 'pele', dark: 'breu', tooth: 'dente' };
 
-// ---------- forma 1: a massa ----------
-const MASS_MATS = {
+// ---------- forma 2: a massa ----------
+export const MASS_MATS = {
   carne: mat(0x96604f, { shadow: 0x200c2c, cool: 0.55, spec: 0.14, gloss: 8, gain: 1.15 }),
   carne2: mat(0x6c3c3e, { shadow: 0x200c2c, cool: 0.5, spec: 0.12 }),
   palpebra: mat(0x74403e, { shadow: 0x200c2c, cool: 0.5 }),
@@ -36,26 +37,34 @@ const MASS_MATS = {
   ferro: mat(0x74767e, { spec: 0.45, gloss: 14, hard: true }),
   couro: mat(0x4a3226, { spec: 0.2 }),
   fio: mat(0x1c1016),
+  // o que sobrou da armadura do Cavaleiro, e a luz do Espectro que ela tem dentro
+  aco: mat(0x545b6a, { spec: 0.6, gloss: 13, hard: true, shadow: 0x120a20, light: 0xe8f0ff }),
+  aco2: mat(0x363c4a, { spec: 0.45, gloss: 12, hard: true, shadow: 0x0e0818 }),
+  ferrugem: mat(0x693524, { spec: 0.12, shadow: 0x1c0a18 }),
+  sangue: mat(0x6e1018, { spec: 0.4, gloss: 9, shadow: 0x20040e }),
+  osso2: mat(0x857a62, { shadow: 0x20142c, cool: 0.4 }),
+  alma: mat(0xb878ff, { glow: true, shadow: 0x4a10a0, light: 0xfaf0ff }),
 };
 /** Quadro: tamanho e ponto dos pés */
-const MASS = { w: 168, h: 142, ox: 84, oy: 134 };
+export const MASS = { w: 172, h: 172, ox: 86, oy: 164 };
 /** Quanto o corpo vira para quem olha */
-const YAW = -36;
-const pinta = (p) => {
+export const YAW = -36;
+export const pinta = (p) => {
   if (veia(p, 0.13, 2) < 0.016) return 'veia';
   const a = n3(p, 0.1, 3);
   return a > 0.64 ? 'carne2' : a < 0.3 ? 'necrose' : null;
 };
-const CARNE = { k: 5, bump: [0.8, 0.2], paint: pinta };
+export const CARNE = { k: 5, bump: [0.8, 0.2], paint: pinta };
 /** Fibras de músculo à mostra: listras na direção que `q` corre */
 const fibras = (u) => (S(u) > 0.35 ? 'musculo2' : 'musculo');
 
 /**
  * `lean` = graus para a frente; `rise` = quanto o corpo sobe; `open` = bocarra (0 a 1); `sacs` = bolsas de ácido cheias;
  * `lids` = olhos abertos; `gaze` = para onde olham; `club` e `fist` = onde estão a clava de carne (braço de longe) e a
- * mão (de perto), no chão do modelo; `feet` = [passo, altura] do pé de perto e do de longe; `sway` = fase do balanço.
+ * mão (de perto), no chão do modelo; `feet` = [passo, altura] do pé de perto e do de longe; `sway` = fase do balanço;
+ * `soul` = luz do Espectro dentro da boca (0 a 1); `frame` = quadro em que ela é posta (o dela, ou o das passagens).
  */
-function mass({
+export function mass({
   lean = 0,
   rise = 0,
   breath = 0,
@@ -73,9 +82,11 @@ function mass({
   tongue = 0.2,
   sway = 0,
   spew = 0,
+  soul = 0,
+  frame = MASS,
 }) {
   const m = model();
-  m.push(rotM(0, YAW, 0), [MASS.ox, MASS.oy, 0]);
+  m.push(rotM(0, YAW, 0), [frame.ox, frame.oy, 0]);
   const R = rotM(0, 0, lean),
     P = [0, -36 - rise, 0];
   const at = (p) => V.add(mv(R, p), P); // ponto do tronco → chão do modelo
@@ -208,6 +219,13 @@ function mass({
       limb(g, [[20, My + 2, Mz], [38, My - 1, Mz], [47, My + ry * 0.7, Mz + 2], poca], (t) => ry * (0.52 - 0.34 * t) + S(t * 17 + sway) * 0.7, 10);
       g.ball(poca, [9, 2.4, 8]);
     });
+  if (soul) {
+    m.part('alma', { bump: [0.9, 0.35] }, (g) => g.ball([15 + soul * 3, My, Mz], [7 + soul * 5, ry * (0.5 + soul * 0.36), rz * (0.5 + soul * 0.34)]));
+    for (let i = 0; i < 14; i++) {
+      const [a, d] = [H(i, 91) * TAU, 8 + H(i, 92) * 26 * soul];
+      m.spot([26 + d, My + S(a) * d * 0.7, Mz + K(a) * d * 0.7], i % 3 ? 0xb878ff : 0xf4e4ff);
+    }
+  }
   const lx = 30 + tongue * 14;
   m.part('lingua', { k: 1, bump: [0.4, 0.5] }, (g) =>
     limb(
@@ -352,11 +370,9 @@ function mass({
       ),
     );
 
-  // ---- armas de quem tentou antes ----
-  m.push(rotM(0, 0, -34), [-16, -58, -6]);
-  m.part('ferro', { k: 0.2 }, (g) => g.box([0, -8, 0], [1.5, 12, 0.5], 0.3).box([0, -20, 0], [5, 1, 1], 0.4));
-  m.part('couro', {}, (g) => g.cyl([0, -21, 0], [0, -27, 0], 1.1));
-  m.part('ferro', {}, (g) => g.ball([0, -28, 0], 1.7));
+  // ---- o espadão do Cavaleiro, engolido até a metade nas costas ----
+  m.push(rotM(38, 14, 50), [-51, -88, 8]);
+  espadao(m, 60);
   m.pop();
   m.pop();
 
@@ -388,15 +404,28 @@ function mass({
     nail: 'garra',
     opts: { bump: [0.5, 0.4], paint: pinta },
   });
-  eye(m, V.add(ombroN, [2, 0, 8.4]), 3.8, [0.3, -0.1, 1], { gaze, open: lids * 0.8, scowl: 12, mats: OLHO });
+  eye(m, V.add(ombroN, [6, 6, 7.6]), 3.8, [0.4, 0.1, 1], { gaze, open: lids * 0.8, scowl: 12, mats: OLHO });
+  // ---- a ombreira do Cavaleiro, estourada, ainda presa no ombro ----
+  m.push(rotM(10, 0, lean - 22), V.add(ombroN, [-4, -6, 4]));
+  ombreira(m, 1, 1.42);
   m.pop();
-  return { ...MASS, m };
+  m.pop();
+  return { ...frame, m };
+}
+/** Ombreira de três lâminas com espigões de osso, com o centro na transformação atual; `s` = lado de fora (1 = perto), `k` = tamanho */
+export function ombreira(m, s, k = 1) {
+  const c = (v) => V.mul(v, k);
+  for (let i = 2; i >= 0; i--)
+    m.part(i === 1 ? 'aco2' : 'aco', { bump: [0.2, 0.4], paint: preso(m, [0, i * 9, 0], chapa) }, (g) =>
+      g.ball(c([-0.4 * i, i * 4.4 - 1, s * (i * 1.3 - 0.6)]), c([10.8 - i * 1.3, 7.4 - i * 0.8, 8.8 - i * 0.8])),
+    );
+  for (let i = 0; i < 3; i++) fang(m, 'osso', c([-5 + i * 4.6, -6, s * 2]), c([-11 + i * 5.4, -17 - (i === 1 ? 5 : 0), s * (5 + i)]), 2.1 * k, 'osso2');
 }
 
 /** Onde a clava e a mão descansam */
 const CLAVA = [63, -14, -8],
   GARRA = [-20, -14, 44];
-const poses = {
+export const poses = {
   idle(f) {
     const r = S(f * TAU);
     return { breath: r * 1.3, open: 0.24 + r * 0.05, sway: f * TAU, club: V.add(CLAVA, [K(f * TAU) * 1.6, 0, 0]), bow: r * 2, fist: GARRA };
@@ -530,8 +559,8 @@ const poses = {
   },
 };
 
-// ---------- forma 2: o Espectro "Carne espectral" ----------
-const SPECTER_MATS = {
+// ---------- forma 3: o Espectro "Carne espectral" ----------
+export const SPECTER_MATS = {
   carne: mat(0x86689a, { shadow: 0x180a3a, cool: 0.5, light: 0xf0d0ff, warm: 0.3, spec: 0.12 }),
   carne2: mat(0x5c4480, { shadow: 0x140832, cool: 0.5, light: 0xe0c0ff }),
   veu: mat(0x4e3c78, { shadow: 0x100630, light: 0xd0b0ff }),
@@ -545,12 +574,12 @@ const SPECTER_MATS = {
   breu: mat(0x0c0516),
   garra: mat(0x2a1c40, { spec: 0.6 }),
 };
-const GHOST = { w: 148, h: 146, ox: 74, oy: 136 };
+export const GHOST = { w: 148, h: 146, ox: 74, oy: 136 };
 /**
  * `an` = fase do balanço; `lean` = graus para a frente; `cast` = luz juntada nas mãos (0 a 1); `jaw` = queixada aberta;
  * `trail` = quanto os tentáculos ficam para trás (mergulho); `handN` e `handF` = mãos, a partir da cintura.
  */
-function ghost({ an = 0, lean = 6, cast = 0, jaw = 0.3, trail = 0, rise = 0, handN, handF }) {
+export function ghost({ an = 0, lean = 6, cast = 0, jaw = 0.3, trail = 0, rise = 0, handN, handF }) {
   const m = model();
   m.push(rotM(0, -32, 0), [GHOST.ox, GHOST.oy, 0]);
   const P = [0, -58 - rise + S(an) * 1.6, 0];
@@ -739,23 +768,19 @@ const FANTASMA = {
   dive: (i) => ({ an: i * 3, lean: 52, rise: -6, jaw: 1, trail: 1, handN: [24, -44 + i, 9], handF: [26, -50 - i, -8] }),
 };
 
-// ---------- forma 3: o Cavaleiro "Armadura de carne" ----------
-// O que sobrou das outras formas vestiu uma armadura: a bocarra virou escudo, a espinha virou espada.
-const KNIGHT_MATS = {
+// ---------- forma 1: o Cavaleiro "Armadura de carne" ----------
+// Quem desceu até o Covil para matá-la e não voltou: a carne tomou a armadura por dentro, o escudo já é uma bocarra e a
+// espada, uma espinha afiada.
+export const KNIGHT_MATS = {
   ...MASS_MATS,
-  aco: mat(0x545b6a, { spec: 0.6, gloss: 13, hard: true, shadow: 0x120a20, light: 0xe8f0ff }),
-  aco2: mat(0x363c4a, { spec: 0.45, gloss: 12, hard: true, shadow: 0x0e0818 }),
-  ferrugem: mat(0x693524, { spec: 0.12, shadow: 0x1c0a18 }),
-  sangue: mat(0x6e1018, { spec: 0.4, gloss: 9, shadow: 0x20040e }),
   ouro: mat(0x94702f, { spec: 0.5, shadow: 0x2a1420 }),
-  osso2: mat(0x857a62, { shadow: 0x20142c, cool: 0.4 }),
   manto: mat(0x5e1c28, { shadow: 0x180618, spec: 0.12 }),
   manto2: mat(0x3c101e, { shadow: 0x12040f }),
 };
-const KNIGHT = { w: 236, h: 142, ox: 118, oy: 132 };
-const KYAW = -30;
+export const KNIGHT = { w: 236, h: 176, ox: 118, oy: 166 };
+export const KYAW = -30;
 /** Aço batido: amassados com ferrugem, riscos escuros e sangue seco */
-const chapa = (p) => {
+export const chapa = (p) => {
   if (veia(p, 0.16, 12) < 0.013) return 'aco2';
   const gasto = n3(p, 0.13, 21) * 0.62 + n3(p, 0.55, 5) * 0.38; // mancha grande comida pela pequena: borda salpicada
   return gasto > 0.64 ? 'ferrugem' : n3(p, 0.1, 33) * 0.6 + n3(p, 0.5, 9) * 0.4 > 0.67 ? 'sangue' : null;
@@ -763,9 +788,10 @@ const chapa = (p) => {
 /**
  * `hip` = quanto o quadril sai do lugar; `near` e `far` = pés [passo, altura, ponta para baixo em graus]; `hold` = mão da
  * espada e `ang` = para onde a lâmina aponta NA TELA (graus: 0 frente, -90 cima, 180 trás); `shield` = centro do escudo e
- * `face` = para onde ele olha; `cape` = quanto o manto voa para trás.
+ * `guard` = para onde ele olha; `cape` = quanto o manto voa para trás; `awake` = olhos acesos (0 a 1); `plant` = quanto da
+ * lâmina está fora do chão (px), com ela cravada.
  */
-function knight({
+export function knight({
   lean = 7,
   twist = 0,
   hip = [0, 0],
@@ -781,6 +807,8 @@ function knight({
   jaw = 0.3,
   cape = 0,
   sway = 0,
+  awake = 1,
+  plant = 0,
 }) {
   const m = model();
   m.push(rotM(0, KYAW, 0), [KNIGHT.ox, KNIGHT.oy, 0]);
@@ -900,7 +928,7 @@ function knight({
       10,
     ),
   );
-  eye(m, [12.4, -22, 11.4], 4, [0.7, 0.05, 0.75], { gaze: [1, 0.1, 0.5], open: 0.75, scowl: 12, mats: OLHO });
+  eye(m, [12.4, -22, 11.4], 4, [0.7, 0.05, 0.75], { gaze: [1, 0.1, 0.5], open: 0.75 * awake, scowl: 12, mats: OLHO });
   // cinto e escarcela: placas penduradas por cima das coxas
   m.part('couro', { bump: [0.2, 0.6] }, (g) => g.ring([0, 0, 0], [0, 1, 0], 11.4, 2));
   for (const [x, z, ry, l] of [
@@ -944,7 +972,7 @@ function knight({
           .ball(V.add(o, [0, 3.6, 8]), [3, 2.6, 2.4])
           .ball(V.add(o, [8.6, 4, 5]), [2.6, 3, 2.4]),
       );
-      eye(m, V.add(o, [5.4, -0.2, 8.6]), 4.4, [0.45, -0.05, 1], { gaze: [1, 0.1, 0.4], open: 0.85, scowl: 16, mats: OLHO });
+      eye(m, V.add(o, [5.4, -0.2, 8.6]), 4.4, [0.45, -0.05, 1], { gaze: [1, 0.1, 0.4], open: 0.85 * awake, scowl: 16, mats: OLHO });
     } else m.part('carne', { k: 1.6, bump: [0.7, 0.3], paint: pinta }, (g) => g.ball(V.add(o, [4, 3, 0]), [7, 6, 6]).ball(V.add(o, [9, 1, 2]), 3));
   }
 
@@ -959,8 +987,10 @@ function knight({
       .ball([11, -2.2 + jaw * 1.6, 0], [7.2, 4.2 + jaw * 2.6, 6.2], undefined, true),
   );
   m.part('aco2', { k: 0.3 }, (g) => g.cone([9.6, -10, 0], [1, -19.4, 0], 1.1, 1.5).cone([1, -19.4, 0], [-8, -10, 0], 1.5, 1)); // crista
-  m.part('iris', {}, (g) => g.ball([7.8, -11, 3.1], [1.5, 1.5, 2.1]).ball([7.8, -11, -3.1], [1.5, 1.5, 2.1]));
-  m.spot([9.4, -11.2, 3], 0xfff0b0, { bias: 3 });
+  if (awake > 0.2) {
+    m.part('iris', {}, (g) => g.ball([7.8, -11, 3.1], [1.5, 1.5 * awake, 2.1]).ball([7.8, -11, -3.1], [1.5, 1.5 * awake, 2.1]));
+    m.spot([9.4, -11.2, 3], 0xfff0b0, { bias: 3 });
+  }
   const queixo = [6 - jaw * 1.4, 1.6 + jaw * 4.4, 0];
   m.part('carne2', { k: 1.2, bump: [0.4, 0.4], paint: pinta }, (g) =>
     g
@@ -1037,7 +1067,7 @@ function knight({
     const a = (i / 10) * TAU + 0.3;
     fang(m, 'osso', [K(a) * 16, S(a) * 20, 0], [K(a) * 23, S(a) * 27.4, 1], 2, 'osso2');
   }
-  eye(m, [0, 0, 2.6], 5, [0, 0, 1], { gaze: [0.35, 0, 1], open: 0.9, mats: OLHO });
+  eye(m, [0, 0, 2.6], 5, [0, 0, 1], { gaze: [0.35, 0, 1], open: 0.9 * awake, mats: OLHO });
   for (const [x, y] of [
     [-14, -9],
     [14, 8],
@@ -1053,6 +1083,16 @@ function knight({
   const v = tela([0, 0, 1]);
   const Z = V.norm(V.sub(v, V.mul(X, V.dot(v, X))));
   m.push(cols(X, V.cross(Z, X), Z), mao);
+  espadao(m, plant || 90, awake);
+  m.pop();
+  m.part('aco', aco(0.5, mao), (g) => {
+    for (let i = 0; i < 4; i++) g.ball(V.add(mao, V.add(V.mul(X, (i - 1.5) * 2), V.mul(Z, 3.6))), [1.6, 1.9, 1.5]); // dedos fechados no cabo
+  });
+  m.pop();
+  return { ...KNIGHT, m };
+}
+/** O espadão na transformação atual: cabo na origem, lâmina em +x, cortada em `ate` (o resto está enterrado) */
+export function espadao(m, ate, awake = 1) {
   m.part('couro', { bump: [0.2, 0.8] }, (g) => g.cyl([-10, 0, 0], [8, 0, 0], 1.9));
   m.part('osso', { k: 0.8, bump: [0.2, 0.5] }, (g) => g.ball([-11, 0, 0], [3, 2.8, 2.8]).ball([-13.4, 0.6, 0], [1.8, 2.2, 2]));
   m.part('osso2', { k: 1, bump: [0.2, 0.5] }, (g) => {
@@ -1074,11 +1114,14 @@ function knight({
       bump: [0.3, 0.3],
       paint: preso(m, [0, 0, 0], (p) => (veia(p, 0.2, 15) < 0.014 ? 'osso2' : n3(p, 0.16, 19) * 0.7 + n3(p, 0.6, 3) * 0.3 > 0.62 ? 'sangue' : null)),
     },
-    (g) => g.pol(LAMINA, 1.7, 1.5),
+    (g) => {
+      g.pol(LAMINA, 1.7, 1.5);
+      if (ate < 86) g.box([ate + 50, 0, 0], [50, 30, 30], 0.1, undefined, true);
+    },
   );
   for (const s of [-1, 1])
     m.part('osso2', { k: 0.7, bump: [0.2, 0.5] }, (g) => {
-      for (let i = 0; i < 11; i++)
+      for (let i = 0; i < 11 && 13 + i * 6 < ate; i++)
         g.ball([11 + i * 6, -0.8 + i * 0.06, s * 1.5], [2.9, 2.9 - i * 0.14, 1.7 - i * 0.05]).ball(
           [11 + i * 6, -3.4 + i * 0.16, s * 1.2],
           [1.1, 1.5, 0.9],
@@ -1109,13 +1152,7 @@ function knight({
       8,
     );
   });
-  eye(m, [8, 0, 2.6], 2.7, [0, 0, 1], { gaze: [0.4, 0.1, 1], open: 0.8, mats: OLHO });
-  m.pop();
-  m.part('aco', aco(0.5, mao), (g) => {
-    for (let i = 0; i < 4; i++) g.ball(V.add(mao, V.add(V.mul(X, (i - 1.5) * 2), V.mul(Z, 3.6))), [1.6, 1.9, 1.5]); // dedos fechados no cabo
-  });
-  m.pop();
-  return { ...KNIGHT, m };
+  eye(m, [8, 0, 2.6], 2.7, [0, 0, 1], { gaze: [0.4, 0.1, 1], open: 0.8 * awake, mats: OLHO });
 }
 /** Perfil da lâmina: farpas dos dois lados (x = comprimento a partir da mão) */
 const LAMINA = [
@@ -1144,6 +1181,17 @@ const LAMINA = [
   [13, 5],
   [8, 4],
 ];
+/** Ajoelhado diante de quem chega, as mãos no espadão cravado no chão */
+export const JOELHO = {
+  hip: [-2, 18],
+  near: [-25, 0, 62],
+  far: [17, 0, 0],
+  hold: [19, -51, 15],
+  ang: 90,
+  plant: 50,
+  shield: [22, -26, -21],
+  guard: [0.75, -0.1, 0.35],
+};
 /** Escudo na frente e espadão arrastado atrás */
 const GUARDA = { hold: [-7, -36, 28], ang: 158, shield: [27, -47, -7] };
 const GOLPE = { shield: [-26, -48, -24], guard: [0.2, 0, -1] }; // atacando, o escudo sai da frente
@@ -1340,7 +1388,71 @@ const CAVALEIRO = {
       },
     ][i];
   },
-  /** Nascido do manto do fantasma: braços abertos, urro para o alto */
+  /** Dormindo antes da luta: ajoelhado, cabeça baixa, só o peito se mexe */
+  sleep(f) {
+    const r = S(f * TAU);
+    return { ...JOELHO, lean: 17 - r, hip: [-2, 18 - r * 0.6], head: 30, jaw: 0.05, sway: r * 0.3, awake: 0 };
+  },
+  /** Os olhos acendem e a cabeça sobe (0), ele arranca o espadão do chão (1) e se põe de pé (2) */
+  wake(i) {
+    return [
+      { ...JOELHO, lean: 12, head: -4, jaw: 0.35, awake: 1 },
+      { ...JOELHO, lean: 5, hip: [-3, 13], near: [-24, 0, 50], hold: [20, -60, 16], ang: 86, plant: 60, head: -10, jaw: 0.7, cape: 0.1, sway: 1 },
+      { ...GUARDA, lean: 3, hip: [-3, 5], near: [-18, 0, 18], far: [13, 0, 0], hold: [6, -62, 28], ang: 128, head: -8, jaw: 0.6, cape: 0.2, sway: 2 },
+    ][i];
+  },
+  /** Investida: corre atrás do escudo erguido */
+  charge(f) {
+    const a = f * TAU;
+    const pe = (fase) => {
+      const x = K(a + fase) * 25,
+        alto = Math.max(0, -S(a + fase));
+      return [x - 3, alto * 13, alto > 0 ? 40 * Math.max(0, -K(a + fase)) - 8 * Math.max(0, K(a + fase)) : Math.max(0, -K(a + fase) - 0.4) * 60];
+    };
+    return {
+      lean: 27 + S(a * 2) * 2,
+      twist: 16 + K(a) * 4,
+      hip: [3, 5 - Math.abs(S(a)) * 3.4],
+      near: pe(0),
+      far: pe(Math.PI),
+      hold: [-22, -40 + S(a * 2) * 1.6, 26],
+      ang: 172 + K(a) * 3,
+      shield: [35, -46 + S(a * 2) * 1.6, 2],
+      guard: [1, -0.08, 0.32],
+      head: 10,
+      jaw: 0.9,
+      cape: 0.95 + S(a * 2) * 0.05,
+      sway: a,
+    };
+  },
+  /** Tonto depois de bater na parede: escudo caído, apoiado no espadão */
+  stun(i) {
+    return {
+      lean: 24 + i * 2,
+      hip: [-2, 9 + i],
+      near: [-17, 0, 24],
+      far: [13, 0, 0],
+      hold: [26, -38 + i, 16],
+      ang: 74,
+      plant: 40,
+      shield: [12, -30 + i, -24],
+      guard: [0.3, 0.3, -0.9],
+      head: 26 - i * 14,
+      jaw: 0.6,
+      cape: 0,
+      sway: i * 1.6,
+      awake: 0.45,
+    };
+  },
+  /** Corte de baixo para o alto: a lâmina sai de trás (0), rasga para cima (1) e para no céu (2) */
+  rise(i) {
+    return [
+      { ...GOLPE, lean: 24, twist: 14, hip: [-2, 12], near: [-18, 0, 26], far: [17, 0, 0], hold: [-14, -24, 26], ang: 168, cape: 0.1, jaw: 0.6, head: -18 },
+      { ...GOLPE, lean: 6, twist: -16, hip: [6, 5], near: [-18, 0, 30], far: [20, 0, 0], hold: [36, -52, 16], ang: -34, cape: 0.7, jaw: 1, head: -16, sway: 1 },
+      { ...GOLPE, lean: -8, twist: -20, hip: [5, 2], near: [-17, 0, 34], far: [17, 0, 0], hold: [24, -82, 12], ang: -72, cape: 0.5, jaw: 0.8, head: -22, sway: 2 },
+    ][i];
+  },
+  /** Desperto (e furioso): braços abertos, urro para o alto */
   roar(i) {
     return {
       lean: -10 + i * 2,
@@ -1389,6 +1501,11 @@ export const ABOMINATION = {
       ...ordem(knight, CAVALEIRO.leap, 2),
       ...ordem(knight, CAVALEIRO.smash, 2),
       ...ordem(knight, CAVALEIRO.roar, 2),
+      ...volta(knight, CAVALEIRO.sleep, 4),
+      ...ordem(knight, CAVALEIRO.wake, 3),
+      ...volta(knight, CAVALEIRO.charge, 6),
+      ...ordem(knight, CAVALEIRO.stun, 2),
+      ...ordem(knight, CAVALEIRO.rise, 3),
     ],
   },
 };

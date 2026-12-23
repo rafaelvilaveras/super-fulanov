@@ -200,13 +200,24 @@ export class Combat extends Phaser.Events.EventEmitter {
 
   /**
    * Projétil de monstro (ácido, onda de choque, pedra): sem efeito de disparo de arma.
-   * `speed` troca a velocidade da definição (ex.: leque de vômito com velocidades diferentes).
+   * `speed` troca a velocidade da definição (ex.: leque de vômito com velocidades diferentes). Devolve o projétil
+   * (null: já há projéteis demais no mundo).
    */
   launch(owner: Target, def: WeaponDef, x: number, y: number, angle: number, speed = def.speed) {
     const m = this.missiles.get() as Missile | null;
-    if (!m) return;
+    if (!m) return null;
     m.fire(owner, speed === def.speed ? def : { ...def, speed }, x, y, angle);
     m.onExpire = (expired) => (expired.def.splash ? this.impact(expired, null) : expired.kill());
+    return m;
+  }
+
+  /** Desfaz no ar os tiros dos monstros (o chefe trocou de forma ou morreu: durante a cena ninguém se fere) */
+  hush() {
+    for (const m of this.missiles.getChildren() as Missile[]) {
+      if (!m.active || m.owner?.team !== 'monster') continue;
+      this.show({ k: 'spark', x: r(m.x), y: r(m.y), h: shotHeat(m.def.texture) });
+      m.kill();
+    }
   }
 
   /** Visão dos inimigos e alcance das explosões */

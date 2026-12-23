@@ -265,6 +265,21 @@ function shockwave(_, f) {
   });
 }
 
+/** Meia-lua de fogo que a espada do Cavaleiro lança: fio aceso na frente, línguas que ficam para trás */
+const crescent = (ang, f) =>
+  energy(60, ang, HEAT.fire, (u, v) => {
+    // Sobra entre dois círculos: `cut` = px para dentro da borda da frente; `back` = px até a borda de trás
+    if (u < -17) return 0;
+    const cut = 25 - hypot(u + 3, v * 0.96) + 0.5 * sin(v * 0.8 + f * 1.6);
+    const back = hypot(u + 14, v * 0.96) - 26;
+    if (cut < 0) return u > -6 ? max(0, 0.2 + cut * 0.07) : 0;
+    if (back > 0) return 0.42 + 0.72 * (back / (cut + back)) * min(1, (cut + back) / 5);
+    // Línguas que ficam para trás, cada uma com o seu comprimento
+    const lane = Math.round(v / 5);
+    const long = 7 + 11 * abs(sin(lane * 2.4 + f * 1.9)) * (1 - (v / 26) ** 2);
+    return max(0, 1 + back / long) * max(0, 1 - abs(v - lane * 5) / 3.2) * 0.66;
+  });
+
 // ---------- monstros do Ato 2 ----------
 /** Espinho da Craca: agulha de osso com farpas e ponta de coral */
 const spine = (ang) =>
@@ -357,6 +372,7 @@ export const SHOTS = Object.fromEntries([
   ['acid', { turns: 'aim', frames: 4, fps: 12, draw: acid }],
   ['rock', { turns: 'spin', frames: 12, fps: 14, draw: (_, f) => boulder(f) }],
   ['shock', { turns: 'still', frames: 6, fps: 16, draw: shockwave }],
+  ['crescent', { turns: 'aim', frames: 4, fps: 16, draw: crescent }],
   ['spine', { turns: 'aim', frames: 1, fps: 1, draw: spine }],
   ['shriek', { turns: 'aim', frames: 4, fps: 14, draw: shriek }],
   ['wave', { turns: 'still', frames: 6, fps: 14, draw: wave }],

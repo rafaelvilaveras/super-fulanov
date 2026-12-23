@@ -20,11 +20,10 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 4. Efeitos sonoros (SFX): prontos no jogo inteiro (2026-12-22), aguardando o ouvido do usuário. Volumes em `src/audio/bank.ts`.
 5. Itens, power-ups, olho rúnico e estação de salvar: prontos (2026-12-22), aguardando teste.
 6. Planta, cenário e luz das outras 6 fases do Ato 1: prontos (2026-12-22), aguardando teste. Fase nova: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/rooms/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes <fase>`, `pnpm check:maps <fase>` (vale sozinho: já conta com o que as fases anteriores dão).
-7. Chefes (3 formas cada) e os 7 monstros do Ato 2: prontos (2026-12-22), aguardando teste.
-8. Planta, cenário e água do Ato 2: Porto, Canais, Mercado, Farol, Cisternas e Palácio prontos (2026-12-23), aguardando teste. **Falta a Fenda**; depois arenas, treino, título, telas e HUD (a barra do chefe cobre o nome da arma e a munição).
-9. **Revisitar a IA dos chefes** (pedido do usuário em 2026-12-22, para o fim): Abominação e Mãe das Marés, nas 3 formas. Hoje ficam em `entities/enemies/FormBoss.ts`, `Abomination.ts` e `TideMother.ts`.
-10. **Nova ordem das formas dos chefes** (pedido em 2026-12-23): a terceira vai para o começo. Abominação: Cavaleiro → Abominação → Espectro; Mãe das Marés: Carapaça → Mãe das Marés → Lamento. Com transições animadas novas entre as formas.
-11. **Animação de passagem** de uma fase para a outra (pedido em 2026-12-23).
+7. Os 7 monstros do Ato 2 (2026-12-22) e os chefes na ordem nova, com cenas de passagem e IA refeita (2026-12-23): prontos, aguardando teste. Inclui os pedidos "nova ordem das formas" e "revisitar a IA dos chefes".
+8. Planta, cenário e água do Ato 2: Porto, Canais, Mercado, Farol, Cisternas e Palácio prontos (2026-12-23), aguardando teste. **Falta a Fenda**; depois arenas, treino, título, telas e HUD.
+9. **Animação de passagem** de uma fase da campanha para a outra (pedido em 2026-12-23).
+10. **Alternativas para o PvP** (pedido em 2026-12-23, para depois de tudo): sem custo e que funcionem em redes corporativas; sem TURN.
 
 Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.
 

@@ -5,6 +5,7 @@ import type { Combat } from '../../combat/Combat';
 import type { Hit, Matter, Target } from '../../combat/types';
 import { MONSTERS, type MonsterKind } from '../../data/monsters';
 import { hasSound, play } from '../../systems/Audio';
+import type { Cinema } from '../../systems/Cinema';
 import type { Sanctuary } from '../../systems/Sanctuary';
 import type { Player } from '../Player';
 
@@ -15,6 +16,8 @@ export interface EnemyContext {
   ground: Phaser.Tilemaps.TilemapLayer;
   /** Lugares seguros em volta dos saves */
   sanctuary: Sanctuary;
+  /** Câmera, faixas e cartão das cenas dos chefes */
+  cinema: Cinema;
   /** Cria outro monstro (o chefe invoca larvas) */
   spawn: (kind: MonsterKind, x: number, y: number) => Enemy | null;
   /** Derruba um item (id em data/items.ts) no chão, nos pés do monstro */
@@ -63,6 +66,8 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
   /** Vida dos inimigos vezes isto (Novo Jogo+; a GameScene põe ao montar a fase) */
   static hpMult = 1;
   protected dead = false;
+  /** Atravessa vigas (o fantasma dos chefes) */
+  floats = false;
   /** Para que lado há um lugar seguro barrando o caminho (0 = nenhum) */
   protected ward: 1 | -1 | 0 = 0;
   /** Onde nasceu: quem persegue volta para cá quando perde o jogador */
@@ -82,7 +87,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     x: number,
     y: number,
     readonly kind: MonsterKind,
-    protected ctx: EnemyContext,
+    readonly ctx: EnemyContext,
   ) {
     super(scene, x, y, monsterTexture(kind), 0);
     this.homeX = x;
@@ -111,7 +116,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     return super.play(key, ignoreIfPlaying);
   }
   /** Toca a animação de andar no ritmo do chão: ela foi feita para a velocidade `speed` */
-  protected stride(name: string, speed: number) {
+  stride(name: string, speed: number) {
     this.play(name, true);
     this.anims.timeScale = Math.abs(this.body.velocity.x) / speed;
   }
@@ -160,14 +165,8 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
   protected onHurt(_hit: Hit) {}
 
   protected die() {
-    this.dead = true;
     this.cry('die');
-    this.releaseAttack();
-    const stats = MONSTERS[this.kind] as { drop?: string; dropChance?: number };
-    if (stats.drop && Math.random() < (stats.dropChance ?? 1)) this.ctx.drop?.(stats.drop, this.x, this.y);
-    this.body.enable = false;
-    this.anims.stop();
-    this.emit('died', this);
+    this.expire();
     this.scene.tweens.add({
       targets: this,
       alpha: 0,
@@ -177,17 +176,29 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     });
   }
 
+  /** Deixa de existir para o jogo: solta o que carregava, sai da física e avisa quem conta os mortos */
+  protected expire() {
+    this.dead = true;
+    this.releaseAttack();
+    const stats = MONSTERS[this.kind] as { drop?: string; dropChance?: number };
+    if (stats.drop && Math.random() < (stats.dropChance ?? 1)) this.ctx.drop?.(stats.drop, this.x, this.y);
+    this.body.enable = false;
+    this.anims.stop();
+    this.emit('died', this);
+  }
+
   preUpdate(time: number, delta: number) {
     super.preUpdate(time, delta);
     if (this.dead) return;
     this.think(time, delta);
+    if (this.dead) return;
     this.keepOut();
     this.sound(delta);
     this.setFlipX(this.dir < 0);
   }
 
   /** Solta a voz do monstro, se ele tiver uma para isto */
-  protected cry(act: Act, vol = 1) {
+  cry(act: Act, vol = 1) {
     const name = `beast.${this.voice}.${act}`;
     if (hasSound(name)) play(name, this.body.center, { vol });
   }
@@ -239,8 +250,8 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
 
   protected abstract think(time: number, delta: number): void;
 
-  // ---------- ajudas para as IAs ----------
-  protected get player() {
+  // ---------- ajudas para as IAs (públicas: as cabeças dos chefes ficam fora da classe) ----------
+  get player() {
     return this.ctx.player;
   }
 
@@ -255,7 +266,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     return this.ward === this.dir;
   }
 
-  protected get onFloor() {
+  get onFloor() {
     return this.body.blocked.down;
   }
 
@@ -296,11 +307,11 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
   }
 
   /** Olha para o jogador */
-  protected face() {
+  face() {
     this.dir = this.player.x >= this.x ? 1 : -1;
   }
 
-  protected get hitWall() {
+  get hitWall() {
     return (this.dir < 0 && this.body.blocked.left) || (this.dir > 0 && this.body.blocked.right);
   }
 

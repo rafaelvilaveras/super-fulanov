@@ -157,28 +157,48 @@ export function pinca(m, tela, pulso, dir, { rolo = 0, T = 1, abre = 0.3, sujo =
   m.pop();
 }
 /** Bronze esverdeado: o zinabre escorre em faixas e uma faixa de letras gastas dá a volta no sino */
-const patina = (p, E) => {
+const patina = (p, E, racha = 0) => {
   const a = Math.atan2(p[2], p[0]);
+  // Rachaduras que se abrem, com a luz de dentro vazando
+  if (racha && veia([p[0], p[1] * 0.8, p[2]], 0.075, 77) < racha * 0.028 && n3(p, 0.05, 5) < 0.34 + racha * 0.5) return 'luz';
   if (veia([p[0], p[1] * 0.7, p[2]], 0.1, 31) < 0.011 / E) return 'oco';
   if (E > 0.7 && p[1] > -12 && p[1] < -8 && S(a * 26) * S(a * 11 + 1) > 0.08) return 'bronze2';
   const v = n3([p[0], p[1] * 0.24, p[2]], 0.19, 4) * 0.7 + n3(p, 0.6 * E, 7) * 0.3;
   return v > 0.6 ? 'zinabre2' : v > 0.44 ? 'zinabre' : null;
 };
+/** Altura em que o sino se parte em dois */
+export const QUEBRA = -4;
 /**
  * Sino de igreja na transformação atual (boca para +y), `E` = tamanho (1 = lábio de 31 px de raio, boca em y = 26):
  * faixas, letras gastas, cruz em relevo no rumo `cruz` (graus), coroa de alças e o resto da travessa de madeira.
+ * `racha` = rachaduras acesas (0 a 1); `parte` = só um pedaço dele, quebrado no meio da altura: 'cima' ou 'baixo';
+ * `trave` = com o resto da travessa em que ele ficava pendurado.
  */
-export function sino(m, E = 1, cruz = -58) {
+export function sino(m, E = 1, cruz = -58, { racha = 0, parte = null, trave = true } = {}) {
   const e = (x, y, z) => [x * E, y * E, z * E];
-  const verde = preso(m, [0, 0, 0], (p) => patina(V.mul(p, 1 / E), E));
+  const verde = preso(m, [0, 0, 0], (p) => patina(V.mul(p, 1 / E), E, racha));
+  /** Quebra em dentes tortos na altura QUEBRA, tirando a outra parte */
+  const quebra = (g) => {
+    if (!parte) return g;
+    const s = parte === 'cima' ? 1 : -1;
+    g.box(e(0, QUEBRA + s * 60, 0), e(70, 60, 70), 0.3, undefined, true);
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + 0.2;
+      g.box(e(K(a) * 21, QUEBRA, S(a) * 21), e(3.4 + H(i, 5) * 3.4, 4 + H(i, 6) * 4.4, 3.4 + H(i, 7) * 3.4), 0.2, [H(i, 8) * 90, (-a * 180) / Math.PI, 45 + H(i, 9) * 20], true);
+    }
+    return g;
+  };
+  const tem = (y) => !parte || (parte === 'cima' ? y < QUEBRA - 3 : y > QUEBRA + 3);
   m.part('bronze', { k: 9 * E, bump: [0.3 * E, 0.3 / E], paint: verde }, (g) =>
-    g
-      .cone(e(0, -19, 0), e(0, 12, 0), 16.4 * E, 22 * E)
-      .ring(e(0, 22, 0), [0, 1, 0], 26.6 * E, 4.4 * E)
-      .cone(e(0, -10, 0), e(0, 40, 0), 11 * E, 25 * E, true)
-      .box(e(0, 44, 0), e(60, 18, 60), 0.5, undefined, true),
+    quebra(
+      g
+        .cone(e(0, -19, 0), e(0, 12, 0), 16.4 * E, 22 * E)
+        .ring(e(0, 22, 0), [0, 1, 0], 26.6 * E, 4.4 * E)
+        .cone(e(0, -10, 0), e(0, 40, 0), 11 * E, 25 * E, true)
+        .box(e(0, 44, 0), e(60, 18, 60), 0.5, undefined, true),
+    ),
   );
-  m.part('oco', {}, (g) => g.ball(e(0, 4, 0), e(19, 17, 19)));
+  if (!parte) m.part('oco', {}, (g) => g.ball(e(0, 4, 0), e(19, 17, 19)));
   const faixas = [
     [-15.4, 18.1, 1.1],
     [-5.4, 19.8, 1],
@@ -187,20 +207,21 @@ export function sino(m, E = 1, cruz = -58) {
     [21, 30.2, 1.1],
     [25, 30.6, 1.6],
   ];
-  for (const [y, r, w] of E > 0.7 ? faixas : [faixas[0], faixas[3], faixas[5]])
+  for (const [y, r, w] of (E > 0.7 ? faixas : [faixas[0], faixas[3], faixas[5]]).filter(([y]) => tem(y)))
     m.part('bronze', { paint: verde }, (g) => g.ring(e(0, y, 0), [0, 1, 0], r * E, Math.max(0.7, w * E)));
   m.push(rotM(0, cruz, 0));
-  m.part('bronze', { k: 0.6 * E, paint: verde }, (g) =>
+  if (!parte) m.part('bronze', { k: 0.6 * E, paint: verde }, (g) =>
     g.box(e(21.6, 2, 0), e(1.6, 6, 1.5), 0.6 * E, [0, 0, 7]).box(e(21.2, -0.4, 0), e(1.6, 1.4, 4.8), 0.6 * E, [0, 0, 7]),
   );
   m.pop();
+  if (parte === 'baixo') return;
   m.part('bronze', { k: E, paint: verde }, (g) =>
     g
       .ball(e(0, -33, 0), e(9.6, 4, 9.6))
       .ring(e(0, -38, 0), [0, 0, 1], 4.6 * E, 1.8 * E)
       .ring(e(0, -37, 0), [1, 0, 0.2], 4.6 * E, 1.8 * E),
   );
-  if (E < 0.7) return;
+  if (E < 0.7 || !trave) return;
   m.part(
     'madeira',
     { bump: [0.5, 0.35], paint: preso(m, [0, 0, 0], (p) => (Math.abs(S(p[1] * 2.2 + n3(p, 0.15, 3) * 4)) < 0.24 ? 'oco' : null)) },

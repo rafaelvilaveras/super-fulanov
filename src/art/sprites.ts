@@ -73,7 +73,7 @@ export const hasNormals = (key: string) => LIT.test(key);
 
 /** Quadro de uma folha de monstro: tamanho e a linha do chão nele */
 export type MonsterFrame = readonly [width: number, height: number, feet: number];
-/** Monstros (e a forma 1 dos chefes): iguais aos tamanhos nos desenhos, em scripts/art/ */
+/** Monstros (e o corpo original dos chefes): iguais aos tamanhos nos desenhos, em scripts/art/ */
 export const MONSTER_FRAMES: Record<MonsterKind, MonsterFrame> = {
   // Ato 1 (beasts.mjs, undead.mjs e abomination.mjs)
   larva: [72, 40, 36],
@@ -81,7 +81,7 @@ export const MONSTER_FRAMES: Record<MonsterKind, MonsterFrame> = {
   spitter: [60, 52, 48],
   carcass: [68, 64, 46],
   brute: [120, 76, 71],
-  abomination: [168, 142, 134],
+  abomination: [172, 172, 164],
   gunner: [88, 50, 47],
   sentry: [96, 50, 47],
   herald: [100, 70, 67],
@@ -102,11 +102,24 @@ export const monsterTexture = (kind: MonsterKind) => `monster-${kind}`;
 /** Corpo da Enguia esticado: a folha é cortada em fatias, que o jogo desenha ondulando; `mid` = linha do meio */
 export const EEL_BODY = { width: 4, height: 30, mid: 17, slices: 67 };
 
-/** Formas 2 e 3 dos chefes (abomination.mjs e tidemother.mjs): textura monster-<chave>, animações <chave>-<nome> */
+/**
+ * As outras folhas dos chefes: textura monster-<chave>. O guerreiro e o fantasma (abomination.mjs e tidemother.mjs) têm
+ * animações <chave>-<nome>; as passagens de uma forma à outra e o fim (molt.mjs) são tocadas quadro a quadro por
+ * entities/enemies/boss/Molt.ts.
+ */
 export const BOSS_FORM_FRAMES = {
+  abomknight: [236, 176, 166],
   abomspecter: [148, 146, 136],
-  abomknight: [236, 142, 132],
-  tidelament: [164, 170, 152],
   tidecarapace: [236, 146, 136],
+  tidelament: [164, 170, 152],
+  abommolt: [236, 176, 166],
+  abomhusk: [204, 172, 164],
+  abomend: [148, 146, 136],
+  tidemolt: [236, 164, 154],
+  tidehusk: [192, 150, 140],
+  tideend: [164, 170, 152],
 } satisfies Record<string, MonsterFrame>;
 export type BossForm = keyof typeof BOSS_FORM_FRAMES;
+/** Folha de um monstro ou de uma forma de chefe */
+export type Sheet = MonsterKind | BossForm;
+export const sheetFrame = (key: Sheet): MonsterFrame => ({ ...MONSTER_FRAMES, ...BOSS_FORM_FRAMES })[key];

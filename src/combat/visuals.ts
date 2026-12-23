@@ -31,6 +31,8 @@ export type Visual =
   | { k: 'blood'; x: number; y: number; dx: number; dy: number; n: number; c: number; m?: Matter }
   /** Corpo despedaçado: n pedaços */
   | { k: 'gibs'; x: number; y: number; n: number; c: number }
+  /** Armadura ou sino que estoura: n estilhaços */
+  | { k: 'shards'; x: number; y: number; n: number; of: 'aco' | 'bronze' }
   /** Tiro de monstro desfeito na borda do lugar seguro */
   | { k: 'ward'; x: number; y: number };
 
@@ -140,6 +142,11 @@ export class VisualRenderer {
         play('gibs', v, { vol: v.n > 10 ? 1 : 0.75 });
         if (getSetting('blood')) this.gore.burst(v.x, v.y, v.n, v.c);
         else this.fx.burst(v.x, v.y, v.c);
+        break;
+      case 'shards':
+        play('collapse', v);
+        play(v.of === 'aco' ? 'hit.shield' : 'hit.bronze', v, { vol: 1.6, pitch: 0.7 });
+        this.gore.shatter(v.x, v.y, v.n, v.of);
         break;
     }
   }
