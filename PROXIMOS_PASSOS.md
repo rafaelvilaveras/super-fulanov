@@ -26,13 +26,33 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 10. **Título, telas, HUD, treino e lobby** (HUD melhor e a opção do treino foram pedidos em 2026-12-23): prontos, aguardando teste. O treino tem um quadro à vista para o ato, o nível (Mk I/II/III) e a armadura.
 11. Cenário e luz das 3 arenas e da sala de treino: prontos (2026-12-23), aguardando teste.
 12. **Armas do MARINE** (pedido em 2026-12-23: mais próximas do universo de Warhammer 40k, com nomes e emblemas próprios): prontas, aguardando teste. Cheat MARINE; com MK2 e MK3 veem-se os outros níveis.
-13. **Alternativas para o PvP** (pedido em 2026-12-23, para depois de tudo): sem custo e que funcionem em redes corporativas; sem TURN.
+13. **Alternativas para o PvP** (pedido em 2026-12-23): pesquisadas, esperando a escolha do usuário. Ver "PVP EM REDE CORPORATIVA", logo abaixo.
 
 Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.
 
 O que conferir no teste das 7 fases: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos, segredos, altares, portões, tiros e explosões, e LUZ: SIMPLES. Na Cripta, os segredos são o alçapão no ossuário e a câmara no teto, acima da escadaria da saída; no Covil, a luta com o chefe na arena nova (33 x 17 tiles, 6 vigas).
 
 O que conferir nas arenas: se os itens e os adversários se destacam do fundo, os jump pads das Ruínas, a galeria nova do Anel e a leitura das vigas.
+
+## PVP EM REDE CORPORATIVA (pesquisa de 2026-12-23, esperando a escolha do usuário)
+
+Critérios do usuário: sem custo e que funcione em redes corporativas. Sem TURN.
+
+**Recomendada: relay na internet**, por WebSocket seguro (porta 443), na Cloudflare (Workers + Durable Objects, plano gratuito). O jogo tenta a conexão direta e, se ela não abrir em alguns segundos, passa sozinho para o relay.
+- **Por que deve passar:** para a rede é tráfego web comum. No teste do trabalho, o servidor de salas do PeerJS, que usa esse mesmo tipo de conexão, respondeu; só o WebRTC direto falhou. A empresa ainda pode bloquear o endereço `workers.dev`: só um teste lá confirma.
+- **Custo:** conta sem cartão. São 100 mil pedidos por dia; 20 mensagens recebidas contam como 1 pedido e as enviadas não contam. Ao passar do limite, para de funcionar até 00:00 UTC (21h de Brasília), sem cobrança.
+- **Gasto medido no jogo**, com tiroteio sem parar a 75 quadros/s: 115 mensagens por segundo em 2 jogadores (~28 partidas de 10 min por dia) e 384 em 4 jogadores (~8 por dia), porque o cliente manda um input por quadro e o host repete a mesma mensagem para cada um. Juntando os inputs (30/s) e deixando a repetição com o relay: ~47 e ~23 por dia.
+- **Latência:** esse serviço não roda na América do Sul; o Brasil é atendido pelo leste dos EUA, a ~110 ms de ida e volta por jogador, ou ~220 ms entre dois jogadores no Brasil. Simulado com `?lag=110`: o próprio boneco responde na hora, sem trancos. Falta a compensação de atraso: hoje o host confere o tiro na posição atual do alvo, e quem não é o host teria que mirar à frente.
+- **O que fazer:** `src/net/relay.ts` já imita a parte do PeerJS usada (trocar `sendFrame`/`listen` por um WebSocket próprio); servidor pequeno numa pasta do repositório, uma sala por Durable Object; direto primeiro, relay depois; juntar mensagens; compensação de atraso no host. Do usuário: criar a conta na Cloudflare e entrar nela uma vez pelo terminal.
+
+**Sem internet, como complemento:**
+- **Mesmo prédio:** o relay LAN que já existe (`pnpm dev --host` num PC; os outros abrem o endereço que aparece no terminal). Quase sem atraso. Ainda não testado em 2 PCs, e não funciona se a rede isolar os aparelhos.
+- **Mesmo PC:** tela dividida, teclado e mouse contra controle, ou dois controles. A fazer.
+- **Bots** no PVP → SOLO, que hoje só tem alvos parados. A fazer.
+
+**Descartadas:** Supabase Realtime (tem São Paulo, mas o limite de 100 mensagens por segundo, somando enviadas e recebidas, só dá para 2 jogadores, sem folga, e o projeto pausa com 1 semana sem uso); Ably (o servidor que atendeu também ficava nos EUA, e o limite é por mês); máquina gratuita da Oracle (pede cartão e um servidor para manter); túneis a partir de um PC (exigem esse PC ligado, e o endereço gratuito muda a cada vez).
+
+Fontes: [preço](https://developers.cloudflare.com/durable-objects/platform/pricing/) e [local](https://developers.cloudflare.com/durable-objects/reference/data-location/) dos Durable Objects, [onde eles rodam](https://where.durableobjects.live/), [Workers sem cartão](https://workers.cloudflare.com/), [limites do Supabase Realtime](https://supabase.com/docs/guides/realtime/limits), [limites da Ably](https://ably.com/docs/platform/pricing/limits), [Oracle Free Tier](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier.htm).
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
 
