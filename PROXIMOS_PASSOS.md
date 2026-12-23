@@ -20,7 +20,7 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 4. Efeitos sonoros (SFX): prontos no jogo inteiro (2026-12-22), aguardando o ouvido do usuário. Volumes em `src/audio/bank.ts`.
 5. Itens, power-ups, olho rúnico e estação de salvar: prontos (2026-12-22), aguardando teste.
 6. Planta, cenário e luz das outras 6 fases do Ato 1: prontos (2026-12-22), aguardando teste. Fase nova: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/rooms/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes <fase>`, `pnpm check:maps <fase>` (vale sozinho: já conta com o que as fases anteriores dão).
-7. Chefes (3 formas cada) e os 7 monstros do Ato 2.
+7. Chefes (3 formas cada) e os 7 monstros do Ato 2: prontos (2026-12-22), aguardando teste.
 8. Cenários do Ato 2, arenas, treino e título.
 9. **Revisitar a IA dos chefes** (pedido do usuário em 2026-12-22, para o fim): Abominação e Mãe das Marés, nas 3 formas. Hoje ficam em `entities/enemies/FormBoss.ts`, `Abomination.ts` e `TideMother.ts`.
 
@@ -28,7 +28,7 @@ Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; 
 
 O que conferir no teste das 7 fases: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos, segredos, altares, portões, tiros e explosões, e LUZ: SIMPLES. Na Cripta, os segredos são o alçapão no ossuário e a câmara no teto, acima da escadaria da saída; no Covil, a luta com o chefe na arena nova (33 x 17 tiles, 6 vigas).
 
-Ainda no traço antigo: chefes, monstros e cenário do Ato 2, arenas.
+Ainda no traço antigo: cenário do Ato 2, arenas, treino e telas.
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
 

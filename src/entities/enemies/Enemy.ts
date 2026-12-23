@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MONSTER_FRAMES, monsterTexture } from '../../art/sprites';
+import { MONSTER_FRAMES, monsterTexture, type MonsterFrame } from '../../art/sprites';
 import type { Act } from '../../audio/sounds/beasts';
 import type { Combat } from '../../combat/Combat';
 import type { Hit, Matter, Target } from '../../combat/types';
@@ -95,12 +95,25 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     this.blood = stats.blood;
     scene.add.existing(this);
     scene.physics.add.existing(this);
-    // Origem na linha do chão do quadro (o contorno das patas passa um pouco dela)
-    const [w, h, feet = h] = MONSTER_FRAMES[kind];
+    this.fit(MONSTER_FRAMES[kind], stats.body);
+  }
+
+  /** Apoia o desenho na linha do chão do quadro (o contorno das patas passa um pouco dela) e põe o corpo em pé nela */
+  protected fit([w, h, feet]: MonsterFrame, [bw, bh]: readonly [number, number]) {
     this.setOrigin(0.5, feet / h);
-    const [bw, bh] = stats.body;
     this.body.setSize(bw, bh, false);
     this.body.setOffset((w - bw) / 2, feet - bh);
+  }
+
+  /** Toda animação começa no ritmo dela: só `stride` muda */
+  override play(key: string, ignoreIfPlaying?: boolean) {
+    this.anims.timeScale = 1;
+    return super.play(key, ignoreIfPlaying);
+  }
+  /** Toca a animação de andar no ritmo do chão: ela foi feita para a velocidade `speed` */
+  protected stride(name: string, speed: number) {
+    this.play(name, true);
+    this.anims.timeScale = Math.abs(this.body.velocity.x) / speed;
   }
 
   get alive() {
@@ -118,7 +131,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     // Dano sempre inteiro (arredondado; o que era > 0 tira ao menos 1)
     const damage = raw > 0 ? Math.max(1, Math.round(raw)) : 0;
     this.hp = kill ? 0 : this.hp - damage;
-    this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    this.flash();
     this.scene.time.delayedCall(60, () => this.active && !this.dead && this.restoreTint());
     if (this.hp > 0) {
       const now = performance.now();
@@ -134,6 +147,10 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     return true;
   }
 
+  /** Clarão de quem levou tiro */
+  protected flash() {
+    this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+  }
   /** Cor normal (o chefe fica vermelho quando enfurecido) */
   protected restoreTint() {
     this.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);

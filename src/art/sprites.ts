@@ -65,42 +65,48 @@ export const FIGHTER_KEYS = [...MODELS.flatMap((_, m) => SKINS.map((_s, s) => fi
 
 /**
  * Folhas que têm também o mapa de normais (`<chave>-n`), usado pela luz por pixel: quem pode aparecer numa fase com cenário
- * desenhado (o Fulanov do Ato 1, o visual MARINE, as armas dos dois e os monstros do Ato 1), os espinhos e os itens. Ver
+ * desenhado (o Fulanov da campanha, o visual MARINE, as armas e magias deles e os monstros), os espinhos e os itens. Ver
  * LIT em scripts/gen-sprites.mjs.
  */
-const LIT = /^(soldado(-a\d)?|bastiao|arms-(soldado|bastiao)|guns-(weapon|marine)|monster-(larva|ghoul|spitter|carcass|brute|gunner|sentry|herald|fallen|wraith)|spikes|items)$/;
+const LIT = /^(soldado(-a\d)?|fulanov-b\d|bastiao|arms-(soldado|fulanov-b|bastiao)|guns-(weapon|magic|marine)|monster-\w+|spikes|items)$/;
 export const hasNormals = (key: string) => LIT.test(key);
 
-/** Monstros: folhas PNG; tamanho do quadro e a linha do chão nele: [largura, altura, pés] (sem pés: a base) */
-export const MONSTER_FRAMES: Record<MonsterKind, [number, number, number?]> = {
-  // Ato 1 (scripts/art/beasts.mjs e undead.mjs)
+/** Quadro de uma folha de monstro: tamanho e a linha do chão nele */
+export type MonsterFrame = readonly [width: number, height: number, feet: number];
+/** Monstros (e a forma 1 dos chefes): iguais aos tamanhos nos desenhos, em scripts/art/ */
+export const MONSTER_FRAMES: Record<MonsterKind, MonsterFrame> = {
+  // Ato 1 (beasts.mjs, undead.mjs e abomination.mjs)
   larva: [72, 40, 36],
   ghoul: [68, 56, 53],
   spitter: [60, 52, 48],
   carcass: [68, 64, 46],
   brute: [120, 76, 71],
-  abomination: [128, 112],
+  abomination: [168, 142, 134],
   gunner: [88, 50, 47],
   sentry: [96, 50, 47],
   herald: [100, 70, 67],
   fallen: [108, 72, 69],
   wraith: [68, 56, 43],
-  // Ato 2 (scripts/art/monsters2.mjs)
-  drowned: [48, 48],
-  crab: [48, 48],
-  jelly: [48, 48],
-  eel: [64, 24],
-  barnacle: [48, 48],
-  banshee: [48, 48],
-  angler: [64, 64],
-  tidemother: [128, 112],
+  // Ato 2 (drowned.mjs e tidemother.mjs)
+  drowned: [92, 72, 66],
+  crab: [108, 64, 59],
+  jelly: [72, 78, 40],
+  eel: [80, 44, 34],
+  barnacle: [80, 64, 58],
+  banshee: [96, 80, 62],
+  angler: [100, 92, 86],
+  tidemother: [192, 150, 140],
 };
 export const monsterTexture = (kind: MonsterKind) => `monster-${kind}`;
 
-/** Formas 2 e 3 dos chefes (scripts/art/bosses.mjs): textura monster-<chave>, animações <chave>-<nome> */
-export const BOSS_FORM_FRAMES: Record<string, [number, number]> = {
-  abomspecter: [96, 112],
-  abomknight: [112, 112],
-  tidelament: [96, 112],
-  tidecarapace: [128, 96],
-};
+/** Corpo da Enguia esticado: a folha é cortada em fatias, que o jogo desenha ondulando; `mid` = linha do meio */
+export const EEL_BODY = { width: 4, height: 30, mid: 17, slices: 67 };
+
+/** Formas 2 e 3 dos chefes (abomination.mjs e tidemother.mjs): textura monster-<chave>, animações <chave>-<nome> */
+export const BOSS_FORM_FRAMES = {
+  abomspecter: [148, 146, 136],
+  abomknight: [236, 142, 132],
+  tidelament: [164, 170, 152],
+  tidecarapace: [236, 146, 136],
+} satisfies Record<string, MonsterFrame>;
+export type BossForm = keyof typeof BOSS_FORM_FRAMES;

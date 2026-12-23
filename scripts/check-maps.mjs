@@ -3,8 +3,11 @@
 // campanha o que as fases anteriores dão já vem junto, então dá para verificar uma só). Acusa: saída inalcançável, itens/segredos/armas/checkpoints
 // fora de alcance, portão que nunca abre, lugar de onde não se chega à saída (preso) e queda para fora do mapa.
 // Uso: pnpm check:maps [mapa ...] [--pulo=0.97]   (--pulo: fração do pulo real, para achar saltos no limite)
+// Com mais de um mapa, cada um roda num processo próprio, vários ao mesmo tempo.
 // A física vem de src/config.ts (PLAYER, GRAVITY, TILE_SIZE). Mapas do PvP rodam com pulo duplo e explosivos.
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -403,10 +406,8 @@ function earned(key) {
   return gear;
 }
 
-const keys = ONLY.length ? ONLY : [...CAMPAIGN, ...ARENAS];
-let problems = 0;
-if (JUMP_SCALE !== 1) console.log(`pulo a ${Math.round(JUMP_SCALE * 100)}% do real`);
-for (const key of keys) {
+/** Verifica um mapa e devolve quantos problemas achou */
+function report(key) {
   const map = load(key);
   const c = earned(key);
   const t0 = Date.now();
@@ -415,9 +416,37 @@ for (const key of keys) {
   console.log('  progressão:', r.log.join(' → ') || '-');
   for (const l of r.out) console.log('  ! ' + l);
   if (!r.out.length) console.log('  ok');
-  problems += r.out.length;
+  return r.out.length;
 }
-if (problems) {
-  console.log(`\n${problems} problema(s)`);
-  process.exitCode = 1;
+
+/** Um processo por mapa, deixando dois núcleos livres; a saída sai na ordem da lista. Devolve se houve problema */
+async function reportAll(keys) {
+  const flags = args.filter((a) => a.startsWith('--'));
+  const run = (key) => new Promise((done) => execFile(process.execPath, [fileURLToPath(import.meta.url), key, ...flags], (error, out, err) => done({ error, text: out + err })));
+  const jobs = keys.map((key) => ({ key }));
+  for (const job of jobs) job.result = new Promise((done) => (job.finish = done));
+  const queue = [...jobs];
+  const worker = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) job.finish(await run(job.key));
+  };
+  for (let i = 0; i < Math.max(1, availableParallelism() - 2); i++) worker();
+  let failed = false;
+  for (const { result } of jobs) {
+    const { error, text } = await result;
+    process.stdout.write(text);
+    failed ||= Boolean(error);
+  }
+  return failed;
+}
+
+const keys = ONLY.length ? ONLY : [...CAMPAIGN, ...ARENAS];
+if (keys.length > 1) {
+  if (await reportAll(keys)) process.exitCode = 1;
+} else {
+  if (JUMP_SCALE !== 1) console.log(`pulo a ${Math.round(JUMP_SCALE * 100)}% do real`);
+  const problems = report(keys[0]);
+  if (problems) {
+    console.log(`\n${problems} problema(s)`);
+    process.exitCode = 1;
+  }
 }

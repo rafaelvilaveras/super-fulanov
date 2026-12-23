@@ -55,11 +55,14 @@ export function checkMargins(f, name) {
   return f;
 }
 
-/** Faixa horizontal de quadros do mesmo tamanho */
-export function strip(frames) {
+/** Quantos quadros de `w` px cabem numa fileira da folha */
+export const columns = (w, count, width = 2048) => Math.min(count, Math.floor(width / w));
+/** Quadros do mesmo tamanho em fileiras (o Phaser os numera na ordem da leitura) */
+export function sheet(frames) {
   const { w, h } = frames[0];
-  const out = blank(w * frames.length, h);
-  frames.forEach((f, i) => place(out, f, i * w, 0));
+  const cols = columns(w, frames.length);
+  const out = blank(w * cols, h * Math.ceil(frames.length / cols));
+  frames.forEach((f, i) => place(out, f, (i % cols) * w, Math.floor(i / cols) * h));
   return out;
 }
 

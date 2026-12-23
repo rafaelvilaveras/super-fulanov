@@ -8,7 +8,7 @@ import { createItemAnims, loadItems } from './items';
 import { createRigFrames, loadRig } from './rig';
 import { FALL, FALL_KINDS, LAVA, SPLASH } from './scenes';
 import {
-  BOSS_FORM_FRAMES, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, MONSTER_FRAMES, monsterTexture, suitTexture, WEAPON_IDS, weaponTexture,
+  BOSS_FORM_FRAMES, EEL_BODY, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, MONSTER_FRAMES, monsterTexture, suitTexture, WEAPON_IDS, weaponTexture, type BossForm,
 } from './sprites';
 
 // Folhas PNG geradas por scripts/gen-sprites.mjs, uma por modelo × cor (braços e armas em punho: art/rig.ts).
@@ -35,6 +35,7 @@ export function loadSprites(scene: Phaser.Scene) {
     for (const level of [0, 1, 2]) scene.load.image(weaponTexture(id, level, 1, 'marine'), `assets/sprites/${weaponTexture(id, level, 1, 'marine')}.png`);
   for (const [kind, [w, h]] of Object.entries(MONSTER_FRAMES)) sheet(monsterTexture(kind as MonsterKind), w, h);
   for (const [key, [w, h]] of Object.entries(BOSS_FORM_FRAMES)) sheet(`monster-${key}`, w, h);
+  sheet('monster-eelbody', EEL_BODY.width, EEL_BODY.height);
   loadItems(scene);
   sheet('spikes', 32, 32);
   // Chamas dos cenários prontos (scripts/art/scene/flames.mjs)
@@ -69,21 +70,28 @@ export function createAnims(scene: Phaser.Scene) {
     anim(`${key}-hurt`, key, [17], 1, 0);
     anim(`${key}-death`, key, [18], 1, 0);
   }
-  // Monstros: <tipo>-<animação> (quadros na ordem de scripts/art/beasts.mjs, undead.mjs, monsters.mjs e monsters2.mjs)
+  // Monstros: <tipo>-<animação> (quadros na ordem das folhas em scripts/art/: beasts.mjs, undead.mjs, drowned.mjs...)
   const M = (kind: MonsterKind, name: string, frames: number[], fps: number, repeat = -1) =>
     anim(`${kind}-${name}`, monsterTexture(kind), frames, fps, repeat);
-  // Formas 2 e 3 dos chefes (FormBoss): flutuar/ataque e andar/preparo/golpe
-  const B = (key: string, name: string, frames: number[], fps: number, repeat = -1) => anim(`${key}-${name}`, `monster-${key}`, frames, fps, repeat);
-  B('abomspecter', 'float', [0, 1], 3);
-  B('abomspecter', 'cast', [2], 1, 0);
-  B('abomknight', 'walk', [0, 1], 5);
-  B('abomknight', 'windup', [2], 1, 0);
-  B('abomknight', 'slash', [3], 1, 0);
-  B('tidelament', 'float', [0, 1], 3);
-  B('tidelament', 'scream', [2], 1, 0);
-  B('tidecarapace', 'walk', [0, 1], 7);
-  B('tidecarapace', 'open', [2], 1, 0);
-  B('tidecarapace', 'snap', [3], 1, 0);
+  // Formas 2 e 3 dos chefes (FormBoss): o espectro e o guerreiro dos dois têm as mesmas animações
+  const B = (key: BossForm, name: string, frames: number[], fps: number, repeat = -1) => anim(`${key}-${name}`, `monster-${key}`, frames, fps, repeat);
+  for (const key of ['abomspecter', 'tidelament'] as const) {
+    B(key, 'float', seq(0, 7), 8);
+    B(key, 'gather', [8], 1, 0); // junta a luz nas mãos
+    B(key, 'cast', seq(9, 11), 14, 0);
+    B(key, 'dive', [12, 13], 9);
+  }
+  for (const [key, step, wave, roar] of [['abomknight', 16, 20, 22], ['tidecarapace', 18, 22, 24]] as const) {
+    B(key, 'walk', seq(0, 7), step);
+    B(key, 'guard', seq(8, 11), 5);
+    B(key, 'windup', seq(12, 14), 11, 0);
+    B(key, 'slash', seq(15, 17), 16, 0);
+    B(key, 'leap', [18], 1, 0);
+    B(key, 'fall', [19], 1, 0);
+    B(key, 'land', [20, 21], 5, 0);
+    B(key, 'wave', [wave, wave + 1], 7, 0);
+    B(key, 'roar', [roar, roar + 1], 9);
+  }
   // O ritmo dos passos acompanha a velocidade de cada um (data/monsters.ts)
   M('larva', 'crawl', seq(0, 5), 9);
   M('larva', 'lunge', [6], 1, 0);
@@ -101,10 +109,17 @@ export function createAnims(scene: Phaser.Scene) {
   M('brute', 'windup', [6], 1, 0);
   M('brute', 'charge', seq(7, 9), 10);
   M('brute', 'stun', [10], 1, 0);
-  M('abomination', 'idle', [0, 1], 2);
-  M('abomination', 'vomit', [2], 1, 0);
-  M('abomination', 'raise', [3], 1, 0);
-  M('abomination', 'slam', [4], 1, 0);
+  M('abomination', 'idle', seq(0, 5), 7);
+  M('abomination', 'walk', seq(6, 13), 10.6);
+  M('abomination', 'sleep', seq(14, 17), 3);
+  M('abomination', 'roar', [18, 19, 20, 19, 20, 19, 20, 19, 20], 11, 0);
+  M('abomination', 'raise', [21, 22], 5, 0);
+  M('abomination', 'slam', [23, 24], 9, 0);
+  M('abomination', 'retch', [25], 1, 0);
+  M('abomination', 'vomit', [26, 27], 9);
+  M('abomination', 'brace', [28, 29], 14); // treme no lugar antes da investida
+  M('abomination', 'charge', seq(28, 31), 20);
+  M('abomination', 'stun', [32, 33], 4);
   for (const [kind, fps] of [['gunner', 10], ['sentry', 8.4], ['herald', 7.5]] as const) {
     M(kind, 'walk', seq(0, 5), fps);
     M(kind, 'aim', [6], 1, 0);
@@ -118,27 +133,39 @@ export function createAnims(scene: Phaser.Scene) {
   M('wraith', 'float', seq(0, 5), 7);
   M('wraith', 'cast', [6, 7], 5);
   // Ato 2
-  M('drowned', 'walk', [0, 1], 3);
-  M('drowned', 'grab', [2], 1, 0);
-  M('crab', 'walk', [0, 1], 8);
-  M('crab', 'open', [2], 1, 0);
-  M('crab', 'snap', [3], 1, 0);
-  M('jelly', 'float', [0, 1], 3);
-  M('jelly', 'charge', [2], 1, 0);
-  M('eel', 'hidden', [0], 1, 0);
-  M('eel', 'lunge', [1, 2], 8);
-  M('barnacle', 'closed', [0], 1, 0);
-  M('barnacle', 'open', [1], 1, 0);
-  M('barnacle', 'fire', [2], 1, 0);
-  M('banshee', 'float', [0, 1], 3);
-  M('banshee', 'scream', [2], 1, 0);
-  M('angler', 'walk', [0, 1], 4);
-  M('angler', 'open', [2], 1, 0);
-  M('angler', 'bite', [3], 1, 0);
-  M('tidemother', 'idle', [0, 1], 2);
-  M('tidemother', 'scream', [2], 1, 0);
-  M('tidemother', 'raise', [3], 1, 0);
-  M('tidemother', 'slam', [4], 1, 0);
+  M('drowned', 'walk', seq(0, 7), 14);
+  M('drowned', 'idle', seq(8, 11), 3);
+  M('drowned', 'windup', [12], 1, 0);
+  M('drowned', 'grab', [13, 14], 9, 0);
+  M('crab', 'walk', seq(0, 7), 26);
+  M('crab', 'shut', seq(8, 11), 4);
+  M('crab', 'open', [12, 13], 9, 0);
+  M('crab', 'snap', [14, 15], 8, 0);
+  M('crab', 'bare', seq(16, 19), 6);
+  M('jelly', 'float', seq(0, 7), 7);
+  M('jelly', 'charge', seq(8, 11), 14);
+  // Enguia: a toca (quadros 0 a 6) é uma peça à parte da cabeça
+  M('eel', 'hidden', seq(0, 5), 2.4);
+  M('eel', 'empty', [6], 1, 0);
+  M('eel', 'lunge', [7, 8], 14);
+  M('eel', 'back', [9, 10], 7);
+  M('barnacle', 'closed', seq(0, 3), 2.5);
+  M('barnacle', 'open', [4, 5, 6, 7, 6, 7, 6, 7], 14, 0);
+  M('barnacle', 'fire', [8, 9], 10, 0);
+  M('banshee', 'float', seq(0, 7), 7);
+  M('banshee', 'gather', [8], 1, 0);
+  M('banshee', 'scream', [9, 10], 14);
+  M('angler', 'walk', seq(0, 7), 11.5);
+  M('angler', 'idle', seq(8, 13), 5);
+  M('angler', 'open', [14, 15], 6, 0);
+  M('angler', 'bite', [16, 17], 9, 0);
+  M('tidemother', 'idle', seq(0, 5), 7);
+  M('tidemother', 'walk', seq(6, 13), 9);
+  M('tidemother', 'sleep', seq(14, 17), 3);
+  M('tidemother', 'scream', [18, 19, 20, 19, 20, 19, 20, 19, 20], 11, 0);
+  M('tidemother', 'raise', [21, 22], 5, 0);
+  M('tidemother', 'slam', [23, 24], 9, 0);
+  M('tidemother', 'whirl', seq(25, 30), 13);
   anim('flame-burn', 'flame', seq(0, 11), 13);
   anim('candle-burn', 'candle', seq(0, 5), 8);
   for (const key of ['lava', 'acid']) anim(`${key}-flow`, key, seq(0, LAVA.frames - 1), 7);

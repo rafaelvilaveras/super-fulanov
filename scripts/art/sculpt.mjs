@@ -103,6 +103,14 @@ export function model() {
       return m;
     },
     at,
+    /** Conta inversa: ponto do quadro → coordenadas da transformação de agora (para pintar pela forma) */
+    local() {
+      const { R, o } = top();
+      return (p) => {
+        const [x, y, z] = V.sub(p, o);
+        return [R[0] * x + R[3] * y + R[6] * z, R[1] * x + R[4] * y + R[7] * z, R[2] * x + R[5] * y + R[8] * z];
+      };
+    },
     part(mat, opts, fn) {
       const g = { mat, k: opts.k ?? 0, bump: opts.bump ?? null, paint: opts.paint ?? null, prims: [], gloss: opts.gloss };
       const add = (p) => {
@@ -171,22 +179,62 @@ export function model() {
 }
 
 // ---------- distâncias ----------
-function primDist(p, x, y, z) {
-  if (p.t === CONE) {
-    const a = p.a,
-      b = p.b,
-      r1 = p.d[0],
-      r2 = p.d[1];
-    const bx = b[0] - a[0],
-      by = b[1] - a[1],
-      bz = b[2] - a[2];
-    const l2 = bx * bx + by * by + bz * bz,
-      rr = r1 - r2,
-      a2 = l2 - rr * rr,
-      il2 = 1 / l2;
-    const ax = x - a[0],
-      ay = y - a[1],
-      az = z - a[2];
+/** Folga (px) para o arredondamento das contas não descartar uma peça que ainda conta */
+const SLACK = 1e-6;
+/** Peça pronta para as contas: números soltos (mais rápido que vetores) e até onde dá para ignorá-la */
+function compile({ t, c, R = [1, 0, 0, 0, 1, 0, 0, 0, 1], a = c, b = c, d, br, q = null }) {
+  const [d0, d1, d2 = 0, d3 = 0] = d;
+  const bx = b[0] - a[0],
+    by = b[1] - a[1],
+    bz = b[2] - a[2];
+  const l2 = bx * bx + by * by + bz * bz,
+    rr = d0 - d1,
+    a2 = l2 - rr * rr;
+  // A esfera envolvente dá o mínimo que a distância pode ser. A conta do elipsoide encurta a distância pela razão dos raios;
+  // cone com uma ponta dentro da outra não tem garantia: sempre calculado
+  const far = t === ELL ? Math.max(d0, d1, d2) / Math.min(d0, d1, d2) : 1;
+  const sure = t !== CONE || a2 > 0;
+  return {
+    t,
+    q,
+    d0,
+    d1,
+    d2,
+    d3,
+    bx,
+    by,
+    bz,
+    l2,
+    rr,
+    a2,
+    far,
+    cx: c[0],
+    cy: c[1],
+    cz: c[2],
+    ax: a[0],
+    ay: a[1],
+    az: a[2],
+    il2: 1 / l2,
+    br: sure ? br + SLACK : Infinity,
+    R0: R[0],
+    R1: R[1],
+    R2: R[2],
+    R3: R[3],
+    R4: R[4],
+    R5: R[5],
+    R6: R[6],
+    R7: R[7],
+    R8: R[8],
+  };
+}
+/** Distância do ponto à peça; (dx, dy, dz) = o ponto visto do centro dela */
+function primDist(p, x, y, z, dx, dy, dz) {
+  const { t, d0, d1, d2 } = p;
+  if (t === CONE) {
+    const { bx, by, bz, l2, rr, a2, il2 } = p;
+    const ax = x - p.ax,
+      ay = y - p.ay,
+      az = z - p.az;
     const yy = ax * bx + ay * by + az * bz,
       zz = yy - l2;
     const qx = ax * l2 - bx * yy,
@@ -196,49 +244,44 @@ function primDist(p, x, y, z) {
       y2 = yy * yy * l2,
       z2 = zz * zz * l2;
     const k = Math.sign(rr) * rr * rr * x2;
-    if (Math.sign(zz) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
-    if (Math.sign(yy) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
-    return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - r1;
+    if (Math.sign(zz) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - d1;
+    if (Math.sign(yy) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - d0;
+    return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - d0;
   }
-  const R = p.R,
-    dx = x - p.c[0],
-    dy = y - p.c[1],
-    dz = z - p.c[2];
   // para o espaço da peça (transposta)
-  const lx = R[0] * dx + R[3] * dy + R[6] * dz,
-    ly = R[1] * dx + R[4] * dy + R[7] * dz,
-    lz = R[2] * dx + R[5] * dy + R[8] * dz;
-  const d = p.d;
-  if (p.t === ELL) {
-    const ax = lx / d[0],
-      ay = ly / d[1],
-      az = lz / d[2];
+  const lx = p.R0 * dx + p.R3 * dy + p.R6 * dz,
+    ly = p.R1 * dx + p.R4 * dy + p.R7 * dz,
+    lz = p.R2 * dx + p.R5 * dy + p.R8 * dz;
+  if (t === ELL) {
+    const ax = lx / d0,
+      ay = ly / d1,
+      az = lz / d2;
     const k0 = Math.sqrt(ax * ax + ay * ay + az * az);
-    const bx = ax / d[0],
-      by = ay / d[1],
-      bz = az / d[2];
+    const bx = ax / d0,
+      by = ay / d1,
+      bz = az / d2;
     const k1 = Math.sqrt(bx * bx + by * by + bz * bz);
-    return k1 < 1e-9 ? -Math.min(d[0], d[1], d[2]) : (k0 * (k0 - 1)) / k1;
+    return k1 < 1e-9 ? -Math.min(d0, d1, d2) : (k0 * (k0 - 1)) / k1;
   }
-  if (p.t === BOX) {
-    const r = d[3];
-    const qx = Math.abs(lx) - d[0] + r,
-      qy = Math.abs(ly) - d[1] + r,
-      qz = Math.abs(lz) - d[2] + r;
+  if (t === BOX) {
+    const r = p.d3;
+    const qx = Math.abs(lx) - d0 + r,
+      qy = Math.abs(ly) - d1 + r,
+      qz = Math.abs(lz) - d2 + r;
     const mx = Math.max(qx, 0),
       my = Math.max(qy, 0),
       mz = Math.max(qz, 0);
     return Math.sqrt(mx * mx + my * my + mz * mz) + Math.min(Math.max(qx, qy, qz), 0) - r;
   }
-  if (p.t === CYL) {
-    const e = Math.min(d[2], d[0], d[1]);
-    const qx = Math.sqrt(lx * lx + lz * lz) - d[0] + e,
-      qy = Math.abs(ly) - d[1] + e;
+  if (t === CYL) {
+    const e = Math.min(d2, d0, d1);
+    const qx = Math.sqrt(lx * lx + lz * lz) - d0 + e,
+      qy = Math.abs(ly) - d1 + e;
     const mx = Math.max(qx, 0),
       my = Math.max(qy, 0);
     return Math.sqrt(mx * mx + my * my) + Math.min(Math.max(qx, qy), 0) - e;
   }
-  if (p.t === POL) {
+  if (t === POL) {
     const v = p.q,
       n = v.length;
     let dd = 1e9,
@@ -248,32 +291,92 @@ function primDist(p, x, y, z) {
         ey = v[j][1] - v[i][1],
         wx = lx - v[i][0],
         wy = ly - v[i][1];
-      const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1)));
-      const bx = wx - ex * t,
-        by = wy - ey * t;
+      const u = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1)));
+      const bx = wx - ex * u,
+        by = wy - ey * u;
       dd = Math.min(dd, bx * bx + by * by);
       const a = ly >= v[i][1],
         b = ly < v[j][1],
         c = ex * wy > ey * wx;
       if ((a && b && c) || (!a && !b && !c)) sg = -sg;
     }
-    const r = d[1],
+    const r = d1,
       qx = sg * Math.sqrt(dd) + r,
-      cv = d[2] * Math.min(1.4, (ly / d[3]) ** 2),
-      qz = Math.abs(lz) - d[0] + cv + r,
+      cv = d2 * Math.min(1.4, (ly / p.d3) ** 2),
+      qz = Math.abs(lz) - d0 + cv + r,
       mx = Math.max(qx, 0),
       mz = Math.max(qz, 0);
     return Math.sqrt(mx * mx + mz * mz) + Math.min(Math.max(qx, qz), 0) - r;
   }
-  const q = Math.sqrt(lx * lx + lz * lz) - d[0];
-  return Math.sqrt(q * q + ly * ly) - d[1];
+  const q = Math.sqrt(lx * lx + lz * lz) - d0;
+  return Math.sqrt(q * q + ly * ly) - d1;
 }
 const smin = (a, b, k) => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.min(a, b) - h * h * k * 0.25;
 };
 
-/** Prepara o modelo: esfera envolvente de cada grupo */
+/** Distância a um grupo, sem o ruído: funde as peças na ordem e tira os cortes. Quem não muda a conta nem é calculado */
+function groupDist(g, x, y, z) {
+  const k = g.k,
+    runs = g.runs,
+    cuts = g.cuts;
+  let d = 1e9;
+  for (let r = 0; r < runs.length; r++) {
+    const run = runs[r];
+    // Além de `need`, a peça está a mais de `k` do que já se tem: a fusão a ignora
+    let need = d + k > 0 ? d + k : 0;
+    if (runs.length > 1 && boxDist2(run, x, y, z) > (need * run.far + SLACK) ** 2) continue;
+    const solid = run.list;
+    for (let j = 0; j < solid.length; j++) {
+      const p = solid[j];
+      const dx = x - p.cx,
+        dy = y - p.cy,
+        dz = z - p.cz;
+      const reach = p.br + need * p.far;
+      if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+      const v = primDist(p, x, y, z, dx, dy, dz);
+      d = k > 0 ? smin(d, v, k) : v < d ? v : d;
+      need = d + k > 0 ? d + k : 0;
+    }
+  }
+  for (let j = 0; j < cuts.length; j++) {
+    const p = cuts[j];
+    const dx = x - p.cx,
+      dy = y - p.cy,
+      dz = z - p.cz;
+    const reach = p.br + Math.max(0, -d) * p.far;
+    if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+    d = Math.max(d, -primDist(p, x, y, z, dx, dy, dz));
+  }
+  return d;
+}
+
+/**
+ * Vizinhos na ordem do modelo, de 8 em 8, com a caixa que envolve todos: longe dela, pula-se o bloco inteiro.
+ * `box` dá a caixa de cada um: [x0, y0, z0, x1, y1, z1].
+ */
+function blocks(items, box) {
+  const list = [];
+  for (let i = 0; i < items.length; i += 8) {
+    const part = items.slice(i, i + 8);
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const it of part) box(it).forEach((v, e) => (b[e] = e < 3 ? Math.min(b[e], v) : Math.max(b[e], v)));
+    const [x0, y0, z0, x1, y1, z1] = b;
+    list.push({ list: part, x0, y0, z0, x1, y1, z1, far: Math.max(...part.map((it) => it.far ?? 1)) });
+  }
+  return list;
+}
+/** Quadrado da distância do ponto à caixa de um bloco */
+function boxDist2(b, x, y, z) {
+  const ex = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0,
+    ey = y < b.y0 ? b.y0 - y : y > b.y1 ? y - b.y1 : 0,
+    ez = z < b.z0 ? b.z0 - z : z > b.z1 ? z - b.z1 : 0;
+  return ex * ex + ey * ey + ez * ez;
+}
+const ballBox = (p) => [p.cx - p.br, p.cy - p.br, p.cz - p.br, p.cx + p.br, p.cy + p.br, p.cz + p.br];
+const groupBox = ({ lo, hi, pad }) => [...lo.map((v) => v - pad), ...hi.map((v) => v + pad)];
+/** Prepara o modelo: caixa envolvente de cada grupo e blocos de peças */
 function prepare(m) {
   for (const g of m.groups) {
     let lo = [Infinity, Infinity, Infinity],
@@ -286,34 +389,34 @@ function prepare(m) {
         }
     g.lo = lo;
     g.hi = hi;
-    g.solid = g.prims.filter((p) => !p.cut);
-    g.cuts = g.prims.filter((p) => p.cut);
+    g.runs = blocks(g.prims.filter((p) => !p.cut).map(compile), ballBox);
+    g.cuts = g.prims.filter((p) => p.cut).map(compile);
     g.pad = g.k * 0.3 + (g.bump ? Math.abs(g.bump[0]) : 0);
   }
 }
 let hitGroup = null;
-function field(groups, x, y, z, exact = true) {
+/** Distância ao modelo: a do grupo mais perto (que fica em `hitGroup`); `near` = grupos em blocos */
+function field(near, x, y, z, exact = true) {
   let best = 1e9;
   let bg = null;
-  for (let i = 0; i < groups.length; i++) {
-    const g = groups[i];
-    // caixa envolvente: longe demais, nem calcula
-    const ex = Math.max(g.lo[0] - x, 0, x - g.hi[0]),
-      ey = Math.max(g.lo[1] - y, 0, y - g.hi[1]),
-      ez = Math.max(g.lo[2] - z, 0, z - g.hi[2]);
-    const box = Math.sqrt(ex * ex + ey * ey + ez * ez) - g.pad;
-    if (box >= best) continue;
-    let d = 1e9;
-    for (let j = 0; j < g.solid.length; j++) {
-      const p = g.solid[j];
-      const v = primDist(p, x, y, z);
-      d = g.k > 0 ? smin(d, v, g.k) : v < d ? v : d;
-    }
-    for (let j = 0; j < g.cuts.length; j++) d = Math.max(d, -primDist(g.cuts[j], x, y, z));
-    if (exact && g.bump && d < 1.5) d += (noise3(x * g.bump[1] + 7.3, y * g.bump[1] + 3.1, z * g.bump[1] + 1.7) - 0.5) * 2 * g.bump[0];
-    if (d < best) {
-      best = d;
-      bg = g;
+  for (let b = 0; b < near.length; b++) {
+    if (best > 0 && boxDist2(near[b], x, y, z) > best * best + SLACK) continue;
+    const part = near[b].list;
+    for (let i = 0; i < part.length; i++) {
+      const g = part[i];
+      // caixa envolvente: longe demais, nem calcula
+      const lo = g.lo,
+        hi = g.hi;
+      const ex = Math.max(lo[0] - x, 0, x - hi[0]),
+        ey = Math.max(lo[1] - y, 0, y - hi[1]),
+        ez = Math.max(lo[2] - z, 0, z - hi[2]);
+      if (Math.sqrt(ex * ex + ey * ey + ez * ez) - g.pad >= best) continue;
+      let d = groupDist(g, x, y, z);
+      if (exact && g.bump && d < 1.5) d += (noise3(x * g.bump[1] + 7.3, y * g.bump[1] + 3.1, z * g.bump[1] + 1.7) - 0.5) * 2 * g.bump[0];
+      if (d < best) {
+        best = d;
+        bg = g;
+      }
     }
   }
   hitGroup = bg;
@@ -330,6 +433,7 @@ export const KEY = V.norm([0.35, -0.8, 0.62]);
 export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 16 } = {}) {
   prepare(m);
   const gs = m.groups;
+  const all = blocks(gs, groupBox);
   const out = Array.from({ length: h }, () => Array(w).fill(null));
   let zMax = -Infinity,
     zMin = Infinity,
@@ -350,10 +454,11 @@ export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 1
   const E = 0.12;
   for (let py = Math.max(0, Math.floor(y0)); py < Math.min(h, Math.ceil(y1) + 1); py++)
     for (let px = Math.max(0, Math.floor(x0)); px < Math.min(w, Math.ceil(x1) + 1); px++) {
-      const near = gs.filter(
+      const close = gs.filter(
         (g) => px + 1 > g.lo[0] - g.pad - 4 && px < g.hi[0] + g.pad + 4 && py + 1 > g.lo[1] - g.pad - 4 && py < g.hi[1] + g.pad + 4,
       );
-      if (!near.length) continue;
+      if (!close.length) continue;
+      const near = blocks(close, groupBox);
       const hits = [];
       for (let sy = 0; sy < ss; sy++)
         for (let sx = 0; sx < ss; sx++) {
@@ -392,7 +497,7 @@ export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 1
           if (nl2 <= 0) sh = 0;
           else
             for (let t = 0.8, i = 0; i < 18 && t < shadowLen; i++) {
-              const q = field(gs, x + nx * 0.35 + key[0] * t, y + ny * 0.35 + key[1] * t, z + nz * 0.35 + key[2] * t, false);
+              const q = field(all, x + nx * 0.35 + key[0] * t, y + ny * 0.35 + key[1] * t, z + nz * 0.35 + key[2] * t, false);
               if (q < 0.05) {
                 sh = 0;
                 break;

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
-import { duckMusic, hold, play } from '../../systems/Audio';
+import { hold, play } from '../../systems/Audio';
 import { fxOf } from '../../systems/Fx';
 import { type EnemyContext } from './Enemy';
 import { FormBoss, type KnightForm, type SpecterForm } from './FormBoss';
@@ -27,8 +27,6 @@ export class TideMother extends FormBoss {
   protected readonly specter: SpecterForm = {
     name: 'O LAMENTO DA MÃE DAS MARÉS',
     anim: 'tidelament',
-    cast: 'scream',
-    scale: 1,
     body: [36, 84],
     tint: 0xffffff,
     hp: 1300,
@@ -41,10 +39,6 @@ export class TideMother extends FormBoss {
   protected readonly knight: KnightForm = {
     name: 'A CARAPAÇA DA MÃE DAS MARÉS',
     anim: 'tidecarapace',
-    walk: 'walk',
-    windup: 'open',
-    slash: 'snap',
-    scale: 1,
     body: [84, 56],
     tint: 0xffffff,
     hp: 1700,
@@ -63,7 +57,7 @@ export class TideMother extends FormBoss {
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'tidemother', ctx);
-    this.play('tidemother-idle');
+    this.play('tidemother-sleep');
   }
 
   /** Morreu ou já virou outra forma: os ataques agendados da forma 1 param */
@@ -79,8 +73,10 @@ export class TideMother extends FormBoss {
     const s = MONSTERS.tidemother;
     if (!this.busy) {
       this.face();
-      const far = Math.abs(this.player.x - this.x) > 240;
+      const far = this.held <= 0 && Math.abs(this.player.x - this.x) > 240;
       this.body.setVelocityX(far ? this.dir * s.speed * (1 + (this.phase - 1) * 0.3) : 0);
+      if (far) this.stride('tidemother-walk', s.speed);
+      else if (this.held <= 0) this.play('tidemother-idle', true);
       this.cooldown -= delta;
       if (this.cooldown <= 0 && !this.player.dead) this.attack(this.pick());
     }
@@ -118,7 +114,6 @@ export class TideMother extends FormBoss {
         if (this.gone) return;
         this.busy = false;
         this.cooldown = [1300, 1000, 750][this.phase - 1];
-        this.play('tidemother-idle');
       });
 
     switch (kind) {
@@ -164,7 +159,7 @@ export class TideMother extends FormBoss {
         break;
       // Redemoinho: puxa o jogador para perto e solta uma descarga em volta no fim
       case 'whirl': {
-        this.play('tidemother-scream');
+        this.play('tidemother-whirl');
         const ms = 1800;
         this.whirlTimer = ms;
         this.cry('windup');
@@ -187,6 +182,7 @@ export class TideMother extends FormBoss {
       // Chama afogados dos lados da arena
       case 'summon': {
         this.scream();
+        this.play('tidemother-scream');
         const a = this.arena;
         if (a) {
           for (const x of [a.x + 64, a.x + a.w - 64]) {
@@ -230,10 +226,7 @@ export class TideMother extends FormBoss {
   }
 
   private scream() {
-    this.play('tidemother-scream');
-    this.scene.cameras.main.shake(600, 0.01);
-    this.cry('alert');
-    duckMusic(0.4, 1.6);
+    this.bellow('tidemother-scream');
   }
 
   protected onBaseDamaged() {

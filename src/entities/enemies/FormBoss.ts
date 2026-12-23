@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import type { Heat } from '../../art/heat';
+import { BOSS_FORM_FRAMES, type BossForm } from '../../art/sprites';
 import type { Hit, Matter } from '../../combat/types';
 import type { MonsterKind } from '../../data/monsters';
 import type { WeaponDef } from '../../data/weapons';
 import { duckMusic, play } from '../../systems/Audio';
 import { shockRing } from '../../systems/Blasts';
 import { fxOf } from '../../systems/Fx';
+import { lightingOf } from '../../systems/Lighting';
 import type { Area } from '../../systems/Rooms';
 import { Enemy, type EnemyContext } from './Enemy';
 
@@ -24,11 +26,9 @@ export interface HudBoss {
 /** Forma 2: espectro que flutua por cima do jogador, atira leques e anéis e some para reaparecer do outro lado */
 export interface SpecterForm {
   name: string;
-  /** Folha da forma (BOSS_FORM_FRAMES) e prefixo das animações (`<anim>-float`, `<anim>-<cast>`) */
-  anim: string;
-  cast: string;
-  scale: number;
-  /** Corpo em pixels da folha (antes da escala) */
+  /** Folha da forma e prefixo das animações (float, gather, cast e dive) */
+  anim: BossForm;
+  /** Corpo que leva tiro, com a base na linha dos pés */
   body: [number, number];
   tint: number;
   hp: number;
@@ -45,17 +45,13 @@ export interface SpecterForm {
 /** Forma 3: guerreiro pesado no chão: golpe largo, salto com onda de choque e onda lançada pela lâmina */
 export interface KnightForm {
   name: string;
-  /** Folha da forma (BOSS_FORM_FRAMES) e prefixo das animações (`<anim>-<walk|windup|slash>`) */
-  anim: string;
-  walk: string;
-  windup: string;
-  slash: string;
-  scale: number;
+  /** Folha da forma e prefixo das animações (walk, guard, windup, slash, leap, fall, land, wave e roar) */
+  anim: BossForm;
   body: [number, number];
   tint: number;
   hp: number;
   damage: number;
-  /** Dano do golpe de perto e alcance (px do mundo, já escalado) */
+  /** Dano do golpe de perto e alcance (px) */
   slashDamage: number;
   reach: number;
   speed: number;
@@ -66,8 +62,8 @@ export interface KnightForm {
   /** Arma que passa pela defesa e o dano dela multiplicado (ex.: Raio na armadura) */
   weakTo?: { weapon: string; mult: number };
   color: number;
-  /** Cor dos efeitos em pixels */
-  heat: Heat;
+  /** Cor dos efeitos em pixels (do rastro do golpe também: swipe-great, em scripts/art/flashes.mjs) */
+  heat: 'fire' | 'tide';
   /** Do que o corpo e a defesa são feitos (som do golpe) */
   matter: Matter;
   guard: Matter;
@@ -99,6 +95,8 @@ export abstract class FormBoss extends Enemy {
   private leaping = false;
   private airTime = 0;
   private diving = false;
+  /** Tempo (ms) que ainda fica parado rugindo antes de voltar a andar (forma 1) */
+  protected held = 0;
 
   protected abstract readonly bossName: string;
   protected abstract readonly specter: SpecterForm;
@@ -129,7 +127,19 @@ export abstract class FormBoss extends Enemy {
     super.restoreTint();
   }
 
+  /** Ruge e, se não estava atacando, para no lugar para isso (forma 1) */
+  protected bellow(pose: string) {
+    this.scene.cameras.main.shake(600, 0.01);
+    this.cry('alert');
+    duckMusic(0.4, 1.6);
+    if (this.busy) return;
+    this.play(pose);
+    this.held = 900;
+  }
+
   protected think(time: number, delta: number) {
+    this.held -= delta;
+    if (this.transforming && this.form === 3) this.comeDown();
     if (!this.awake || this.transforming) return;
     if (this.form === 1) this.thinkBase(time, delta);
     else if (this.form === 2) this.thinkSpecter(time, delta);
@@ -144,6 +154,11 @@ export abstract class FormBoss extends Enemy {
     this.updateHud();
     if (this.form === 1) this.onBaseDamaged();
     return false;
+  }
+
+  /** Só clareia: um corpo deste tamanho todo branco a cada tiro cega */
+  protected override flash() {
+    this.setTint(0x6a625a).setTintMode(Phaser.TintModes.ADD);
   }
 
   protected restoreTint() {
@@ -184,38 +199,30 @@ export abstract class FormBoss extends Enemy {
     this.cry('die');
     duckMusic(0.3, 2);
     this.shock(200, f.heat, 520);
-    // Cópia do corpo atual: vira os restos (forma 1) ou o manto rasgado (forma 2)
-    const old = this.scene.add
-      .image(this.x, this.y, this.texture.key, this.frame.name)
-      .setOrigin(0.5, 1)
-      .setScale(this.scaleX, this.scaleY)
-      .setFlipX(this.flipX)
-      .setAlpha(this.alpha)
-      .setDepth(this.depth - 0.5);
-    this.setAlpha(0);
+    // Cópia do corpo atual: vira os restos (forma 1) ou, em duas metades, o manto rasgado (forma 2)
+    const copy = (depth: number) => {
+      const image = this.scene.add
+        .image(this.x, this.y, this.texture.key, this.frame.name)
+        .setOrigin(this.originX, this.originY)
+        .setFlipX(this.flipX)
+        .setDepth(this.depth + depth);
+      lightingOf(this.scene)?.shade?.(image);
+      return image;
+    };
     const startX = this.x;
     const startY = this.y;
     const tweens = this.scene.tweens;
     if (next === 2) {
       // O corpo desaba e escurece; o fantasma sobe dos restos
-      old.setTint(0x402226);
-      tweens.add({ targets: old, scaleY: this.scaleY * 0.35, duration: 500, ease: 'Quad.in' });
+      const old = copy(-0.5).setTint(0x402226);
+      tweens.add({ targets: old, scaleY: 0.35, duration: 500, ease: 'Quad.in' });
       tweens.add({ targets: old, alpha: 0, delay: 2600, duration: 900, onComplete: () => old.destroy() });
       this.mist(startX, startY - 20, f.color, 1500);
     } else {
       // O manto do fantasma se rasga ao meio e as metades voam
-      old.setVisible(false);
-      const w = this.frame.realWidth;
-      const h = this.frame.realHeight;
+      const [w, h] = BOSS_FORM_FRAMES[this.specter.anim];
       for (const side of [-1, 1]) {
-        const half = this.scene.add
-          .image(startX, startY, this.texture.key, this.frame.name)
-          .setOrigin(0.5, 1)
-          .setScale(this.scaleX, this.scaleY)
-          .setFlipX(this.flipX)
-          .setAlpha(0.9)
-          .setTint(this.specter.tint)
-          .setDepth(this.depth + 1);
+        const half = copy(1).setAlpha(0.9);
         // Metade esquerda ou direita da imagem (o recorte é no quadro, sem o espelhamento)
         const left = (side < 0) !== this.flipX;
         half.setCrop(left ? 0 : w / 2, 0, w / 2, h);
@@ -231,9 +238,9 @@ export abstract class FormBoss extends Enemy {
           onComplete: () => half.destroy(),
         });
       }
-      old.destroy();
       this.scene.time.delayedCall(550, () => this.active && this.shreds(startX, startY - 60));
     }
+    this.setAlpha(0);
     this.scene.time.delayedCall(next === 2 ? 450 : 550, () => {
       if (!this.active) return;
       this.form = next;
@@ -316,14 +323,37 @@ export abstract class FormBoss extends Enemy {
     const f = this.form === 2 ? this.specter : this.knight;
     this.voice = f.anim;
     this.matter = this.form === 2 ? 'mist' : this.knight.matter;
-    this.play(`${f.anim}-${this.form === 2 ? 'float' : this.knight.walk}`);
-    this.setScale(f.scale).setAlpha(this.form === 2 ? 0.85 : 1);
-    const [bw, bh] = f.body;
-    this.body.setSize(bw, bh, false);
-    this.body.setOffset((this.frame.realWidth - bw) / 2, this.frame.realHeight - bh);
+    this.pose(this.form === 2 ? 'float' : 'fall');
+    this.setAlpha(this.form === 2 ? 0.85 : 1);
+    this.fit(BOSS_FORM_FRAMES[f.anim], f.body);
     this.body.setAllowGravity(this.form !== 2);
     this.contactDamage = f.damage;
     this.restoreTint();
+  }
+
+  /** Animação da forma 2 ou 3 */
+  private pose(name: string) {
+    const { anim } = this.form === 2 ? this.specter : this.knight;
+    this.play(`${anim}-${name}`, true);
+  }
+
+  /** O guerreiro nasce onde estava o fantasma: cai, bate no chão e ruge enquanto a barra enche */
+  private comeDown() {
+    const { anim } = this.knight;
+    if (!this.onFloor || this.anims.getName() !== `${anim}-fall`) return;
+    this.pose('land');
+    this.chain(`${anim}-roar`);
+    this.thud();
+  }
+  /** Peso caindo: treme, levanta poeira dos dois lados */
+  private thud() {
+    this.scene.cameras.main.shake(350, 0.014);
+    play('slam.2', this);
+    const fx = fxOf(this.scene);
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1;
+      fx?.puff(i < 2 ? 'm' : 'p', 'dust', this.x + side * between(20, 60), this.y - between(4, 14), { vx: side * between(30, 90), vy: -between(8, 26), delay: i * 20 });
+    }
   }
 
   /** Grupo de física: o espectro continua sem gravidade */
@@ -389,36 +419,34 @@ export abstract class FormBoss extends Enemy {
         this.diving = false;
         this.contactDamage = s.damage;
         this.cooldown = 900;
-        this.play(`${s.anim}-float`);
+        this.pose('float');
         this.restoreTint();
       });
     switch (kind) {
       // Duas rajadas em leque, miradas no jogador
       case 'volley': {
-        this.play(`${s.anim}-${s.cast}`);
-        this.setTint(0xffffff);
+        this.pose('gather');
         const fire = () => {
           if (this.dead || this.form !== 2 || this.player.dead) return;
+          this.play(`${s.anim}-cast`);
           const m = this.mouth;
           const base = Phaser.Math.Angle.Between(m.x, m.y, this.player.body.center.x, this.player.body.center.y);
           for (let i = -2; i <= 2; i++) this.ctx.combat.launch(this, s.shot, m.x, m.y, base + Phaser.Math.DegToRad(i * 11));
           this.cry('attack');
         };
-        t.delayedCall(550, () => {
-          this.restoreTint();
-          fire();
-        });
+        t.delayedCall(550, fire);
         t.delayedCall(1000, fire);
         done(1400);
         break;
       }
       // Anel de tiros em volta (o segundo, girado, fecha os buracos do primeiro)
       case 'ring': {
-        this.play(`${s.anim}-${s.cast}`);
+        this.pose('gather');
         const c = () => this.body.center;
         fxOf(this.scene)?.ripple(c().x, c().y, 90, s.heat, 600);
         const burst = (off: number) => {
           if (this.dead || this.form !== 2) return;
+          this.play(`${s.anim}-cast`);
           for (let i = 0; i < 12; i++) this.ctx.combat.launch(this, s.ringShot, c().x, c().y, off + (i * Math.PI * 2) / 12);
           this.cry('attack');
         };
@@ -440,10 +468,10 @@ export abstract class FormBoss extends Enemy {
           this.body.reset(x, y);
           this.face();
           this.scene.tweens.add({ targets: this, alpha: 0.85, duration: 260 });
-          this.setTint(0xffffff);
+          this.pose('gather');
           t.delayedCall(550, () => {
             if (this.dead || this.form !== 2) return;
-            this.restoreTint();
+            this.pose('dive');
             this.diving = true;
             this.contactDamage = Math.round(s.damage * 1.3);
             const a = Phaser.Math.Angle.Between(this.x, this.y, p.x, p.y + 10);
@@ -473,6 +501,7 @@ export abstract class FormBoss extends Enemy {
     const k = this.knight;
     if (this.leaping) {
       this.airTime += delta;
+      this.pose(this.body.velocity.y < 0 ? 'leap' : 'fall');
       if (this.airTime > 200 && this.onFloor) this.land();
       return;
     }
@@ -487,7 +516,7 @@ export abstract class FormBoss extends Enemy {
     }
     const walk = dist > k.reach * 0.7 && !this.hitWall;
     this.body.setVelocityX(walk ? this.dir * k.speed : 0);
-    this.anims.play(`${k.anim}-${k.walk}`, true);
+    this.pose(walk ? 'walk' : 'guard');
   }
 
   /**
@@ -522,21 +551,19 @@ export abstract class FormBoss extends Enemy {
         this.busy = false;
         this.cooldown = 650;
         this.body.setVelocityX(0);
-        this.play(`${k.anim}-${k.walk}`);
       });
     switch (kind) {
       // Avança até o jogador e dá um golpe largo (dois, às vezes)
       case 'slash': {
         const swing = (n: number) => {
-          this.play(`${k.anim}-${k.windup}`);
+          this.pose('windup');
           this.cry('windup');
-          this.setTint(0xffffff);
           t.delayedCall(420, () => {
             if (this.dead) return;
-            this.restoreTint();
-            this.play(`${k.anim}-${k.slash}`);
+            this.pose('slash');
             this.face();
             this.body.setVelocityX(this.dir * 320);
+            fxOf(this.scene)?.play(`swipe-great-${k.heat}`, 0, 0, { angle: this.dir > 0 ? 0 : Math.PI, follow: () => ({ x: this.x - this.dir * 6, y: this.y - 54 }) });
             this.cry('attack');
             this.scene.cameras.main.shake(150, 0.006);
             const p = this.player;
@@ -555,7 +582,7 @@ export abstract class FormBoss extends Enemy {
       }
       // Agacha, salta onde o jogador está e solta ondas para os dois lados ao cair
       case 'leap': {
-        this.play(`${k.anim}-${k.windup}`);
+        this.pose('windup');
         this.cry('windup');
         t.delayedCall(380, () => {
           if (this.dead) return;
@@ -568,18 +595,17 @@ export abstract class FormBoss extends Enemy {
           this.leaping = true;
           this.airTime = 0;
           this.body.setVelocity(vx, -vy);
-          this.play(`${k.anim}-${k.slash}`);
           play('stomp.2', this);
         });
         break;
       }
       // Golpe no chão: uma onda corre para a frente (e outra, atrasada)
       case 'wave': {
-        this.play(`${k.anim}-${k.windup}`);
+        this.pose('windup');
         this.cry('windup');
         t.delayedCall(450, () => {
           if (this.dead) return;
-          this.play(`${k.anim}-${k.slash}`);
+          this.pose('wave');
           this.scene.cameras.main.shake(250, 0.01);
           this.cry('attack');
           play('slam.1', this);
@@ -596,8 +622,8 @@ export abstract class FormBoss extends Enemy {
   private land() {
     this.leaping = false;
     this.body.setVelocityX(0);
-    this.scene.cameras.main.shake(350, 0.014);
-    play('slam.2', this);
+    this.pose('land');
+    this.thud();
     const y = this.y - 13;
     this.ctx.combat.launch(this, this.knight.wave, this.x + 50, y, 0);
     this.ctx.combat.launch(this, this.knight.wave, this.x - 50, y, Math.PI);
@@ -605,7 +631,6 @@ export abstract class FormBoss extends Enemy {
       if (this.dead) return;
       this.busy = false;
       this.cooldown = 700;
-      this.play(`${this.knight.anim}-${this.knight.walk}`);
     });
   }
 }

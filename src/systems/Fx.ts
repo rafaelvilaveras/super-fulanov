@@ -16,7 +16,7 @@ const BRASS = [0xf4d078, 0x8c5c22];
 const PUFF: Record<Heat, string> = { fire: 'fire', arc: 'arc', tide: 'tide', hex: 'hex', acid: 'acid', coral: 'fire', gold: 'fire', laser: 'fire', steel: 'smoke' };
 
 export interface Play {
-  /** Rumo (radianos), nos efeitos com um desenho por ângulo */
+  /** Rumo (radianos), nos efeitos com um desenho por ângulo ou por lado */
   angle?: number;
   depth?: number;
   alpha?: number;
@@ -71,6 +71,7 @@ export class Fx {
     let variant = Phaser.Math.Between(0, effect.variants - 1);
     let mirrored = effect.turns === 'still' && Math.random() < 0.5;
     if (effect.turns === 'aim') [variant, mirrored] = aimed(opts.angle ?? 0);
+    if (effect.turns === 'side') mirrored = Math.cos(opts.angle ?? 0) < 0;
     image.setDepth(opts.depth ?? SHOT_DEPTH).setAlpha(opts.alpha ?? 1).setTint(opts.tint ?? 0xffffff).setFlipX(mirrored).setVisible(false);
     const flip = { ...opts, image, effect, variant, x, y, t: -(opts.delay ?? 0) };
     this.flips.push(flip);

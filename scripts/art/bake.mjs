@@ -1,5 +1,8 @@
 // Tarefas do gerador de sprites (scripts/gen-sprites.mjs), rodadas em paralelo: cada função esculpe e revela uma parte
 // e devolve quadros prontos (atlas.mjs). Aqui também fica a lista de tudo que existe: roupas, armas e inimigos.
+import { ABOMINATION } from './abomination.mjs';
+import { TIDE_BEASTS } from './drowned.mjs';
+import { TIDE_MOTHER } from './tidemother.mjs';
 import { checkMargins, crop, toFrame, trim } from './atlas.mjs';
 import { BEASTS } from './beasts.mjs';
 import { develop } from './develop.mjs';
@@ -36,7 +39,7 @@ export const ARSENALS = {
   magic: { ids: MAGIC_IDS, mats: MAGIC_MATS, forend: MAGIC_FOREND, draw: (id, t) => (m, pivot, ang) => magic(m, id, t, pivot, ang) },
   marine: { ids: MARINE_IDS, mats: MARINE_MATS, forend: MARINE_FOREND, draw: (id, t) => (m, pivot, ang) => marineGun(m, id, t, pivot, ang) },
 };
-export const MONSTERS = { ...BEASTS, ...UNDEAD };
+export const MONSTERS = { ...BEASTS, ...UNDEAD, ...ABOMINATION, ...TIDE_BEASTS, ...TIDE_MOTHER };
 export const FRAMES = POSES.length;
 export const AIMS = ANGLES.length;
 

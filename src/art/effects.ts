@@ -4,13 +4,16 @@ import { angleIndex, relativeAim } from './rig';
 // Folhas dos efeitos (projéteis, clarões, explosões, gore), geradas por scripts/gen-sprites.mjs a partir de
 // scripts/art/effects.mjs. Nada gira na tela: o que aponta para algum lado tem um desenho por ângulo de mira.
 
-/** Um efeito: `variants` jogos de `frames` quadros (um por ângulo de mira em 'aim', um por desenho nos outros) */
+/**
+ * Um efeito: `variants` jogos de `frames` quadros (um por ângulo de mira em 'aim', um por desenho nos outros). 'side' =
+ * desenhado para a direita, espelhado para a esquerda.
+ */
 export interface Effect {
   key: string;
   sheet: string;
   /** Lado do quadro inteiro (px) */
   size: number;
-  turns: 'aim' | 'spin' | 'still';
+  turns: 'aim' | 'side' | 'spin' | 'still';
   variants: number;
   frames: number;
   fps: number;

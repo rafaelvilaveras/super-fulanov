@@ -6,16 +6,21 @@ globalThis.location ??= { search: '' };
 const { MONSTERS } = await import('../src/data/monsters.ts');
 const { ACT1_ONLY, ACT2_ONLY, MAGIC, WEAPONS } = await import('../src/data/weapons.ts');
 const { CAMPAIGN, mapName } = await import('../src/data/rooms.ts');
+const { MONSTERS: SHEETS } = await import('./art/bake.mjs');
+const { columns } = await import('./art/atlas.mjs');
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root));
 const png = (name) => `data:image/png;base64,${read(`public/assets/sprites/${name}.png`).toString('base64')}`;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-// Tamanho dos quadros de cada monstro (lido de src/art/sprites.ts, que depende do Phaser)
-const spritesTs = read('src/art/sprites.ts').toString();
-const framesBlock = spritesTs.slice(spritesTs.indexOf('MONSTER_FRAMES'), spritesTs.indexOf('};', spritesTs.indexOf('MONSTER_FRAMES')));
-const FRAMES = Object.fromEntries([...framesBlock.matchAll(/(\w+): \[(\d+), (\d+)(?:, \d+)?\]/g)].map(([, k, w, h]) => [k, [+w, +h]]));
+// Tamanho dos quadros de cada monstro e forma de chefe (lido de src/art/sprites.ts, que depende do Phaser)
+const FRAMES = Object.fromEntries(
+  [...read('src/art/sprites.ts').toString().matchAll(/^  (\w+): \[(\d+), (\d+), \d+\],$/gm)].map(([, k, w, h]) => [k, [+w, +h]]),
+);
+// Formas 2 e 3 dos chefes: nome, vida e dano estão na classe de cada um
+const formsOf = (file) =>
+  [...read(`src/entities/enemies/${file}.ts`).toString().matchAll(/name: '([^']+)',\s+anim: '(\w+)'[\s\S]*?\bhp: (\d+),\s+damage: (\d+)/g)].map(([, name, kind, hp, damage]) => ({ kind, name, hp, damage }));
 
 // Em que fases cada inimigo aparece
 const where = {};
@@ -30,14 +35,19 @@ CAMPAIGN.forEach((key, i) => {
 
 const ACT2 = new Set(['drowned', 'crab', 'jelly', 'eel', 'barnacle', 'banshee', 'angler', 'tidemother']);
 const BOSSES = new Set(['abomination', 'tidemother']);
+const card = (kind, m, tag, note) => {
+  const [fw, fh] = FRAMES[kind];
+  const s = fw > 130 ? 1.5 : fw > 76 ? 2 : 3;
+  const n = SHEETS[kind].frames.length;
+  const cols = columns(fw, n);
+  return `<div class="card"><div class="sprite" style="width:${fw * s}px;height:${fh * s}px;background-image:url(${png(`monster-${kind}`)});background-size:${cols * fw * s}px auto" data-n="${n}" data-cols="${cols}"></div>
+  <b>${esc(m.name)}${tag ? ` <span class="tag">${tag}</span>` : ''}</b><small>${kind}</small>
+  <span>Vida ${m.hp} · dano ${m.damage}${m.speed ? ` · velocidade ${m.speed}` : ''}</span><span class="where">${esc(note)}</span></div>`;
+};
 const enemyCard = (kind) => {
-  const m = MONSTERS[kind];
-  const [fw, fh] = FRAMES[kind] ?? [48, 48];
-  const s = fw > 76 ? 2 : 3;
-  const phases = where[kind] ? [...where[kind]].join(' · ') : (kind === 'abomination' ? '7. Covil' : '—');
-  return `<div class="card"><div class="sprite" style="width:${fw * s}px;height:${fh * s}px;background-image:url(${png(`monster-${kind}`)});background-size:auto ${fh * s}px" data-fw="${fw * s}"></div>
-  <b>${esc(m.name)}${BOSSES.has(kind) ? ' <span class="tag">chefe</span>' : ''}</b><small>${kind}</small>
-  <span>Vida ${m.hp} · dano ${m.damage}${m.speed ? ` · velocidade ${m.speed}` : ''}</span><span class="where">${esc(phases)}</span></div>`;
+  const phases = where[kind] ? [...where[kind]].join(' · ') : '—';
+  const forms = kind === 'abomination' ? formsOf('Abomination') : kind === 'tidemother' ? formsOf('TideMother') : [];
+  return [card(kind, MONSTERS[kind], BOSSES.has(kind) ? 'chefe' : '', phases), ...forms.map((f, i) => card(f.kind, f, `forma ${i + 2}`, phases))].join('');
 };
 const kinds = Object.keys(MONSTERS).filter((k) => FRAMES[k]);
 
@@ -54,7 +64,7 @@ const weaponRow = (w) => {
 const html = `<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Super Fulanov — catálogo de inimigos e armas</title>
 <style>
 body{background:#0e0c12;color:#e8e0d0;font:14px system-ui;margin:28px;max-width:1200px}h1{color:#ffcd75}h2{color:#ffcd75;margin-top:36px;border-bottom:1px solid #2a2430;padding-bottom:6px}
-.grid{display:flex;flex-wrap:wrap;gap:14px}.card{background:#18141e;border:1px solid #2a2430;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:4px;width:260px}
+.grid{display:flex;flex-wrap:wrap;gap:14px}.card{background:#18141e;border:1px solid #2a2430;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:4px;width:min-content;min-width:260px}.card b{white-space:nowrap}
 .sprite{image-rendering:pixelated;background-repeat:no-repeat;margin:0 auto 6px}small{color:#9a90a0;display:block}.where{color:#7ff0e0;font-size:12px}.tag{background:#b13e53;color:#fff;border-radius:4px;padding:0 5px;font-size:11px}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #2a2430;padding:8px;text-align:left;vertical-align:middle}th{color:#ffcd75}
 .imgs img{image-rendering:pixelated;height:48px;margin-right:10px;vertical-align:middle}.key{font-size:20px;color:#ffcd75;text-align:center}
@@ -65,9 +75,9 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #2a2430;
 <h2>Armas (Ato 1 e PvP) e magias (Ato 2)</h2><p>Mk I, Mk II e Mk III da esquerda para a direita (o Mk II dá +25% de dano, o Mk III +50%).</p>
 <table><tr><th>Tecla</th><th>Arma</th><th></th><th>Magia</th><th></th></tr>${SLOTS.map(weaponRow).join('')}</table>
 <script>
-// Anima as folhas dos inimigos: passa pelos quadros a 4 por segundo
-const cards=[...document.querySelectorAll('.sprite')].map(el=>{const img=new Image();const url=el.style.backgroundImage.slice(5,-2);img.src=url;return{el,img,fw:+el.dataset.fw}});
-let f=0;setInterval(()=>{f++;for(const c of cards){if(!c.img.width)continue;const n=Math.max(1,Math.round(c.img.width*(parseFloat(c.el.style.backgroundSize.split(' ')[1])/c.img.height)/c.fw));c.el.style.backgroundPosition=-(f%n)*c.fw+'px 0'}},250);
+// Anima as folhas dos inimigos: passa por todos os quadros, 7 por segundo
+const cards=[...document.querySelectorAll('.sprite')].map(el=>({el,n:+el.dataset.n,cols:+el.dataset.cols,w:parseFloat(el.style.width),h:parseFloat(el.style.height)}));
+let f=0;setInterval(()=>{f++;for(const {el,n,cols,w,h} of cards){const i=f%n;el.style.backgroundPosition=-(i%cols)*w+'px '+-Math.floor(i/cols)*h+'px'}},140);
 </script></html>`;
 
 mkdirSync(new URL('docs/', root), { recursive: true });

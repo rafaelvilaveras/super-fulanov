@@ -1,5 +1,6 @@
-// Clarões da boca do cano (um desenho por ângulo de mira) e estrelas de impacto (iguais em qualquer direção).
-// O ponto de apoio é a boca do cano, ou o ponto atingido, no meio do quadro.
+// Clarões da boca do cano (um desenho por ângulo de mira), estrelas de impacto (iguais em qualquer direção) e rastros de
+// golpe (para um lado e para o outro). O ponto de apoio, no meio do quadro, é a boca do cano, o ponto atingido ou o ombro
+// de quem golpeia.
 import { beam, disc, energy, HEAT, hoop, wobble } from './glow.mjs';
 
 const { cos, sin, abs, max, hypot, atan2, PI } = Math;
@@ -61,6 +62,20 @@ const hit = (x, y, f, rays, size) => {
   return max(spike * along * k, f < 2 ? disc(x, y, size * [0.5, 0.34][f]) * 1.6 : 0);
 };
 
+/** Rastro de lâmina ou garra: um crescente de raio `r` que varre de `from` a `to` graus e se desfaz a partir da cauda */
+const swipe = ({ r, thick, from, to }) => (u, v, f) => {
+  const deg = (atan2(v, u) * 180) / PI;
+  const t = ((deg - from + 360) % 360) / (to - from); // 0 = onde o golpe começou, 1 = onde está a lâmina
+  if (t > 1) return 0;
+  const inward = (r - hypot(u, v)) / (thick * sin(PI * (0.06 + 0.9 * t ** 1.4))); // 0 na borda de fora, 1 na de dentro
+  if (inward < 0 || inward > 1) return 0;
+  const torn = 0.5 * wobble(deg * 0.045, inward * 2.4, f * 1.7 + r);
+  const gone = [0, 0.3, 0.58, 0.8][f] + torn * 0.35; // a cauda some primeiro, em farrapos
+  if (t < gone) return 0;
+  const lines = 0.74 + 0.26 * cos(inward * 15 + torn * 5); // riscos ao longo do movimento
+  return (1 - inward) ** 1.4 * [2, 1.3, 0.8, 0.5][f] * (0.3 + 0.7 * t) * lines * (1 + torn);
+};
+
 const HEATS = { shot: ['fire', 'arc'], water: ['tide', 'coral', 'hex', 'gold', 'acid'] };
 /** Clarões: `heats` = cores em que cada um sai */
 const MUZZLES = {
@@ -76,11 +91,21 @@ const HITS = {
   bighit: { size: 54, frames: 4, r: 23, rays: 9, heats: ['arc', 'tide', 'fire'] },
 };
 
+/** Golpes: quem usa, alcance e cor */
+const SWIPES = {
+  // Espadão do Cavaleiro da Abominação e pinça da Carapaça (FormBoss); espada do Cavaleiro Caído
+  great: { size: 232, r: 112, thick: 34, from: -118, to: 30, heats: ['fire', 'tide'] },
+  blade: { size: 116, r: 55, thick: 15, from: -112, to: 34, heats: ['steel'] },
+};
+
 export const FLASHES = Object.fromEntries([
   ...Object.entries(MUZZLES).flatMap(([name, { size, frames, heats, field }]) =>
     heats.map((heat) => [`${name}-${heat}`, { turns: 'aim', frames, fps: 26, draw: (ang, f) => energy(size, ang, HEAT[heat], (u, v) => field(u, v, f)) }]),
   ),
   ...Object.entries(HITS).flatMap(([name, { size, frames, r, rays, heats }]) =>
     heats.map((heat) => [`${name}-${heat}`, { turns: 'still', frames, fps: 24, draw: (_, f) => energy(size, 0, HEAT[heat], (_u, _v, x, y) => hit(x, y, f, rays, r)) }]),
+  ),
+  ...Object.entries(SWIPES).flatMap(([name, { size, heats, ...arc }]) =>
+    heats.map((heat) => [`swipe-${name}-${heat}`, { turns: 'side', frames: 4, fps: 20, draw: (_, f) => energy(size, 0, HEAT[heat], (u, v) => swipe(arc)(u, v, f)) }]),
   ),
 ]);

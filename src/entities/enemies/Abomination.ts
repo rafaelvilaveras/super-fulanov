@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
-import { duckMusic, play } from '../../systems/Audio';
+import { play } from '../../systems/Audio';
 import { fxOf, STONE } from '../../systems/Fx';
 import { type EnemyContext } from './Enemy';
 import { FormBoss, type KnightForm, type SpecterForm } from './FormBoss';
@@ -22,8 +22,6 @@ export class Abomination extends FormBoss {
   protected readonly specter: SpecterForm = {
     name: 'O ESPECTRO DA ABOMINAÇÃO',
     anim: 'abomspecter',
-    cast: 'cast',
-    scale: 1,
     body: [44, 80],
     tint: 0xffffff,
     hp: 1000,
@@ -36,10 +34,6 @@ export class Abomination extends FormBoss {
   protected readonly knight: KnightForm = {
     name: 'O CAVALEIRO DA ABOMINAÇÃO',
     anim: 'abomknight',
-    walk: 'walk',
-    windup: 'windup',
-    slash: 'slash',
-    scale: 1,
     body: [34, 88],
     tint: 0xffffff,
     hp: 1300,
@@ -59,7 +53,7 @@ export class Abomination extends FormBoss {
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'abomination', ctx);
-    this.play('abomination-idle');
+    this.play('abomination-sleep');
   }
 
   /** Morreu ou já virou outra forma: os ataques agendados da forma 1 param */
@@ -75,8 +69,11 @@ export class Abomination extends FormBoss {
     if (!this.busy) {
       this.face();
       // Entre os ataques, anda devagar na direção do jogador
-      const far = Math.abs(this.player.x - this.x) > 220;
-      this.body.setVelocityX(far ? this.dir * MONSTERS.abomination.speed * (1 + (this.phase - 1) * 0.3) : 0);
+      const { speed } = MONSTERS.abomination;
+      const far = this.held <= 0 && Math.abs(this.player.x - this.x) > 220;
+      this.body.setVelocityX(far ? this.dir * speed * (1 + (this.phase - 1) * 0.3) : 0);
+      if (far) this.stride('abomination-walk', speed);
+      else if (this.held <= 0) this.play('abomination-idle', true);
       this.cooldown -= delta;
       if (this.cooldown <= 0 && !this.player.dead) this.attack(this.pick());
     }
@@ -105,7 +102,6 @@ export class Abomination extends FormBoss {
         if (this.gone) return;
         this.busy = false;
         this.cooldown = [1300, 1000, 750][this.phase - 1];
-        this.play('abomination-idle');
       });
 
     switch (kind) {
@@ -136,10 +132,11 @@ export class Abomination extends FormBoss {
         break;
       // Abre a bocarra e vomita ácido em leque
       case 'vomit':
-        this.play('abomination-vomit');
+        this.play('abomination-retch');
         this.cry('windup');
         t.delayedCall(500 * fast, () => {
           if (this.gone) return;
+          this.play('abomination-vomit');
           const n = this.phase >= 2 ? 7 : 5;
           for (let i = 0; i < n; i++) {
             const deg = -80 + (i * 70) / (n - 1); // de quase vertical até 10° acima do horizonte
@@ -154,10 +151,12 @@ export class Abomination extends FormBoss {
       // Treme vermelha e investe até bater na parede
       case 'charge':
         this.setTint(0xff5050);
+        this.play('abomination-brace');
         this.cry('windup');
         t.delayedCall(700 * fast, () => {
           if (this.gone) return;
           this.restoreTint();
+          this.play('abomination-charge');
           this.charging = true;
           this.cry('attack');
           this.contactDamage = Math.round(MONSTERS.abomination.damage * 1.3);
@@ -167,6 +166,7 @@ export class Abomination extends FormBoss {
       // Invoca larvas dos lados da arena
       case 'summon': {
         this.roar();
+        this.play('abomination-roar');
         const a = this.arena;
         if (a) {
           for (const x of [a.x + 64, a.x + a.w - 64]) {
@@ -204,6 +204,7 @@ export class Abomination extends FormBoss {
     this.charging = false;
     this.contactDamage = MONSTERS.abomination.damage;
     this.body.setVelocityX(0);
+    this.play(hitWall ? 'abomination-stun' : 'abomination-idle');
     if (hitWall) {
       this.scene.cameras.main.shake(350, 0.014);
       play('slam.2', this);
@@ -231,9 +232,7 @@ export class Abomination extends FormBoss {
   }
 
   private roar() {
-    this.scene.cameras.main.shake(600, 0.01);
-    this.cry('alert');
-    duckMusic(0.4, 1.6);
+    this.bellow('abomination-roar');
   }
 
   protected onBaseDamaged() {

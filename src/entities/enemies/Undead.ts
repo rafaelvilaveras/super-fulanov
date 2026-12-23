@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Hit } from '../../combat/types';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
+import { fxOf } from '../../systems/Fx';
 import { AimLine } from './aimLine';
 import { Enemy, type EnemyContext } from './Enemy';
 
@@ -124,7 +125,7 @@ export class Fallen extends Enemy {
     if (this.busy) return;
     if (!this.seesPlayer(s.sight, 120)) {
       this.patrol(s.speed * PATROL);
-      this.stride(PATROL);
+      this.stride('fallen-walk', s.speed);
       return;
     }
     this.face();
@@ -132,14 +133,8 @@ export class Fallen extends Enemy {
     if (dist <= s.reach && this.cooldown <= 0) return this.slash();
     const walk = dist > s.reach * 0.7 && !this.edgeAhead && !this.hitWall;
     this.body.setVelocityX(walk ? this.dir * s.speed : 0);
-    if (walk) this.stride(1);
+    if (walk) this.stride('fallen-walk', s.speed);
     else this.play('fallen-guard', true); // parado, protege-se com o escudo
-  }
-
-  /** Passos no ritmo da velocidade (1 = perseguindo) */
-  private stride(pace: number) {
-    this.play('fallen-walk', true);
-    this.anims.timeScale = pace;
   }
 
   private slash() {
@@ -153,6 +148,7 @@ export class Fallen extends Enemy {
       this.play('fallen-slash');
       this.cry('attack');
       this.body.setVelocityX(this.dir * 120); // passo à frente no golpe
+      fxOf(this.scene)?.play('swipe-blade-steel', 0, 0, { angle: this.dir > 0 ? 0 : Math.PI, follow: () => ({ x: this.x, y: this.y - 26 }) });
       const p = this.player;
       const ahead = (p.x - this.x) * this.dir;
       if (!this.playerGone && ahead > -8 && ahead <= s.reach + 10 && Math.abs(p.y - this.y) < 48) p.contactHit(this.x, s.slash);

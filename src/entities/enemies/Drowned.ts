@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
+import { EEL_BODY, MONSTER_FRAMES, monsterTexture } from '../../art/sprites';
 import type { Hit } from '../../combat/types';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
 import { play } from '../../systems/Audio';
-import { fxOf } from '../../systems/Fx';
+import { fxOf, heatColor } from '../../systems/Fx';
 import { lightingOf } from '../../systems/Lighting';
 import { AimLine } from './aimLine';
 import { Enemy, type EnemyContext } from './Enemy';
 
 // Monstros do Ato 2 (Cidade afogada). Cada um tem um jeito próprio, diferente dos do Ato 1:
 // agarrar e prender, casca que fecha, descarga em área, emboscada, torreta, grito que empurra e isca na escuridão.
+// Desenhos: scripts/art/drowned.mjs.
 
 /** Afogado: arrasta-se até o jogador e o agarra: o golpe prende (deixa lento) por um tempo. */
 export class Drowned extends Enemy {
@@ -29,23 +31,27 @@ export class Drowned extends Enemy {
     else this.lostTimer = this.playerGone ? 0 : this.lostTimer - delta;
     if (this.lostTimer <= 0) {
       this.patrol(s.speed * 0.5);
+      this.stride('drowned-walk', s.speed);
       return;
     }
     this.face();
     const dist = Math.abs(this.player.x - this.x);
     if (dist <= s.reach && this.cooldown <= 0 && Math.abs(this.player.y - this.y) < 48) return this.grab();
-    this.body.setVelocityX(!this.edgeAhead && !this.hitWall ? this.dir * s.speed : 0);
-    this.play('drowned-walk', true);
+    const walk = !this.edgeAhead && !this.hitWall;
+    this.body.setVelocityX(walk ? this.dir * s.speed : 0);
+    if (walk) this.stride('drowned-walk', s.speed);
+    else this.play('drowned-idle', true);
   }
 
   private grab() {
     const s = MONSTERS.drowned;
     this.busy = true;
     this.body.setVelocityX(0);
-    this.play('drowned-grab');
+    this.play('drowned-windup');
     this.cry('windup');
     this.scene.time.delayedCall(s.windup, () => {
       if (this.dead) return;
+      this.play('drowned-grab');
       this.cry('attack');
       const p = this.player;
       const ahead = (p.x - this.x) * this.dir;
@@ -56,7 +62,6 @@ export class Drowned extends Enemy {
       this.scene.time.delayedCall(350, () => {
         this.busy = false;
         this.cooldown = s.cooldown;
-        if (!this.dead) this.play('drowned-walk');
       });
     });
   }
@@ -87,14 +92,17 @@ export class BellCrab extends Enemy {
     if (this.open) return;
     if (!this.seesPlayer(s.sight)) {
       this.patrol(s.speed * 0.5);
+      this.stride('crab-walk', s.speed);
       return;
     }
     this.face();
     const dist = Math.abs(this.player.x - this.x);
     if (dist <= s.reach && this.cooldown <= 0) return this.snap();
-    // Anda de lado, rápido, até a distância do bote
-    this.body.setVelocityX(!this.edgeAhead && !this.hitWall ? this.dir * s.speed : 0);
-    this.play('crab-walk', true);
+    // Anda de lado, rápido, até a distância do bote; sem ter para onde ir, senta no chão e se fecha
+    const walk = !this.edgeAhead && !this.hitWall;
+    this.body.setVelocityX(walk ? this.dir * s.speed : 0);
+    if (walk) this.stride('crab-walk', s.speed);
+    else this.play('crab-shut', true);
   }
 
   private snap() {
@@ -106,6 +114,7 @@ export class BellCrab extends Enemy {
     this.scene.time.delayedCall(s.windup, () => {
       if (this.dead) return;
       this.play('crab-snap');
+      this.chain('crab-bare');
       this.cry('attack');
       const p = this.player;
       const ahead = (p.x - this.x) * this.dir;
@@ -114,7 +123,6 @@ export class BellCrab extends Enemy {
       this.scene.time.delayedCall(s.open, () => {
         this.open = false;
         this.cooldown = s.cooldown;
-        if (!this.dead) this.play('crab-walk');
       });
     });
   }
@@ -131,6 +139,8 @@ export class Jelly extends Enemy {
     this.homeY = y - 40;
     this.body.setAllowGravity(false);
     this.play('jelly-float');
+    // Brilha no escuro, e bem mais quando carrega
+    lightingOf(scene)?.follow(this, () => (!this.active || this.dead ? 0 : this.charging ? 40 : 22), 16, heatColor('tide'));
   }
 
   override afterGroup() {
@@ -174,15 +184,60 @@ export class Jelly extends Enemy {
   }
 }
 
-/** Enguia: escondida num buraco (não leva tiro); dá o bote quando o jogador passa na frente e volta. */
+/** Desenho da Enguia: meia toca (o corpo sai de dentro dela), pescoço atrás do meio da cabeça e o meio do corpo no ar */
+const DEN_HALF = 15;
+const NECK = 9;
+const EEL_MID = 7;
+
+/**
+ * Enguia: escondida numa manilha quebrada (não leva tiro); dá o bote quando o jogador passa na frente e volta. Quem leva
+ * tiro é a cabeça (este sprite); a toca e o corpo que ondula entre as duas são desenhos à parte.
+ */
 export class Eel extends Enemy {
   private cooldown = 0;
   private phase: 'hidden' | 'out' | 'back' = 'hidden';
+  private readonly den: Phaser.GameObjects.Sprite;
+  private readonly coils: Phaser.GameObjects.Image[];
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y - 4, 'eel', ctx);
     this.body.setAllowGravity(false);
-    this.play('eel-hidden');
+    this.play('eel-lunge').setVisible(false);
+    const slice = (_: unknown, i: number) =>
+      scene.add.image(x, y, 'monster-eelbody', EEL_BODY.slices - 1 - i).setOrigin(0.5, EEL_BODY.mid / EEL_BODY.height).setDepth(this.depth - 0.1).setVisible(false);
+    this.coils = Array.from({ length: EEL_BODY.slices }, slice);
+    const [, h, feet] = MONSTER_FRAMES.eel;
+    this.den = scene.add.sprite(x, y, monsterTexture('eel')).setOrigin(0.5, feet / h).setDepth(this.depth + 0.1).setFlipX(x % 64 < 32);
+    this.den.play({ key: 'eel-hidden', startFrame: Math.round(x / 32) % 6 });
+    lightingOf(scene)?.shade?.(...this.coils, this.den);
+    // Depois da física, para o corpo não ficar para trás da cabeça
+    const { POST_UPDATE } = Phaser.Scenes.Events;
+    scene.events.on(POST_UPDATE, this.uncoil, this);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      scene.events.off(POST_UPDATE, this.uncoil, this);
+      for (const c of this.coils) c.destroy();
+    });
+  }
+
+  /** Estica o corpo da toca até a cabeça: preso nas duas pontas, ondulando no meio */
+  private uncoil() {
+    const out = this.phase !== 'hidden';
+    const long = (this.x - this.homeX) * this.dir - NECK - DEN_HALF;
+    const t = this.scene.time.now / 90;
+    this.coils.forEach((c, i) => {
+      const at = i * EEL_BODY.width; // distância do pescoço
+      const shown = out && at < long;
+      c.setVisible(shown);
+      if (!shown) return;
+      const sway = Math.sin(t + at / 17) * 4 * Math.min(1, at / 40, (long - at) / 40);
+      c.setPosition(this.x - this.dir * (NECK + at), this.y - EEL_MID + Math.round(sway)).setFlipX(this.dir < 0);
+      c.setAlpha(this.alpha).setTint(this.tintTopLeft).setTintMode(this.tintMode);
+    });
+  }
+
+  protected override die() {
+    super.die();
+    this.den.play('eel-empty');
   }
 
   override afterGroup() {
@@ -204,11 +259,14 @@ export class Eel extends Enemy {
       if (!this.playerGone && this.cooldown <= 0 && Math.abs(dx) < s.range && Math.abs(p.body.center.y - this.y) < 48) {
         this.dir = dx > 0 ? 1 : -1;
         this.phase = 'out';
-        this.play('eel-lunge');
+        this.setVisible(true).play('eel-lunge');
+        this.den.play('eel-empty');
         this.cry('attack');
         this.body.setVelocityX(this.dir * s.lunge);
         this.scene.time.delayedCall(s.out, () => {
-          if (!this.dead) this.phase = 'back';
+          if (this.dead) return;
+          this.phase = 'back';
+          this.play('eel-back');
         });
       }
       return;
@@ -223,7 +281,8 @@ export class Eel extends Enemy {
       this.body.reset(this.homeX, this.y);
       this.phase = 'hidden';
       this.cooldown = s.cooldown;
-      this.play('eel-hidden');
+      this.setVisible(false);
+      this.den.play('eel-hidden');
       return;
     }
     this.body.setVelocityX(Math.sign(back) * s.lunge * 0.5);
@@ -273,7 +332,7 @@ export class Barnacle extends Enemy {
       if (this.dead) return;
       this.play('barnacle-fire');
       this.cry('attack');
-      this.scene.time.delayedCall(250, () => !this.dead && this.play('barnacle-closed'));
+      this.chain('barnacle-closed');
       for (const off of [-0.18, 0, 0.18]) this.ctx.combat.launch(this, MONSTER_ATTACKS.spine, this.x, this.y - 26, this.aim.angle + off);
     });
   }
@@ -320,7 +379,7 @@ export class Banshee extends Enemy {
   private scream() {
     const s = MONSTERS.banshee;
     this.screaming = true;
-    this.play('banshee-scream');
+    this.play('banshee-gather');
     this.cry('windup');
     fxOf(this.scene)?.ripple(this.x + this.dir * 10, this.y - 30, 26, 'steel', s.windup);
     this.scene.time.delayedCall(s.windup, () => {
@@ -328,13 +387,17 @@ export class Banshee extends Enemy {
       this.cooldown = s.cooldown;
       this.releaseAttack();
       if (this.dead) return;
-      this.play('banshee-float');
+      this.play('banshee-scream');
+      this.scene.time.delayedCall(450, () => !this.dead && !this.screaming && this.play('banshee-float'));
       this.cry('attack');
       const angle = Math.atan2(this.player.body.center.y - (this.y - 30), this.player.x - this.x);
       this.ctx.combat.launch(this, MONSTER_ATTACKS.shriek, this.x + this.dir * 12, this.y - 30, angle);
     });
   }
 }
+
+/** Lampião do Pescador a partir dos pés dele: à frente e para cima */
+const LAMP = { ahead: 17, up: 51, r: 36, color: 0xffb650 };
 
 /** Pescador abissal: no escuro só se vê a isca acesa; persegue devagar e dá uma mordida pesada. */
 export class Angler extends Enemy {
@@ -345,8 +408,17 @@ export class Angler extends Enemy {
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'angler', ctx);
     this.play('angler-walk');
-    // A isca acesa abre um pouco de luz na escuridão (acima da cabeça)
-    lightingOf(scene)?.follow(this, () => (this.active && !this.dead ? 36 : 0), -50);
+    // A isca é um lampião aceso, que abre um pouco de luz na escuridão
+    const angler = this;
+    const lamp = {
+      get x() {
+        return angler.x + angler.dir * LAMP.ahead;
+      },
+      get y() {
+        return angler.y - LAMP.up;
+      },
+    };
+    lightingOf(scene)?.follow(lamp, () => (this.active && !this.dead ? LAMP.r : 0), 0, LAMP.color);
   }
 
   protected think(_t: number, delta: number) {
@@ -357,14 +429,16 @@ export class Angler extends Enemy {
     else this.lostTimer = this.playerGone ? 0 : this.lostTimer - delta;
     if (this.lostTimer <= 0) {
       this.patrol(s.speed * 0.5);
-      this.play('angler-walk', true);
+      this.stride('angler-walk', s.speed);
       return;
     }
     this.face();
     const dist = Math.abs(this.player.x - this.x);
     if (dist <= s.reach && this.cooldown <= 0 && Math.abs(this.player.y - this.y) < 64) return this.bite();
-    this.body.setVelocityX(!this.edgeAhead && !this.hitWall ? this.dir * s.speed : 0);
-    this.play('angler-walk', true);
+    const walk = !this.edgeAhead && !this.hitWall;
+    this.body.setVelocityX(walk ? this.dir * s.speed : 0);
+    if (walk) this.stride('angler-walk', s.speed);
+    else this.play('angler-idle', true);
   }
 
   private bite() {
@@ -384,10 +458,7 @@ export class Angler extends Enemy {
       this.scene.time.delayedCall(380, () => {
         this.busy = false;
         this.cooldown = s.cooldown;
-        if (!this.dead) {
-          this.body.setVelocityX(0);
-          this.play('angler-walk');
-        }
+        if (!this.dead) this.body.setVelocityX(0);
       });
     });
   }
