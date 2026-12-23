@@ -1,7 +1,8 @@
 // O que se vê no lugar das vigas do jogo (plataformas que se atravessam por baixo): o piso delas (`planks`, na frente) e o
 // que as segura (`frame`, atrás): pés com travessas até o chão (ou a viga de baixo) ou, quando ele está longe, algo que
-// desce do teto. Cada direção de arte escolhe o seu tipo em `look.deck`.
+// desce do teto. Cada direção de arte escolhe o seu tipo em `look.deck` (o nome, ou a própria plataforma).
 import { table, trunk } from './abyssal.mjs';
+import { transom } from './aloft.mjs';
 import { enamel, ironBeam } from './arcade.mjs';
 import { column } from './architecture.mjs';
 import { bundle } from './basalt.mjs';
@@ -123,6 +124,35 @@ const gantry = {
   brace: (R, xa, ya, xb, yb, id, tone) => rod(R, xa, ya, xb, yb, 1.1, { h0: 0.8, mat: ironSkin(id), id, tone: tone - 0.04, grain: 0.4 }),
   hang: iron.hang,
 };
+
+/** A mesma passarela, segura por mãos-francesas às colunas do cenário que ficam rente às pontas dela */
+export const strutted = ({ left = false, right = false }) => ({
+  ...gantry,
+  /** Com um filete de latão gasto na beirada, para o piso se destacar da parede escura */
+  top(R, x0, x1, y, id) {
+    gantry.top(R, x0, x1, y, id);
+    R.area(x0 - 2, y, x1 + 2, y + 3, (x, yy) => R.touch(x, yy, { mat: fbm(x, 0, 9, id) > 0.64 ? 'ferro' : 'latao', tone: yy === y ? 0.14 : 0.02 }));
+  },
+  posts: () => [],
+  brace: null,
+  corbel(R, x0, x1, y, _walls, id) {
+    const reach = Math.min(74, (x1 - x0) * 0.66);
+    for (const [at, dir, on] of [
+      [x0, 1, left],
+      [x1, -1, right],
+    ]) {
+      if (!on) continue;
+      const foot = y + 24 + reach * 0.9;
+      rod(R, at + dir * 2, foot, at + dir * reach, y + 22, 2.4, { h0: 1.6, mat: ironSkin(id), id, grain: 0.4 });
+      rod(R, at + dir * 2, y + 24 + reach * 0.45, at + dir * reach * 0.5, y + 22, 1.6, { h0: 1.2, mat: ironSkin(id + 4), id: id + 1, grain: 0.4, tone: -0.05 });
+      const skin = ironSkin(id + 7);
+      R.area(at - 4, y + 20, at + 5, Math.round(foot) + 9, (x, yy) => {
+        const bolt = (yy - y - 25) % 26 < 3 && Math.abs(x - at) < 2;
+        R.max(x, yy, 3.4 + (bolt ? 1.6 : 0), skin(x, yy), bolt ? 0.05 : -0.04);
+      });
+    }
+  },
+});
 
 /** Tribuna de pedra: laje com moldura sobre colunetas */
 const stone = {
@@ -391,6 +421,13 @@ const balcony = {
   brace: null,
   hang: (R, cx, y0, y1) => chain(R, cx, y0, y1),
 };
+/** Sacada presa por mísulas às colunas do cenário que ficam rente às pontas dela, sem pés */
+export const bracketed = ({ left = false, right = false }) => ({
+  ...balcony,
+  legs: Infinity,
+  posts: () => [],
+  corbel: (R, x0, x1, y, _walls, id) => balcony.corbel(R, x0, x1, y, { left, right }, id),
+});
 /** Lustre de ouro e cristal: em cima do aro é que se pisa; uma corrente só o segura */
 const luster = {
   top(R, x0, x1, y, id) {
@@ -454,16 +491,21 @@ const coral = {
   brace: null,
 };
 const shelf = { ...coral, posts: () => [] };
+/** Travessa de pedra encaixada numa rosácea: quem a segura já está no cenário */
+const stonework = { legs: Infinity, top: transom, posts: () => [], brace: null };
 
-const DECKS = { wood, iron, gantry, stone, rope, bone, pier, gallery, awning, canopy, balcony, luster, coral, shelf };
+const DECKS = { wood, iron, gantry, stone, rope, bone, pier, gallery, awning, canopy, balcony, luster, coral, shelf, transom: stonework };
 
 export function scaffold(planks, frame, plan, look) {
   plan.beams.forEach(([tx, ty, n], k) => {
     const [x0, x1, y] = [tx * T, (tx + n) * T, ty * T];
     const id = k * 13 + 5;
-    const deck = DECKS[(typeof look.deck === 'function' ? look.deck(tx, ty) : look.deck) ?? 'wood'];
+    const kind = (typeof look.deck === 'function' ? look.deck(tx, ty) : look.deck) ?? 'wood';
+    const deck = typeof kind === 'string' ? DECKS[kind] : kind;
     deck.top(planks, x0, x1, y, id);
     deck.rail?.(frame, x0, x1, y, id);
+    // Guarda-corpo mais escuro (`look.railShade`), para não disputar com quem passa e com os itens
+    if (look.railShade) frame.area(x0, y - 34, x1, y, (x, yy) => frame.touch(x, yy, { tone: -look.railShade }));
     const [left, right] = [plan.standBelow(x0 + 14, y + 40), plan.standBelow(x1 - 14, y + 40)];
     // Entre duas paredes (poço, vão no piso): encaixada nelas, sem pés nem correntes
     if (plan.rock(tx - 1, ty) && plan.rock(tx + n, ty)) return;

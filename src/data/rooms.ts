@@ -43,6 +43,8 @@ const MAP_NAMES: Record<string, string> = {
   cisternas: 'Cisternas Profundas',
   palacio: 'Palácio Inundado',
   fenda: 'Fenda Abissal',
+  training: 'Sala de Treino',
+  ...Object.fromEntries(ARENAS.map(({ key, name }) => [key, name])),
 };
 export const mapName = (key: string) => MAP_NAMES[key] ?? key;
 

@@ -4,6 +4,7 @@ import { pngSmall } from '../../lib/png.mjs';
 import { groupAt, paintLiving, paintPatch, paintVeil, paintWindow, propFlames } from './compose.mjs';
 import { silhouette } from './front.mjs';
 import { Plan } from './plan.mjs';
+import { postcard } from './postcard.mjs';
 import catedral from './rooms/catedral.mjs';
 import claustro from './rooms/claustro.mjs';
 import covil from './rooms/covil.mjs';
@@ -13,14 +14,24 @@ import cripta from './rooms/cripta.mjs';
 import fosso from './rooms/fosso.mjs';
 import fundicao from './rooms/fundicao.mjs';
 import masmorras from './rooms/masmorras.mjs';
+import anel from './rooms/anel.mjs';
 import canais from './rooms/canais.mjs';
 import farol from './rooms/farol.mjs';
 import fenda from './rooms/fenda.mjs';
 import mercado from './rooms/mercado.mjs';
 import porto from './rooms/porto.mjs';
+import profunda from './rooms/profunda.mjs';
+import ruinas from './rooms/ruinas.mjs';
+import treino from './rooms/treino.mjs';
 
-/** Fases que já têm cenário (as mesmas de SCENE_ROOMS em src/art/scenes.ts) */
-export const SCENES = { cripta, masmorras, catedral, fosso, fundicao, claustro, covil, porto, canais, mercado, farol, cisternas, palacio, fenda };
+/** Fases e arenas que têm cenário (as mesmas de SCENE_ROOMS em src/art/scenes.ts) */
+export const SCENES = {
+  // Ato 1, Ato 2, PvP e treino
+  cripta, masmorras, catedral, fosso, fundicao, claustro, covil,
+  porto, canais, mercado, farol, cisternas, palacio, fenda,
+  ruinas, profunda, 'arena-01': anel,
+  training: treino,
+};
 /** Planta da última fase pedida: os pedaços dela aproveitam as distâncias já medidas */
 let last = null;
 const planOf = (room) => {
@@ -69,7 +80,10 @@ export const living = (room, kind, r) => small(paintLiving(SCENES[room], kind, r
 export const far = (room) => picture(SCENES[room].far());
 export const mid = (room) => picture(SCENES[room].mid());
 export const deep = (room) => picture(SCENES[room].deep());
+export const mist = (room, i) => picture(SCENES[room].mists[i].draw());
 export const front = (room, name) => silhouette(name, SCENES[room].look.front);
+/** Cartão-postal da arena, para o lobby (em cores cheias: numa paleta ele perde as luzes) */
+export const card = (room) => picture(postcard(SCENES[room], planOf(room), SCENES[room].card));
 
 /** O que o jogo precisa saber além das imagens (formato em src/art/scenes.ts) */
 export function facts(room) {
@@ -95,6 +109,7 @@ export function facts(room) {
     ...(scene.deep ? { deep: true } : {}),
     ...(scene.beacon ? { beacon: scene.beacon } : {}),
     ...(scene.flow ? { flow: scene.flow } : {}),
+    ...(scene.mists?.length ? { mists: scene.mists.map((m) => m.place) } : {}),
     open: [...plan.open],
   };
 }

@@ -116,18 +116,6 @@ function roomPlan(scene: Phaser.Scene, key: string): RoomPlan {
   return plan;
 }
 
-/** A planta de um mapa como imagem (1 px por bloco), para as telas */
-export function planImage(scene: Phaser.Scene, room: string) {
-  const { w, h, pixels } = roomPlan(scene, room);
-  const key = `planta-${room}`;
-  if (!scene.textures.exists(key)) {
-    const tex = scene.textures.createCanvas(key, w, h)!;
-    tex.getContext().putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), 0, 0);
-    tex.refresh();
-  }
-  return { key, w, h };
-}
-
 // ---------- Mundo da campanha: cada sala encaixada na vizinha pela porta ----------
 
 interface World {

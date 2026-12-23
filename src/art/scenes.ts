@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
+import { ARENAS } from '../data/rooms';
 
-// Cenários prontos das fases da campanha: pedra, objetos e madeira desenhados por inteiro (não por tiles), com o mapa
+// Cenários prontos das fases, das arenas e do treino: pedra, objetos e madeira desenhados por inteiro (não por tiles), com o mapa
 // de normais que a luz por pixel usa. Gerados por scripts/gen-scenes.mjs em public/assets/scenes/<fase>/. As imagens são
 // carregadas ao entrar na fase, e as da fase anterior saem da memória.
 
@@ -37,6 +38,17 @@ export interface SceneLook {
   water?: WaterLight;
   /** Fases ao ar livre com tempo ruim (systems/Weather.ts) */
   weather?: WeatherLook;
+  /** Folhas soltas no vento (systems/Leaves.ts) */
+  leaves?: LeafLook;
+}
+
+export interface LeafLook {
+  /** Quantas em volta da vista */
+  count: number;
+  /** Para o lado (positivo = para a direita) e para baixo, em px/s */
+  wind: number;
+  fall: number;
+  colors: number[];
 }
 
 export interface WeatherLook {
@@ -91,6 +103,11 @@ export interface SceneData {
   /** Há a paisagem de baixo d'água (<fase>/deep) */
   deep?: boolean;
   /**
+   * Faixas de nuvem que andam (systems/CloudSea.ts), <fase>/m<i>: linha de cima com a câmera no alto, quanto anda com ela (1 =
+   * como o chão), vento (px/s) e, com 1 no fim, na frente dos personagens
+   */
+  mists?: [top: number, speed: number, wind: number, ahead?: 1][];
+  /**
    * Rocha que tapa cada segredo: canto do desenho; texturas <fase>/v<i> e <fase>/vn<i>; `at` = "x,y" do segredo; `cells` =
    * blocos cobertos ("x,y" em tiles), com as paredes falsas da entrada.
    */
@@ -105,8 +122,12 @@ export interface SceneData {
   livingSheets: { kind: 'eye' | 'heart'; frame: [number, number] }[];
 }
 
-/** Fases que têm cenário pronto (as arenas seguem com os tiles) */
-const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'];
+/** Fases e arenas com cenário pronto (os outros mapas são desenhados com os tiles) */
+const SCENE_ROOMS = [
+  ...['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil'],
+  ...['porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'],
+  ...['ruinas', 'profunda', 'arena-01', 'training'],
+];
 export const hasScene = (room: string) => SCENE_ROOMS.includes(room);
 
 const jsonKey = (room: string) => `cena-${room}`;
@@ -120,10 +141,27 @@ export const FITTINGS = 'fittings';
 /** Onde ficam as velas do altar, a partir do apoio dele */
 export const altarCandles = (scene: Phaser.Scene) => (scene.textures.get(FITTINGS).customData as { candles: [number, number][] }).candles;
 
+/** Cartão-postal de uma arena (scripts/art/scene/postcard.mjs) */
+export const postcardOf = (arena: string) => `postal-${arena}`;
+
 /** O que serve a todos os cenários e a lista de peças de cada um (no carregamento do jogo) */
 export function loadSceneBasics(scene: Phaser.Scene) {
   for (const key of [FITTINGS, `${FITTINGS}-n`]) scene.load.atlas(key, `assets/scenes/${key}.png`, `assets/scenes/${FITTINGS}.json`);
   for (const room of SCENE_ROOMS) scene.load.json(jsonKey(room), `assets/scenes/${room}/scene.json`);
+  for (const { key } of ARENAS) scene.load.image(postcardOf(key), `assets/scenes/${key}/card.png`);
+}
+
+/** Imagens de um cenário; nas folhas animadas, com o tamanho do quadro */
+function sceneFiles(room: string, data: SceneData) {
+  const pairs = (list: unknown[], color: string, normals: string) => list.flatMap((_, i) => [`${color}${i}`, `${normals}${i}`]);
+  const names = ['far', 'mid', ...pairs(data.chunks, 'c', 'n'), ...pairs(data.veils, 'v', 'vn'), ...pairs(data.patches, 'k', 'kn')];
+  data.patches.forEach((p, i) => p.glow && names.push(`kg${i}`));
+  data.mists?.forEach((_, i) => names.push(`m${i}`));
+  if (data.deep) names.push('deep');
+  if (data.front.length) names.push('front', 'front-n');
+  const file = (name: string, frame?: [number, number]) => ({ key: sceneTexture(room, name), url: `assets/scenes/${room}/${name}.png`, frame });
+  const sheets = data.livingSheets.flatMap(({ frame }, i) => [file(`l${i}`, frame), file(`ln${i}`, frame)]);
+  return [...names.map((name) => file(name)), ...sheets];
 }
 
 /** Enfileira as imagens do cenário da fase (chamar no preload da cena) e tira da memória as das outras */
@@ -131,19 +169,21 @@ export function loadScene(scene: Phaser.Scene, room: string) {
   for (const other of SCENE_ROOMS) if (other !== room) dropScene(scene, other);
   const data = sceneData(scene, room);
   if (!data) return;
-  const pairs = (list: unknown[], color: string, normals: string) => list.flatMap((_, i) => [`${color}${i}`, `${normals}${i}`]);
-  const pieces = [...pairs(data.chunks, 'c', 'n'), ...pairs(data.veils, 'v', 'vn'), ...pairs(data.patches, 'k', 'kn')];
-  data.patches.forEach((p, i) => p.glow && pieces.push(`kg${i}`));
-  for (const name of ['far', 'mid', ...(data.deep ? ['deep'] : []), 'front', 'front-n', ...pieces]) {
-    const key = sceneTexture(room, name);
-    if (!scene.textures.exists(key)) scene.load.image(key, `assets/scenes/${room}/${name}.png`);
+  for (const { key, url, frame } of sceneFiles(room, data)) {
+    if (scene.textures.exists(key)) continue;
+    if (frame) scene.load.spritesheet(key, url, { frameWidth: frame[0], frameHeight: frame[1] });
+    else scene.load.image(key, url);
   }
-  data.livingSheets.forEach(({ frame: [frameWidth, frameHeight] }, i) => {
-    for (const name of [`l${i}`, `ln${i}`]) {
-      const key = sceneTexture(room, name);
-      if (!scene.textures.exists(key)) scene.load.spritesheet(key, `assets/scenes/${room}/${name}.png`, { frameWidth, frameHeight });
-    }
-  });
+}
+
+/** Só baixa os arquivos do cenário, sem criar texturas: quando a partida começar, o navegador já os tem */
+export function warmScene(scene: Phaser.Scene, room: string) {
+  const data = sceneData(scene, room);
+  if (!data) return;
+  for (const { url } of sceneFiles(room, data))
+    void fetch(url, { priority: 'low' })
+      .then((answer) => answer.blob())
+      .catch(() => undefined);
 }
 
 function dropScene(scene: Phaser.Scene, room: string) {

@@ -106,11 +106,11 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
     for (let i = 0; i <= n; i++) if (BLOCKS.has(at(Math.floor(ax + 0.5 + ((bx - ax) * i) / n), Math.floor(ay + ((by - ay) * i) / n)))) return false;
     return true;
   };
-  /** Inimigos perto demais de onde se salva: as estações e o começo da fase (onde o jogo salva ao chegar) */
+  /** Inimigos (os alvos do treino não contam) perto demais de onde se salva: as estações e o começo da fase */
   const safeCheck = () => {
     const bad = [];
     for (const save of objects.filter((o) => o.type === 'save' || (o.type === 'spawn' && o.name === 'start')))
-      for (const foe of objects.filter((o) => o.type === 'enemy')) {
+      for (const foe of objects.filter((o) => o.type === 'enemy' && !o.name.startsWith('dummy'))) {
         const d = Math.hypot(foe.cell[0] - save.cell[0], foe.cell[1] - save.cell[1]);
         if (d < SAFE.any || (d < SAFE.seen && sees(save.cell, foe.cell))) bad.push(`${foe.name} (${foe.cell}) a ${d.toFixed(0)} do save (${save.cell})`);
       }

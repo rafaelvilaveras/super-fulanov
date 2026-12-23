@@ -22,10 +22,10 @@ mkdirSync(OUT, { recursive: true });
 const write = (name, data) => writeFileSync(new URL(name, OUT), data);
 const save = (name, { w, h, px }) => write(name, pngSmall(w, h, px));
 /**
- * Folha de personagem: quem aparece nas fases com luz por pixel leva junto as normais, em <nome>-n.png (lista igual a
- * hasNormals em src/art/sprites.ts).
+ * Folha com as normais junto, em <nome>-n.png, para a luz por pixel (lista igual a hasNormals em src/art/sprites.ts). As
+ * outras cores dos modelos do PvP usam as da primeira.
  */
-const LIT = /^(soldado|fulanov-b|bastiao$|arms-(soldado|fulanov-b|bastiao)$|guns-|monster-|spikes$|items$)/;
+const LIT = /^(soldado|fulanov$|fulanov-b|cacador$|templario$|bastiao$|arms-|guns-|monster-|spikes$|items$)/;
 const saveSheet = (name, { w, h, px, nor }) => {
   save(`${name}.png`, { w, h, px });
   if (LIT.test(name)) save(`${name}-n.png`, { w, h, px: nor });

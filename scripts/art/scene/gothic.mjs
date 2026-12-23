@@ -18,6 +18,7 @@ export function tracery(R, cx, half, spring, rise, bottom, { lights = 2, seed = 
     const eye = Math.hypot(dx, dy) - er;
     /** Distância até o meio da moldura mais próxima (até 2 px = pedra) */
     let d = Math.abs(eye);
+    if (eye < -er * 0.8) return; // o miolo, onde os lóbulos se cruzam
     if (eye < 0) {
       const lobe =
         Math.min(
@@ -85,11 +86,18 @@ export function rose(R, cx, cy, r, { petals = 12, seed = 1, colors, gone = 0.12,
   });
 }
 
-/** Derruba, pedra por pedra, a parede acima da linha `line(x)`: o céu aparece. `stones` = a alvenaria dela */
-export function crumble(R, x0, y0, x1, y1, stones, line) {
+/**
+ * Derruba, pedra por pedra, a parede acima da linha `line(x)`: o céu aparece. `stones` = a alvenaria dela; `chip` = quanto
+ * as pedras da beirada perdem das quinas (px)
+ */
+export function crumble(R, x0, y0, x1, y1, stones, line, chip = 0) {
   R.area(x0, y0, x1, y1, (x, y) => {
     const b = stones(x, y);
-    if (y + (0.5 - b.v) * b.h < line(x + (0.5 - b.u) * b.w)) R.clear(x, y);
+    const past = y + (0.5 - b.v) * b.h - line(x + (0.5 - b.u) * b.w);
+    if (past < 0) return R.clear(x, y);
+    if (!chip || past > b.h * 1.6) return;
+    const corner = Math.min(b.u, 1 - b.u) * b.w + b.v * b.h;
+    if (corner < chip * (0.35 + 1.3 * hash(b.id, 17, 3)) + (fbm(x, y, 5, 19) - 0.5) * chip * 1.2) R.clear(x, y);
   });
 }
 

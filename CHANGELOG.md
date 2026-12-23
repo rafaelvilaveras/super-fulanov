@@ -29,7 +29,10 @@ Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do me
 - HUD novo: retrato do Fulanov que reage aos golpes, vida em gomos de 20, munição ao lado da arma, chaves e poderes com o tempo que falta. A mira abre com o espalhamento da arma e marca os acertos; a borda da tela avisa os golpes e a pouca vida.
 - O mapa mostra portões fechados, saídas, altares e água. As câmaras secretas só aparecem depois de achadas.
 - Treino: um quadro à vista escolhe as armas do Ato 1 ou as magias do Ato 2, o nível (Mk I a III) e a armadura, com o mouse, pela pausa ou com as teclas T, R e F. No Ato 2 vêm junto o traje de mergulho e a investida.
-- PvP: lobby novo, com o modelo escolhido em tamanho grande, a sala com os quatro lugares e a planta da arena. A lista de abates mostra a arma usada; o placar tem retratos, e a tela final mostra quem venceu (ou o empate).
+- PvP: lobby novo, com o modelo escolhido em tamanho grande, a sala com os quatro lugares e uma vista da arena, que o convidado também vê. A lista de abates mostra a arma usada; o placar tem retratos, e a tela final mostra quem venceu (ou o empate).
+- As 3 arenas e a sala de treino com cenário desenhado e luz por pixel: as Ruínas Suspensas são pedaços de uma catedral pendurados por correntes sobre um mar de nuvens, com uma rosácea gigante contra o pôr do sol; a Masmorra Profunda desce da casa das caldeiras ao ossuário e à caverna dos cogumelos; o Anel de Câmaras é um palácio afundado, com um salão para cada câmara e um grande relógio parado; o treino é a sala de armas da fortaleza, de manhã, com a distância marcada no piso.
+- Anel de Câmaras: uma galeria nova liga os três poços pelo meio, e as plataformas finas viraram vigas (sobe-se por baixo e desce-se com S + pulo).
+- PvP: quem ainda está carregando a arena não pode ser atingido.
 - Quem morre no ar cai até o chão, em vez de ficar parado e tingido de vermelho.
 - A barra de vida do chefe foi para baixo e não cobre mais o nome da arma e a munição.
 - Chefe que leva tiro só clareia, em vez de piscar inteiro em branco.

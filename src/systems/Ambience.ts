@@ -30,9 +30,11 @@ const AIRS: Record<string, Air> = {
   palacio: { place: 'palace', omens: ['choir', 'whisper', 'drip', 'bell'] },
   fenda: { place: 'rift', omens: ['whale', 'pulse', 'belch', 'whisper'] },
   ruinas: { place: 'ruins', omens: ['crow', 'thunder', 'settle'] },
-  'arena-01': { place: 'crypt', omens: ['drip', 'settle', 'chain'] },
+  profunda: { place: 'dungeon', omens: ['chain', 'drip', 'moan', 'rats', 'settle'] },
+  'arena-01': { place: 'palace', omens: ['drip', 'whale', 'chain', 'settle'] },
+  training: { place: 'cloister', omens: ['crow', 'creak', 'bell', 'settle'] },
 };
-/** Os mapas sem ar próprio (treino, testes, Masmorra Profunda) soam como as Masmorras */
+/** Os mapas sem ar próprio (os de teste) soam como as Masmorras */
 export const airOf = (room: string): Air => AIRS[room] ?? AIRS.masmorras;
 
 /** Entre um som solto e outro (ms), e a que distância do meio da tela ele acontece */

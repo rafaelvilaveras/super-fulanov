@@ -34,15 +34,16 @@ import {
   type ScoreRow,
   type Snapshot,
 } from '../net/protocol';
-import { airOf, Ambience } from '../systems/Ambience';
+import { airOf } from '../systems/Ambience';
 import { play, prepare, startMusic } from '../systems/Audio';
 import { wireBody } from '../systems/BodySounds';
 import { Fx } from '../systems/Fx';
 import { Input, NO_INPUT, type InputState } from '../systems/Input';
 import { wireJuice } from '../systems/Juice';
-import { DARKNESS, Lighting } from '../systems/Lighting';
+import { DARKNESS, type Lights } from '../systems/Lighting';
 import { Minimap, type MapDot } from '../systems/Minimap';
-import { buildRoom, fadeInRoom, type Area } from '../systems/Rooms';
+import { loadPlace, Place } from '../systems/Place';
+import { fadeInRoom, type Area } from '../systems/Rooms';
 import { arenaGuns, sceneSounds } from '../systems/SoundCast';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud, FEED, type FeedLine, HUD_MATCH, type HudMatch } from '../ui/hud';
@@ -51,7 +52,7 @@ import type { ScoreData } from './ScoreScene';
 import { HIT_MARK } from '../ui/Crosshair';
 import { TOAST } from '../ui/Toasts';
 
-/** Todo mundo nasce com a Metralhadora (100 balas, na mão) e a Serra de reserva */
+/** Todo mundo nasce com a Metralhadora (100 balas, na mão) e a Pistola de reserva */
 const START_WEAPONS: WeaponId[] = ['mg', 'pistol'];
 /** Nasce com 125 de vida, que cai até 100 */
 const SPAWN_HP = 125;
@@ -113,6 +114,7 @@ export class ArenaScene extends Phaser.Scene {
   private spawnPoints: Phaser.Math.Vector2[] = [];
   private ground!: Phaser.Tilemaps.TilemapLayer;
   private minimap!: Minimap;
+  private lighting!: Lights;
 
   private timeLeft = 0;
   private snapTimer = 0;
@@ -130,6 +132,10 @@ export class ArenaScene extends Phaser.Scene {
 
   constructor() {
     super('Arena');
+  }
+
+  preload() {
+    loadPlace(this, arenaKey((this.scene.settings.data as { map?: string }).map));
   }
 
   create(data: { mode?: Mode; map?: string }) {
@@ -160,10 +166,10 @@ export class ArenaScene extends Phaser.Scene {
     this.cleanup = [];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup.forEach((fn) => fn()));
 
-    const room = buildRoom(this, this.mapKey);
-    // Antes de tudo que acende luz (tochas)
-    const lighting = new Lighting(this, DARKNESS.arena);
-    for (const t of room.level.torches) addTorch(this, t.x, t.y);
+    const place = new Place(this, this.mapKey, DARKNESS.arena);
+    const { room, lighting } = place;
+    this.lighting = lighting;
+    if (!place.backdrop) for (const t of room.level.torches) addTorch(this, t.x, t.y);
     this.pads = room.level.jumppads.map((p) => new JumpPad(this, p, p.vx, p.vy));
     this.hazards = room.level.hazards.map((h: Area) => {
       const zone = this.add.zone(h.x + h.w / 2, h.y + h.h / 2, h.w, h.h);
@@ -176,14 +182,15 @@ export class ArenaScene extends Phaser.Scene {
     this.fx = new Fx(this, ground);
     this.visuals = new VisualRenderer(this, this.fx, this.ground);
     this.controls = new Input(this);
-    this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id));
+    this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id, true));
     this.minimap = new Minimap(this, this.mapKey);
 
     if (this.mode === 'client') this.setupClient();
     else this.setupSim();
 
     lighting.followPlayer(this.me);
-    new Ambience(this, this.mapKey, room, () => this.me.body.center);
+    place.sky(this.fx);
+    place.air(() => this.me.body.center);
     prepare([...arenaGuns(), ...sceneSounds(1, [], airOf(this.mapKey)), 'frag']);
     bindHud(this, this.me);
     wireJuice(this, this.combat, this.fx, this.me);
@@ -270,6 +277,7 @@ export class ArenaScene extends Phaser.Scene {
     });
     player.netId = lp.id;
     this.players.set(lp.id, player);
+    this.lighting.shade?.(...player.layers);
     this.combat!.targets.add(player);
     player.collideGround(this.ground);
     this.physics.add.overlap(player, this.pickups, (_p, item) => this.tryPickup(player, item as Pickup));
@@ -337,10 +345,12 @@ export class ArenaScene extends Phaser.Scene {
         player.update(local, delta);
         continue;
       }
-      const input = this.inputs.get(id) ?? NO_INPUT;
-      player.update(input, delta);
+      const input = this.inputs.get(id);
+      // Nenhum comando ainda: está carregando a arena, e não pode ser atingido
+      if (!input) player.protectTimer = PROTECT_MS;
+      player.update(input ?? NO_INPUT, delta);
       // "Apertou agora" vale uma vez só
-      if (input !== NO_INPUT) {
+      if (input) {
         input.jumpPressed = false;
         input.weaponSlot = -1;
         input.weaponCycle = 0;
@@ -479,6 +489,7 @@ export class ArenaScene extends Phaser.Scene {
     });
     this.me.netId = this.myId;
     this.players.set(this.myId, this.me);
+    this.lighting.shade?.(...this.me.layers);
     this.me.collideGround(this.ground);
     this.wireLevel(this.me, false);
 

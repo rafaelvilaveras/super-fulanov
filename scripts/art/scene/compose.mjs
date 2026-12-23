@@ -12,6 +12,7 @@ import { glowMask, PATCHES, patchBox } from './patches.mjs';
 import { TILE } from './plan.mjs';
 import { prop } from './props.mjs';
 import { Relief, reveal } from './relief.mjs';
+import { dressed } from './zones.mjs';
 
 /** Luz do desenho em cada camada (a do jogo é somada depois) */
 const WALL_TONE = { base: 0.13, amb: 0.44, key: 0.4 };
@@ -24,12 +25,15 @@ const SHADOW_BLUR = 3;
 /** Até onde um objeto vai a partir do ponto de apoio */
 const PROP_REACH = 200;
 
-const ready = new Map();
+/** Objetos prontos de cada direção de arte: as cores são dela, e uma mesma thread pinta várias fases */
+const ready = new WeakMap();
 /** Objeto esculpido, guardado para as próximas vezes que aparecer */
 function carved(look, name, args) {
+  if (!ready.has(look)) ready.set(look, new Map());
+  const known = ready.get(look);
   const key = `${name}${JSON.stringify(args)}`;
-  if (!ready.has(key)) ready.set(key, prop(name, args, look.mats.props));
-  return ready.get(key);
+  if (!known.has(key)) known.set(key, prop(name, args, look.mats.props));
+  return known.get(key);
 }
 
 /** Máscara de sombra da janela: marca os objetos e borra; devolve (x, y) => 0 a 1 */
@@ -64,7 +68,6 @@ class ShadowMask {
 /** A parte da fase que cabe na janela `win` { x, y, w, h }, com cor e normais */
 export function paintWindow(scene, plan, win) {
   const { look } = scene;
-  const { mats } = look;
   const canvas = new Canvas(win);
   const relief = () => new Relief(win);
   const fields = plan.fields();
@@ -73,7 +76,7 @@ export function paintWindow(scene, plan, win) {
   const [back, front] = [scene.back.filter(near), scene.front.filter(near)];
   const [planks, frame] = [relief(), relief()];
   scaffold(planks, frame, plan, look);
-  for (const { box, draw } of scene.solids) if (planks.touches(...box)) draw(planks);
+  for (const { box, draw } of scene.solids ?? []) if (planks.touches(...box)) draw(planks);
 
   // Sombra na parede de tudo que fica na frente dela
   const shadow = new ShadowMask(win);
@@ -86,10 +89,11 @@ export function paintWindow(scene, plan, win) {
     R.mat.forEach((m, i) => m && shadow.mark(win.x + (i % win.w) + WOOD_SHADOW[0], win.y + Math.floor(i / win.w) + WOOD_SHADOW[1]));
 
   const stamp = (list, plane) => list.forEach(([name, args, x, y, flip]) => canvas.stamp(carved(look, name, args), x, y, plane, flip));
-  const layer = (paint, materials, plane, tone) => {
+  const lay = (R, kind, plane, tone) => canvas.paint(reveal(R, dressed(R, look, kind), tone), plane);
+  const layer = (paint, kind, plane, tone) => {
     const R = relief();
     paint(R);
-    canvas.paint(reveal(R, materials, tone), plane);
+    lay(R, kind, plane, tone);
   };
   layer(
     (R) => {
@@ -97,18 +101,18 @@ export function paintWindow(scene, plan, win) {
       weather(R, fields, shadow.blurred());
       grow(R, look, plan, 1);
     },
-    mats.wall,
+    'wall',
     PLANE.wall,
     WALL_TONE,
   );
-  layer((R) => scene.hung(R), mats.wall, PLANE.mid);
+  layer((R) => scene.hung(R), 'wall', PLANE.mid);
   stamp(back, PLANE.mid);
   grow(frame, look, plan, 2);
-  canvas.paint(reveal(frame, mats.rock), PLANE.mid);
+  lay(frame, 'rock', PLANE.mid);
   paintRock(canvas, look, plan, fields);
   stamp(front, PLANE.ground);
-  layer((R) => lattice(R, plan, GID.GRATE, TILE), mats.rock, PLANE.ground);
-  canvas.paint(reveal(planks, mats.rock), PLANE.ground);
+  layer((R) => lattice(R, plan, GID.GRATE, TILE), 'rock', PLANE.ground);
+  lay(planks, 'rock', PLANE.ground);
   return canvas;
 }
 
@@ -120,7 +124,7 @@ function paintRock(canvas, look, plan, fields) {
   rock(R, look, fields);
   slabs(R, look, plan);
   grow(R, look, plan, 3, (x, y) => fields.inside[y * fields.w + x] ?? 0);
-  canvas.paint(reveal(R, look.mats.rock, ROCK_TONE), PLANE.ground);
+  canvas.paint(reveal(R, dressed(R, look, 'rock'), ROCK_TONE), PLANE.ground);
 }
 
 /** Folga em volta de um remendo: o alcance das sombras do relevo */

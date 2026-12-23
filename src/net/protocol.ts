@@ -106,7 +106,8 @@ export type ClientMsg =
 export type HostMsg =
   | { t: 'welcome'; id: PlayerId }
   | { t: 'reject'; reason: string }
-  | { t: 'lobby'; players: LobbyPlayer[] }
+  /** Quem está na sala e a arena da partida */
+  | { t: 'lobby'; players: LobbyPlayer[]; map: string }
   | { t: 'start'; map: string }
   | { t: 'snap'; d: Snapshot }
   | { t: 'ev'; e: NetEvent[] }

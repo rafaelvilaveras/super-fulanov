@@ -1,5 +1,6 @@
 // Rocha que não é pedra: trechos sólidos da planta desenhados como outra coisa (`look.regions`: [{ skin, x0, y0, x1, y1 }]
 // em tiles), com o piso que combina. O contorno do jogo não muda.
+import { adrift } from './aloft.mjs';
 import { basaltRock, causeway } from './basalt.mjs';
 import { caveRock } from './cavern.mjs';
 import { veined } from './manueline.mjs';
@@ -412,6 +413,7 @@ export const SKINS = {
   basalt: { rock: column, floor: 'causeway' },
   brokenEnd: { rock: brokenEnd, floor: 'causeway' },
   ember: { rock: ember, floor: 'causeway' },
+  adrift: { rock: (R, look, fields, box, region) => adrift(R, look, region), floor: 'paved' },
 };
 
 // ---------- pisos ----------

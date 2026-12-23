@@ -35,7 +35,6 @@ export default function ruinas() {
   m.item('armorVest', 9, 25).item('haste', 86, 25);
   m.item('a-shotgun', 16, 25).item('a-dshotgun', 79, 25).item('a-mg', 23, 25).item('a-mg', 72, 25);
   m.item('a-lightning', 26, 25).item('a-grenade', 69, 25);
-  m.torch(10, 22).torch(85, 22);
 
   // Centro de baixo (piso na linha 29): mais largo, com dois pilares de cobertura
   m.solid(33, 29, 30, 2);
@@ -55,7 +54,5 @@ export default function ruinas() {
   m.beam(40, 13, 16, { high: true });
   m.item('mega', 48, 12);
   m.item('armorHeavy', 42, 12).item('health25', 53, 12);
-  m.torch(44, 9).torch(51, 9);
-  m.chain(30, 1, 5).chain(65, 1, 5).chain(47, 1, 4);
   return m.write();
 }

@@ -86,6 +86,8 @@ function lookOf(def: ResolvedItem): [look: string, color: number] {
 
 /** Raio da luz que os poderes e a Mega espalham em volta */
 const BEACON_R = 90;
+/** Quanto os itens das arenas brilham por cima da escuridão: têm de ser vistos de longe, contra qualquer pedra */
+const SHINE = 0.5;
 
 /** Item no chão da arena. Quem pega é decidido pela cena (no PvP, o host). */
 export class Pickup extends Phaser.GameObjects.Sprite {
@@ -95,12 +97,15 @@ export class Pickup extends Phaser.GameObjects.Sprite {
   /** Arma sorteada (só em `w-random`) */
   rolled: WeaponId | null = null;
   private aura: Phaser.GameObjects.Image;
+  /** O brilho próprio: o mesmo desenho, somado por cima da luz */
+  private shine?: Phaser.GameObjects.Sprite;
 
   constructor(
     scene: Phaser.Scene,
     x: number,
     y: number,
     readonly id: string,
+    shiny = false,
   ) {
     // Apoiado no ponto do mapa (pés no fundo da célula), flutuando um pouco
     super(scene, x, y - 17, ITEMS_SHEET);
@@ -111,14 +116,19 @@ export class Pickup extends Phaser.GameObjects.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     this.body.setSize(24, 24);
+    if (shiny) this.shine = scene.add.sprite(x, this.y, ITEMS_SHEET).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setAlpha(SHINE);
     this.applyLook();
-    scene.tweens.add({ targets: [this, this.aura], y: this.y - 4, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    scene.tweens.add({ targets: this.parts, y: this.y - 4, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     // Poderes e Mega: farol que pulsa e ilumina em volta (só existem nas arenas)
     if (this.base.kind === 'power' || (this.base.kind === 'health' && this.base.amount >= 100)) {
       this.aura.setDepth(GLOW_DEPTH).setScale(0.75);
       scene.tweens.add({ targets: this.aura, alpha: 0.5, scale: 1, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       lightingOf(scene)?.follow(this, () => (this.available ? BEACON_R : 0), 0, color);
     }
+  }
+
+  private get parts(): Phaser.GameObjects.Components.Visible[] {
+    return [this, this.aura, ...(this.shine ? [this.shine] : [])];
   }
 
   get isRandom() {
@@ -132,7 +142,9 @@ export class Pickup extends Phaser.GameObjects.Sprite {
   }
 
   private applyLook() {
-    showItem(this, lookOf(this.def)[0]);
+    const [look] = lookOf(this.def);
+    showItem(this, look);
+    if (this.shine) showItem(this.shine, look);
   }
 
   /** Some e volta depois do tempo de respawn do item (com nova arma, se for sorteado). */
@@ -148,8 +160,7 @@ export class Pickup extends Phaser.GameObjects.Sprite {
   setAvailable(on: boolean) {
     if (on === this.available) return;
     this.available = on;
-    this.setVisible(on);
-    this.aura.setVisible(on);
+    for (const part of this.parts) part.setVisible(on);
     if (on) {
       this.setAlpha(0);
       this.scene.tweens.add({ targets: this, alpha: 1, duration: 300 });

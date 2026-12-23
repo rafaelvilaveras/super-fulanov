@@ -4,6 +4,7 @@ import { TILE_SIZE as TS } from '../config';
 import { pulseRed } from '../entities/LevelProps';
 import { blendMode } from './blend';
 import { Cataract } from './Cataract';
+import { CloudSea } from './CloudSea';
 import { LivingWalls } from './LivingWalls';
 import type { Area } from './Rooms';
 import { submerged, type Pool } from './WaterLook';
@@ -70,6 +71,7 @@ export class Backdrop {
   private far: Phaser.GameObjects.Image;
   private mid: Phaser.GameObjects.Image;
   private cataract?: Cataract | null;
+  private clouds: CloudSea;
   /** Paisagem de baixo d'água: uma imagem para cada corpo d'água, cortada no contorno dele */
   private deep: Phaser.GameObjects.Image[] = [];
   private slabs: Slab[];
@@ -106,6 +108,7 @@ export class Backdrop {
     };
     this.far = add(0, 0, 'far', FAR_DEPTH);
     this.mid = add(0, 0, 'mid', FAR_DEPTH + 1);
+    this.clouds = new CloudSea(scene, room, data);
     this.slabs = data.chunks.map(([x, y], i) => ({ image: add(x, y, `c${i}`, SCENE_DEPTH), normals: tex(`n${i}`) }));
     data.patches.forEach(({ x, y, cells, glow }, i) => {
       for (const [cell, [bx, by, w, h]] of blockBoxes(cells)) {
@@ -204,6 +207,7 @@ export class Backdrop {
     }
     this.cataract?.image.setPosition(x, y);
     this.cataract?.paint(x - this.mid.x, y - this.mid.y);
+    this.clouds.place(x, y, w + 2);
     if (this.data.deep) this.sink(x, y, w, h, pools);
     if (pools.length) this.flood(pools);
     for (const f of this.front) {

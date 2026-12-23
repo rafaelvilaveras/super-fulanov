@@ -13,25 +13,23 @@ import { applyItem, itemName, itemSound, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { PowerUp } from '../entities/PowerUp';
 import { SaveStation } from '../entities/SaveStation';
-import { airOf, Ambience } from '../systems/Ambience';
+import { airOf, type Ambience } from '../systems/Ambience';
 import { play, setMusicIntensity, startMusic } from '../systems/Audio';
 import { Fx } from '../systems/Fx';
 import { wireJuice } from '../systems/Juice';
 import { Input, NO_INPUT, type InputState } from '../systems/Input';
 import { setupCheats } from '../systems/Cheats';
 import { campaignArsenal, enemyId, Level } from '../systems/Level';
-import { DARKNESS, Lighting, type Lights } from '../systems/Lighting';
-import { Backdrop } from '../systems/Backdrop';
+import { DARKNESS, type Lights } from '../systems/Lighting';
 import { Beacon } from '../systems/Beacon';
 import { Cinema, CINEMA } from '../systems/Cinema';
-import { PixelLight } from '../systems/PixelLight';
+import type { PixelLight } from '../systems/PixelLight';
 import { Minimap } from '../systems/Minimap';
-import { buildRoom, fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
+import { loadPlace, Place } from '../systems/Place';
+import { fadeInRoom, goToRoom, type RoomTarget } from '../systems/Rooms';
 import { Sanctuary } from '../systems/Sanctuary';
 import { keepReady, sceneSounds } from '../systems/SoundCast';
 import { clearSave } from '../systems/Save';
-import { loadingBar } from '../systems/View';
-import { Weather } from '../systems/Weather';
 import {
   addPowerup,
   applyWeaponLevels,
@@ -51,7 +49,6 @@ import {
   setHp,
   setMaxHp,
 } from '../systems/State';
-import { loadScene, sceneData } from '../art/scenes';
 import { WEAPON_IDS, weaponTexture } from '../art/sprites';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { bindHud } from '../ui/hud';
@@ -66,10 +63,6 @@ const HIT_GRACE_MS = 500;
 const PAN_MS = 650;
 /** Fases com cenário desenhado: os pés do jogador ficam a 2/3 da altura da tela (mais teto, menos rocha embaixo) */
 const SCENE_CAMERA_UP = 62;
-/** Quanto o cenário pode demorar a carregar antes de aparecer a barra */
-const LOADING_BAR_MS = 300;
-/** Tiles que barram a luz (viga e grade deixam passar) */
-const STONE: number[] = [TILE.SOLID, TILE.TOP, TILE.CRACKED];
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -101,8 +94,7 @@ export class GameScene extends Phaser.Scene {
 
   preload() {
     const { room } = this.scene.settings.data as Partial<RoomTarget>;
-    loadScene(this, room ?? START.room);
-    if (this.load.list.size) loadingBar(this, LOADING_BAR_MS);
+    loadPlace(this, room ?? START.room);
   }
 
   create(data: Partial<RoomTarget>) {
@@ -115,20 +107,12 @@ export class GameScene extends Phaser.Scene {
     const act = actOf(target.room);
     setWeaponAct(act);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setWeaponAct(1));
-    const scenery = sceneData(this, target.room);
-    const room = buildRoom(this, target.room, !!scenery);
+    const place = new Place(this, target.room, DARKNESS.campaign);
+    const { room, backdrop, lighting } = place;
     const { map, ground } = room;
-    // Antes do Level: as tochas registram a luz na criação
-    const backdrop = scenery ? new Backdrop(this, target.room, scenery) : null;
     const { tileWidth: tile } = map;
-    // O que faz sombra: a rocha (túmulos não) e os segredos ainda tapados
-    const solid = (x: number, y: number) => {
-      const cell = `${x},${y}`;
-      return !!backdrop?.veiled(cell) || (STONE.includes(ground.getTileAt(x, y)?.index ?? 0) && !scenery?.open.includes(cell));
-    };
-    this.pixelLight = backdrop && new PixelLight(this, backdrop, { tilesW: map.width, tilesH: map.height, tile, solid });
-    this.lookUp = scenery ? SCENE_CAMERA_UP : 0;
-    const lighting: Lights = this.pixelLight ?? new Lighting(this, DARKNESS.campaign);
+    this.pixelLight = place.pixelLight;
+    this.lookUp = backdrop ? SCENE_CAMERA_UP : 0;
     this.roomKey = target.room;
     this.transitioning = false;
     this.revealing = false;
@@ -136,7 +120,7 @@ export class GameScene extends Phaser.Scene {
     this.lighting = lighting;
 
     // Estações de save (criadas antes do jogador para ficarem atrás dele)
-    const stations = room.saves.map((p) => new SaveStation(this, p.x, p.y, p.spawn, !!scenery));
+    const stations = room.saves.map((p) => new SaveStation(this, p.x, p.y, p.spawn, !!backdrop));
     // Nascendo em cima da estação (continuar/morte) não precisa salvar de novo
     stations.find((s) => s.spawn === target.spawn)?.markUsed();
     this.pixelLight?.kindle(target.spawn);
@@ -350,9 +334,8 @@ export class GameScene extends Phaser.Scene {
       .startFollow(this.player, true, 0.15, 0.15, 0, this.lookUp)
       .setDeadzone(48, 32);
     fadeInRoom(this);
-    if (scenery?.look.weather) new Weather(this, this.fx, scenery.look.weather, ground, scenery.open, () => this.pixelLight?.pools ?? []);
-    const flames = scenery?.flames.filter(([, , kind]) => kind === 1).map(([x, y]) => ({ x, y }));
-    this.ambience = new Ambience(this, target.room, room, () => this.player.body.center, { flames, falls: backdrop?.cascades });
+    place.sky(this.fx);
+    this.ambience = place.air(() => this.player.body.center);
     keepReady(this.player.arsenal, sceneSounds(act, room.enemies.map((e) => e.kind), airOf(target.room)));
     startMusic(0);
   }

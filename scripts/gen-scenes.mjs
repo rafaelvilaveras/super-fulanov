@@ -1,4 +1,4 @@
-// Gera os cenários desenhados das fases da campanha (scripts/art/scene/), em paralelo.
+// Gera os cenários desenhados das fases, das arenas e do treino (scripts/art/scene/), em paralelo.
 // Uso: pnpm gen:scenes [fase]  →  public/assets/scenes/<fase>/*.png + scene.json (lidos por src/art/scenes.ts)
 // Sem o nome da fase, refaz todas e também as peças comuns (portão, chamas, lava...).
 //
@@ -42,6 +42,8 @@ const jobs = rooms.map((room) => ({
   far: want('far', room),
   mid: want('mid', room),
   deep: SCENES[room].deep ? want('deep', room) : null,
+  mists: (SCENES[room].mists ?? []).map((_, i) => want('mist', room, i)),
+  card: SCENES[room].card ? want('card', room) : null,
   front: [...new Set(SCENES[room].silhouettes.map(([name]) => name))].map((name) => [name, want('front', room, name)]),
 }));
 const done = await runAll(new URL('./art/scene/bake.mjs', import.meta.url), tasks);
@@ -104,13 +106,15 @@ for (const job of jobs) {
   saveFile(`${dir}far.png`, done[job.far]);
   saveFile(`${dir}mid.png`, done[job.mid]);
   if (job.deep !== null) saveFile(`${dir}deep.png`, done[job.deep]);
+  job.mists.forEach((t, i) => saveFile(`${dir}m${i}.png`, done[t]));
+  if (job.card !== null) saveFile(`${dir}card.png`, done[job.card]);
 
-  // Silhuetas numa folha só
-  const sheet = pack(
+  // Silhuetas numa folha só (as arenas não têm: atrapalhariam a mira)
+  const sheet = job.front.length && pack(
     job.front.map(([, t]) => ({ ...done[t], px: done[t].color, nor: done[t].normal, ox: 0, oy: 0 })),
     512,
   );
-  saveLit(`${dir}front`, sheet);
+  if (sheet) saveLit(`${dir}front`, sheet);
 
   saveJson(`${dir}scene.json`, {
     ...facts(job.room),

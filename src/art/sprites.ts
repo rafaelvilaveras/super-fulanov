@@ -67,12 +67,15 @@ export const suitTexture = (level: number, act = 1) => `item-suit-${armorKey(lev
 export const FIGHTER_KEYS = [...MODELS.flatMap((_, m) => SKINS.map((_s, s) => fighterKey(m, s))), ...ARMOR_KEYS];
 
 /**
- * Folhas que têm também o mapa de normais (`<chave>-n`), usado pela luz por pixel: quem pode aparecer numa fase com cenário
- * desenhado (o Fulanov da campanha, o visual MARINE, as armas e magias deles e os monstros), os espinhos e os itens. Ver
- * LIT em scripts/gen-sprites.mjs.
+ * Folhas que têm também o mapa de normais (`<chave>-n`), usado pela luz por pixel: os personagens com os braços e as armas,
+ * os monstros, os espinhos e os itens. Nos modelos do PvP a forma é a mesma em todas as cores: só a primeira traz as
+ * normais. Ver LIT em scripts/gen-sprites.mjs.
  */
-const LIT = /^(soldado(-a\d)?|fulanov-b\d|bastiao|arms-(soldado|fulanov-b|bastiao)|guns-(weapon|magic|marine)|monster-\w+|spikes|items)$/;
+const LIT = /^(soldado(-a\d)?|fulanov(-b\d)?|cacador|templario|bastiao|arms-[\w-]+|guns-(weapon|magic|marine)|monster-\w+|spikes|items)$/;
 export const hasNormals = (key: string) => LIT.test(key);
+const TEAM_SHEET = new RegExp(`^(${MODELS.map((m) => m.id).join('|')})(${SKINS.flatMap((s) => s.suffix || []).join('|')})$`);
+/** Textura com as normais de uma folha (pode não existir) */
+export const normalsOf = (key: string) => `${key.replace(TEAM_SHEET, '$1')}-n`;
 
 /** Quadro de uma folha de monstro: tamanho e a linha do chão nele */
 export type MonsterFrame = readonly [width: number, height: number, feet: number];

@@ -3,6 +3,7 @@ import { FighterAnimator } from '../art/anims';
 import { FIGHTER_ORIGIN } from '../art/sprites';
 import { play } from '../systems/Audio';
 import { bodySound, landSound } from '../systems/BodySounds';
+import { lightingOf } from '../systems/Lighting';
 import { ArmRig } from './ArmRig';
 import type { WeaponId } from '../data/weapons';
 
@@ -53,6 +54,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     scene.add.existing(this);
     this.setOrigin(...FIGHTER_ORIGIN).setVisible(false);
     this.rig = new ArmRig(scene, skin);
+    lightingOf(scene)?.shade?.(...this.rig.around<Phaser.GameObjects.Sprite>(this));
     this.once(Phaser.GameObjects.Events.DESTROY, () => this.rig.destroy());
   }
 

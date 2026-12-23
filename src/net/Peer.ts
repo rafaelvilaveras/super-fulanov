@@ -84,6 +84,8 @@ export class NetHost extends Phaser.Events.EventEmitter {
 
   private constructor(
     readonly code: string,
+    /** Arena da partida */
+    readonly map: string,
     private peer: Peer,
     profile: Profile,
   ) {
@@ -93,19 +95,19 @@ export class NetHost extends Phaser.Events.EventEmitter {
   }
 
   /** Cria a sala (tenta outro código se o sorteado já estiver em uso). */
-  static create(profile: Profile, tries = 4): Promise<NetHost> {
+  static create(profile: Profile, map: string, tries = 4): Promise<NetHost> {
     const code = randomCode();
     netLog('host', `criando sala ${code}`);
     return new Promise((resolve, reject) => {
       const peer = makePeer(PREFIX + code);
       peer.once('open', () => {
         netLog('host', `sala ${code} aberta, esperando jogadores`);
-        resolve(new NetHost(code, peer, profile));
+        resolve(new NetHost(code, map, peer, profile));
       });
       peer.once('error', (err) => {
         netLog('host', `falha ao criar sala ${code}: ${err.type}`);
         peer.destroy();
-        if (err.type === 'unavailable-id' && tries > 0) NetHost.create(profile, tries - 1).then(resolve, reject);
+        if (err.type === 'unavailable-id' && tries > 0) NetHost.create(profile, map, tries - 1).then(resolve, reject);
         else reject(new Error(errorText(err.type)));
       });
     });
@@ -170,7 +172,7 @@ export class NetHost extends Phaser.Events.EventEmitter {
   }
 
   private syncLobby() {
-    this.broadcast({ t: 'lobby', players: this.players });
+    this.broadcast({ t: 'lobby', players: this.players, map: this.map });
     this.emit('lobby', this.players);
   }
 
@@ -197,6 +199,8 @@ export class NetClient extends Phaser.Events.EventEmitter {
   readonly role = 'client' as const;
   myId: PlayerId = '';
   players: LobbyPlayer[] = [];
+  /** Arena da partida (vem com a lista de jogadores) */
+  map: string | null = null;
   private closed = false;
 
   private constructor(
@@ -251,6 +255,7 @@ export class NetClient extends Phaser.Events.EventEmitter {
   private receive(msg: HostMsg) {
     if (msg.t === 'lobby') {
       this.players = msg.players;
+      this.map = msg.map;
       this.emit('lobby', this.players);
     }
     this.emit('msg', msg);

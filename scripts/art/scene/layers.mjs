@@ -6,6 +6,7 @@ import { fbm, hash, noise, smooth } from './noise.mjs';
 import { masonry, stoneFace } from './relief.mjs';
 import { TILE as T } from './plan.mjs';
 import { FLOORS, regionAt, regionBox, SKINS } from './skins.mjs';
+import { lookAt, zonesOf } from './zones.mjs';
 
 /** A parede do fundo só é pintada onde aparece: no espaço livre e um pouco atrás da borda gasta da rocha */
 const BEHIND = 10;
@@ -40,8 +41,7 @@ const DEEP = 92;
  * com outra pele (`look.regions`, de skins.mjs); por cima, a carne que já tomou conta (`look.flesh`, de flesh.mjs)
  */
 export function rock(R, look, fields) {
-  if (look.natural) caveRock(R, look, fields);
-  else stoneRock(R, look, fields);
+  for (const { look: own, y0, y1 } of zonesOf(look)) R.within([-Infinity, y0, Infinity, y1], () => (own.natural ? caveRock : stoneRock)(R, own, fields));
   for (const region of look.regions ?? []) {
     const box = regionBox(region);
     if (!R.touches(...box)) continue;
@@ -89,14 +89,14 @@ export function slabs(R, look, plan) {
   const kindAt = (tx, ty) => {
     const region = regionAt(look, tx, ty);
     if (region) return SKINS[region.skin].floor;
-    return look.natural || look.earth?.some(([x0, y0, x1, y1]) => tx >= x0 && tx < x1 && ty >= y0 && ty < y1) ? 'earth' : 'paved';
+    return lookAt(look, ty * T).natural || look.earth?.some(([x0, y0, x1, y1]) => tx >= x0 && tx < x1 && ty >= y0 && ty < y1) ? 'earth' : 'paved';
   };
-  const paved = look.paving?.iron ? plateRow : slabRow;
   for (const { x0, x1, y0, tx, ty, kind } of plan.floors(3, kindAt)) {
     if (!kind || !R.touches(x0, y0 - 9, x1, y0 + 30)) continue;
     const seed = tx * 977 + ty * 31;
-    if (kind === 'earth') earthFloor(R, x0, x1, y0, look);
-    else if (kind === 'paved') paved(R, x0, x1, y0, seed, look);
+    const own = lookAt(look, y0);
+    if (kind === 'earth') earthFloor(R, x0, x1, y0, own);
+    else if (kind === 'paved') (own.paving?.iron ? plateRow : slabRow)(R, x0, x1, y0, seed, own);
     else FLOORS[kind](R, x0, x1, y0, seed);
     if (look.flesh) fleshFloor(R, x0, x1, y0, look.flesh, look.seed);
   }

@@ -4,7 +4,7 @@
 import { createMap } from './lib.mjs';
 
 const W = 84;
-const H = 44;
+const H = 40;
 /** Piso de cada andar (o jogador fica na linha de cima) */
 const FLOORS = [12, 24, 36];
 
@@ -59,12 +59,5 @@ export default function profunda() {
   m.item('a-plasma', 12, f3).item('a-lightning', 71, f3).item('a-grenade', 28, f2).item('a-rocket', 55, f2);
   for (const f of [f1, f2, f3]) m.item('health25', 34, f).item('health25', 49, f);
   m.item('armorShard', 18, f2).item('armorShard', 65, f2).item('regen', 81, f1).item('invis', 2, f2);
-
-  // Decoração
-  for (const f of FLOORS) {
-    m.torch(4, f - 4).torch(79, f - 4).torch(42, f - 6);
-    m.skull(26, f - 1).blood(55, f - 1).alcove(33, f - 1).alcove(50, f - 1);
-    m.chain(16, f - 8, 3).chain(67, f - 8, 3);
-  }
   return m.write();
 }

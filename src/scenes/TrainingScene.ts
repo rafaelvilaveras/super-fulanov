@@ -5,15 +5,16 @@ import { MAGIC, MAX_WEAPON_LEVEL, setWeaponAct, weaponAct, type WeaponId } from 
 import { isTyping } from '../ui/typing';
 import { Dummy } from '../entities/Dummy';
 import { Player } from '../entities/Player';
-import { airOf, Ambience } from '../systems/Ambience';
+import { airOf } from '../systems/Ambience';
 import { play, startMusic } from '../systems/Audio';
 import { drawSound } from '../systems/BodySounds';
 import { Fx } from '../systems/Fx';
 import { Input } from '../systems/Input';
 import { wireJuice } from '../systems/Juice';
-import { DARKNESS, Lighting } from '../systems/Lighting';
+import { DARKNESS } from '../systems/Lighting';
 import { Minimap } from '../systems/Minimap';
-import { buildRoom, fadeInRoom } from '../systems/Rooms';
+import { loadPlace, Place } from '../systems/Place';
+import { fadeInRoom } from '../systems/Rooms';
 import { keepReady, sceneSounds } from '../systems/SoundCast';
 import { setupMouseAim, setupPause } from '../ui/arenaControls';
 import { cheatState, setupCheats } from '../systems/Cheats';
@@ -43,13 +44,17 @@ export class TrainingScene extends Phaser.Scene {
     super('Training');
   }
 
+  preload() {
+    loadPlace(this, 'training');
+  }
+
   create() {
     startMusic(0);
     this.level = 0;
     this.armor = 0;
     setWeaponAct(1);
-    const room = buildRoom(this, 'training');
-    const { map, ground, spawns, enemies } = room;
+    const place = new Place(this, 'training', DARKNESS.arena);
+    const { map, ground, spawns, enemies } = place.room;
     const spawn = spawns.get('start')!;
     const fx = new Fx(this, ground);
     this.combat = new Combat(this, ground, fx);
@@ -62,7 +67,8 @@ export class TrainingScene extends Phaser.Scene {
       doubleJump: true,
     });
     this.player.arsenal.unlimited();
-    new Lighting(this, DARKNESS.arena).followPlayer(this.player);
+    place.lighting.followPlayer(this.player);
+    place.lighting.shade?.(...this.player.layers);
     this.combat.targets.add(this.player);
     bindHud(this, this.player);
     wireJuice(this, this.combat, fx, this.player);
@@ -77,7 +83,7 @@ export class TrainingScene extends Phaser.Scene {
       if (e.kind.startsWith('dummy')) this.combat.targets.add(new Dummy(this, e.x, e.y, e.kind === 'dummy-armor' ? 100 : 0));
     }
     this.player.collideGround(ground);
-    new Ambience(this, 'training', room, () => this.player.body.center);
+    place.air(() => this.player.body.center);
     keepReady(this.player.arsenal, [...sceneSounds(1, [], airOf('training')), 'blast']);
 
     setupMouseAim(this);

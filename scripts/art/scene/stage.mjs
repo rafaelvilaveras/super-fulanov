@@ -8,33 +8,38 @@ import { wallVisible } from './layers.mjs';
 import { hash } from './noise.mjs';
 import { Plan, TILE as T } from './plan.mjs';
 import { masonry } from './relief.mjs';
+import { zonesOf } from './zones.mjs';
 
-/** Vista do jogo: altura, e quanto o piso fica abaixo do topo dela */
+/** Vista da campanha: tamanho, e quanto o piso fica abaixo do topo dela */
 const VIEW = { w: 640, h: 360, floor: 248 };
+/** A maior das arenas e do treino (ARENA_ZOOM em src/config.ts) */
+export const ARENA_VIEW = { w: 960, h: 540 };
 /** Espaço livre em volta do que o jogador precisa enxergar (px para cada lado) */
 const CLEARANCE = { save: 62, weapon: 34, powerup: 28, item: 20, key: 40, lever: 34, gate: 40, exit: 44, jumppad: 40, spawn: 26, vent: 40 };
+/** Largura de uma faixa de nuvem, antes de se repetir (px) */
+const MIST_W = 1536;
 /** Distância mínima entre tochas do mesmo salão */
 const TORCH_GAP = 270;
 
 export class Stage {
   /**
    * `tombs`: blocos sólidos desenhados como objeto; `far` e `mid`: (largura, altura) => paisagem; `deep`: a de baixo
-   * d'água, presa à superfície
+   * d'água, presa à superfície; `view` = a maior vista em que a sala aparece (nas arenas a câmera fica mais longe)
    */
-  constructor(room, look, kit, { chunks = [6, 2], tombs = [], far, mid, deep } = {}) {
+  constructor(room, look, kit, { chunks = [6, 2], tombs = [], far, mid, deep, view = VIEW } = {}) {
     Object.assign(this, { room, look, kit, chunks, tombs });
     this.plan = new Plan(room, { tombs });
     this.painters = [];
     this.hangers = [];
     this.halls = [];
     this.solids = [];
-    for (const list of ['back', 'front', 'torches', 'lights', 'shafts', 'silhouettes', 'falls', 'living']) this[list] = [];
+    for (const list of ['back', 'front', 'torches', 'lights', 'shafts', 'silhouettes', 'falls', 'living', 'mists']) this[list] = [];
     const { w, h } = this.plan;
     if (w % chunks[0] || h % chunks[1]) throw new Error(`${room}: ${w}×${h} px não se divide em ${chunks.join(' × ')} pedaços iguais`);
-    const layer = (draw, speed) => () => draw(Math.ceil((w - VIEW.w) * speed + VIEW.w), Math.ceil((h - VIEW.h) * speed + VIEW.h));
+    const layer = (draw, speed) => () => draw(Math.ceil((w - view.w) * speed + view.w), Math.ceil((h - view.h) * speed + view.h));
     this.far = layer(far, 0.25);
     this.mid = layer(mid, 0.5);
-    if (deep) this.deep = () => deep(Math.ceil((w - VIEW.w) * 0.3 + VIEW.w), Math.max(...this.plan.waters.map((p) => p.bottom - p.high)));
+    if (deep) this.deep = () => deep(Math.ceil((w - view.w) * 0.3 + view.w), Math.max(...this.plan.waters.map((p) => p.bottom - p.high)));
     this.busy = this.plan.objects.flatMap((o) => {
       const reach = o.name === 'start' || o.type !== 'spawn' ? CLEARANCE[o.type] : 0;
       if (!reach) return [];
@@ -48,6 +53,12 @@ export class Stage {
       this.back.push(['vent', [Math.round(x / T)], x, y]);
       this.lights.push([x, y - 14, 120, 'spore', 0.8]);
     }
+  }
+
+  /** Cartão-postal da sala nas telas (postcard.mjs): canto da vista, em tiles, e quantas vezes ela é reduzida */
+  postcard(tx, ty, k) {
+    this.card = { x: Math.round(tx * T), y: Math.round(ty * T), k };
+    return this;
   }
 
   // ---------- pintura ----------
@@ -72,16 +83,32 @@ export class Stage {
     this.wallStones ??= masonry(look.seed, look.wallStones);
     this.baseStones ??= masonry(look.seed + 18, look.baseStones);
     const where = wallVisible(fields);
-    const face = { seed: look.seed, moss: (look.moss ?? 0) * 0.8, relief: look.wallRelief, pale: look.wallPale, where };
-    // Ao ar livre (`open`) só há parede onde uma peça a levanta
-    if (look.natural) caveWall(R, 0, 0, fields.w, fields.h, face);
-    else if (!look.open) stoneWall(R, 0, 0, fields.w, fields.h, this.wallStones, { ...face, gone: look.wallGone ?? 0.02 });
-    if (look.flesh) fleshWall(R, look.flesh, { ...face, relief: 0.9 });
+    const zones = zonesOf(look);
+    for (const { look: own, at } of zones) {
+      const face = { seed: look.seed, moss: (own.moss ?? 0) * 0.8, relief: own.wallRelief, pale: own.wallPale, where: zones.length > 1 ? (x, y) => at(x, y) && where(x, y) : where };
+      // Ao ar livre (`open`) só há parede onde uma peça a levanta
+      if (own.natural) caveWall(R, 0, 0, fields.w, fields.h, face);
+      else if (!own.open) stoneWall(R, 0, 0, fields.w, fields.h, this.stonesOf(own), { ...face, gone: own.wallGone ?? 0.02 });
+      if (own.flesh) fleshWall(R, own.flesh, { ...face, relief: 0.9 });
+    }
     for (const { box, draw } of this.painters) if (R.touches(...box)) draw(R, where);
   };
+  /** Alvenaria da parede de um andar (a da sala, se ele não tiver a sua) */
+  stonesOf({ seed, wallStones }) {
+    if (wallStones === this.look.wallStones) return this.wallStones;
+    this.masonries ??= new Map();
+    if (!this.masonries.has(wallStones)) this.masonries.set(wallStones, masonry(seed, wallStones));
+    return this.masonries.get(wallStones);
+  }
   hung = (R) => {
     for (const { box, draw } of this.hangers) if (R.touches(...box)) draw(R);
   };
+
+  /** Faixa de nuvem que anda (systems/CloudSea.ts): `place` = SceneData.mists (vento positivo = para a direita); `draw(largura)` => o desenho, que se repete */
+  mist(place, draw) {
+    this.mists.push({ place, draw: () => draw(MIST_W) });
+    return this;
+  }
 
   // ---------- planta ----------
   /** Linha (px) do piso na coluna `tx`, procurando a partir da linha `row` (sobe se ela estiver dentro da rocha) */
@@ -106,20 +133,21 @@ export class Stage {
    * Salão entre as colunas x0 e x1 (tiles; x1 fica de fora), com teto na linha `top` e piso em `floor`. `piers`: quantas
    * colunas (repartidas por igual) ou onde elas ficam (tiles); `bays`: o que há entre elas, na ordem: nome da peça do
    * kit, [nome, opções] ou função (stage, tramo). `vault` = altura (px) dos arcos entre as colunas (0 = teto reto); `kit` =
-   * outro que não o da fase, para um salão diferente dos demais.
+   * outro que não o da fase, para um salão diferente dos demais; `wells: false` = os vãos do piso levam a outro andar, e o
+   * fundo deles não é deste salão.
    */
   hall(
     x0,
     x1,
     top,
     floor,
-    { piers = 2, r = 14, bays = [], base = 46, crown = true, torches = true, pier = {}, vault = 0, kit = this.kit, seed = x0 * 7 + top } = {},
+    { piers = 2, r = 14, bays = [], base = 46, crown = true, torches = true, pier = {}, vault = 0, kit = this.kit, wells = true, seed = x0 * 7 + top } = {},
   ) {
     const box = { x0: x0 * T, x1: x1 * T, top: top * T, floor: floor * T };
     const tall = box.floor - box.top;
     const H = { ...box, r, seed, tall, vault, kit };
     this.halls.push(H);
-    if (kit.base) this.bases(x0, x1, floor, base, seed, kit);
+    if (kit.base) this.bases(x0, x1, floor, base, seed, kit, wells);
     /** Linha em que as colunas e os tramos começam */
     H.crown = box.top + (crown ? kit.crown(this, H) : 18);
     /** Piso de uma coluna; num buraco que leva a outro andar, vale o piso do salão */
@@ -152,14 +180,14 @@ export class Stage {
     else throw new Error(`${this.room}: tramo desconhecido: ${kind}`);
   }
   /** Barrado no pé da parede, trecho por trecho de piso da mesma altura (fossos estreitos ficam sem) */
-  bases(x0, x1, floor, height, seed, kit = this.kit) {
+  bases(x0, x1, floor, height, seed, kit = this.kit, wells = true) {
     if (!height) return;
     const columns = Array.from({ length: Math.ceil(x1) - Math.floor(x0) }, (_, i) => this.ground(Math.floor(x0) + i, floor));
     for (let i = 0; i < columns.length;) {
       let n = 1;
       while (columns[i + n] === columns[i]) n++;
       const [a, y] = [(Math.floor(x0) + i) * T, columns[i]];
-      if (n > 3 || y <= floor * T) kit.base(this, a, a + n * T, y, height, seed + i);
+      if ((n > 3 && wells) || y <= floor * T) kit.base(this, a, a + n * T, y, height, seed + i);
       i += n;
     }
   }

@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import type { LightKind, Rgb, SceneData, WaterLight } from '../art/scenes';
 import { GLOW_FRAGMENT, LIGHT_FRAGMENT, MAX_LIGHTS, MAX_POOLS, MAX_SHAFTS, MIRROR_TINT, PLANE } from '../art/lightShaders';
+import { normalsOf } from '../art/sprites';
 import type { SetUniform } from '../ui/shaderSheet';
 import type { Backdrop } from './Backdrop';
 import { blendMode } from './blend';
 import type { LivingPart } from './LivingWalls';
-import { DARKNESS, GLOW_DEPTH, LIGHT_DEPTH, Lighting, shownView, useLights, type Follow, type Lights } from './Lighting';
+import { GLOW_DEPTH, LIGHT_DEPTH, Lighting, shownView, useLights, type Follow, type Lights } from './Lighting';
 import { rockField } from './rockField';
 import { getSetting } from './Settings';
 import { submerged, type Pool } from './WaterLook';
@@ -115,8 +116,9 @@ export class PixelLight implements Lights {
     private scene: Phaser.Scene,
     private backdrop: Backdrop,
     private world: { tilesW: number; tilesH: number; tile: number; solid: (x: number, y: number) => boolean },
+    darkness: number,
   ) {
-    this.simple = new Lighting(scene, DARKNESS.campaign);
+    this.simple = new Lighting(scene, darkness);
     useLights(scene, this);
     for (const l of backdrop.data.lights) if (!l[5]) this.light(l);
     for (const f of backdrop.flames) this.actors.push({ image: f, kind: 'glow' });
@@ -194,7 +196,7 @@ export class PixelLight implements Lights {
     else this.flashes.push(flash);
   }
 
-  /** Com volume, se a textura tiver a folha de normais (`<textura>-n`); na ordem em que se cobrem */
+  /** Com volume, se a textura tiver a folha de normais (art/sprites.ts); na ordem em que se cobrem */
   shade(...images: Drawable[]) {
     for (const image of images) this.actors.push({ image, kind: 'actor' });
   }
@@ -410,7 +412,7 @@ export class PixelLight implements Lights {
   /** Cópia do sprite com as normais no lugar das cores (uma por personagem: o mapa só as lê no fim) */
   private twin(i: number, image: Drawable, kind: 'actor' | 'glow') {
     const twin = (this.twins[i] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, 'pixel'));
-    const key = `${image.texture.key}-n`;
+    const key = normalsOf(image.texture.key);
     const lit = kind === 'actor' && image.tintMode !== Phaser.TintModes.FILL; // piscando de dano: brilha inteiro
     const volume = lit && this.scene.textures.exists(key);
     twin.setTexture(volume ? key : image.texture.key, image.frame.name).setOrigin(image.originX, image.originY);

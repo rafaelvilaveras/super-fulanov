@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
+import { warmScene } from '../art/scenes';
 import { fighterKey, MODELS, orderName, SKINS } from '../art/sprites';
 import { UI_WIDTH } from '../config';
-import { ARENAS } from '../data/rooms';
+import { arenaKey, ARENAS, mapName } from '../data/rooms';
 import { inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
 import { MAX_PLAYERS, type HostMsg, type LobbyPlayer } from '../net/protocol';
 import { play } from '../systems/Audio';
@@ -23,7 +24,7 @@ const CODE_LEN = 4;
 const CX = UI_WIDTH / 2;
 /** Tela de escolha: o chão do personagem e o meio da coluna do menu */
 const HERO = { x: 76, y: 126 } as const;
-const COLUMN = { x: 229, w: 142 } as const;
+const COLUMN = { x: 229, w: 152 } as const;
 /** Sala de espera: o primeiro jogador e a distância entre eles */
 const SQUAD = { x: 50, gap: 73.5, y: 122 } as const;
 
@@ -104,7 +105,7 @@ export class LobbyScene extends Phaser.Scene {
     const model = this.text(HERO.x, HERO.y + 17, '', { face: 'titulo', color: INK.gold });
     const order = this.text(HERO.x, HERO.y + 31, '', { color: INK.dim });
     this.keep(heading(this, COLUMN.x, 16, 'PVP', 1, 56));
-    const card = this.keep(arenaCard(this, COLUMN.x - 54, 128, 108, 46, this.arena));
+    const card = this.keep(arenaCard(this, COLUMN.x, 151, this.arena));
     const dress = () => {
       hero.wear(fighterKey(p.model, p.skin));
       model.setText(MODELS[p.model].name.toUpperCase());
@@ -215,7 +216,7 @@ export class LobbyScene extends Phaser.Scene {
   private async host() {
     this.busy('CRIANDO SALA', 'Falando com o servidor de salas');
     try {
-      const net = await NetHost.create(this.profile);
+      const net = await NetHost.create(this.profile, this.arena);
       setNet(net);
       this.showHosting(net);
     } catch (e) {
@@ -229,8 +230,6 @@ export class LobbyScene extends Phaser.Scene {
       ?.writeText(inviteLink(net.code))
       .then(() => note.active && note.setText('Link de convite copiado!'))
       .catch(() => undefined);
-    this.keep(arenaCard(this, 214, 5, 96, 42, this.arena));
-    this.text(262, 52, ARENAS[this.profile.arena].name, { color: INK.dim });
     const cancel = () => this.showMenu();
     this.menu(
       CX,
@@ -240,8 +239,8 @@ export class LobbyScene extends Phaser.Scene {
           label: 'INICIAR',
           action: () => {
             net.started = true;
-            net.broadcast({ t: 'start', map: this.arena });
-            this.startArena('host', this.arena);
+            net.broadcast({ t: 'start', map: net.map });
+            this.startArena('host', net.map);
           },
         },
         { label: 'CANCELAR', back: true, action: cancel },
@@ -273,10 +272,23 @@ export class LobbyScene extends Phaser.Scene {
         tag.setText(p ? role : 'esperando').setTint(p ? INK.dim : INK.iron);
       };
     });
-    const refresh = (players: LobbyPlayer[]) => slots.forEach((show, i) => show(players[i]));
+    let place: string | null = null;
+    const refresh = (players: LobbyPlayer[]) => {
+      slots.forEach((show, i) => show(players[i]));
+      // Quem entrou só fica sabendo da arena com a primeira lista de jogadores
+      if (net.map && place !== net.map) this.showPlace((place = net.map));
+    };
     refresh(net.players);
     this.bindNet(net, 'lobby', refresh);
     return this.text(80, 45, note, { color: INK.dim });
+  }
+
+  /** A arena da partida: o cartão-postal dela e, por trás, o cenário e os sons já a caminho */
+  private showPlace(map: string) {
+    const key = arenaKey(map);
+    this.keep(arenaCard(this, 258, 28, key, mapName(key)));
+    warmScene(this, key);
+    readyMenus(key, arenaGuns());
   }
 
   private async join(code: string) {
