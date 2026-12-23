@@ -21,14 +21,16 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 5. Itens, power-ups, olho rúnico e estação de salvar: prontos (2026-12-22), aguardando teste.
 6. Planta, cenário e luz das outras 6 fases do Ato 1: prontos (2026-12-22), aguardando teste. Fase nova: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/rooms/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes <fase>`, `pnpm check:maps <fase>` (vale sozinho: já conta com o que as fases anteriores dão).
 7. Chefes (3 formas cada) e os 7 monstros do Ato 2: prontos (2026-12-22), aguardando teste.
-8. Cenários do Ato 2, arenas, treino e título.
+8. Planta, cenário e água do Ato 2: Porto, Canais, Mercado, Farol, Cisternas e Palácio prontos (2026-12-23), aguardando teste. **Falta a Fenda**; depois arenas, treino, título, telas e HUD (a barra do chefe cobre o nome da arma e a munição).
 9. **Revisitar a IA dos chefes** (pedido do usuário em 2026-12-22, para o fim): Abominação e Mãe das Marés, nas 3 formas. Hoje ficam em `entities/enemies/FormBoss.ts`, `Abomination.ts` e `TideMother.ts`.
+10. **Nova ordem das formas dos chefes** (pedido em 2026-12-23): a terceira vai para o começo. Abominação: Cavaleiro → Abominação → Espectro; Mãe das Marés: Carapaça → Mãe das Marés → Lamento. Com transições animadas novas entre as formas.
+11. **Animação de passagem** de uma fase para a outra (pedido em 2026-12-23).
 
 Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.
 
 O que conferir no teste das 7 fases: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos, segredos, altares, portões, tiros e explosões, e LUZ: SIMPLES. Na Cripta, os segredos são o alçapão no ossuário e a câmara no teto, acima da escadaria da saída; no Covil, a luta com o chefe na arena nova (33 x 17 tiles, 6 vigas).
 
-Ainda no traço antigo: cenário do Ato 2, arenas, treino e telas.
+Ainda no traço antigo: Fenda Abissal, arenas, treino e telas.
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
 
