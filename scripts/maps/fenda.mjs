@@ -47,10 +47,11 @@ export default function fenda() {
   m.enemy('tidemother', 81, 38);
 
   // ---------- depois da luta: sifão, corrente e a praia ----------
-  m.carve(100, 31, 9, 6).carve(105, 37, 4, 8).carve(109, 40, 6, 5);
-  m.water(100, 37, 9, 11);
+  // A parede da coluna 108 separa a sala seca do poço cheio: só se passa por baixo
+  m.carve(100, 31, 8, 6).carve(104, 37, 4, 8).carve(108, 40, 7, 5);
+  m.water(100, 37, 8, 11);
   m.carve(109, 1, 18, 13).carve(109, 14, 6, 26);
-  m.water(109, 15, 19, 33);
+  m.water(108, 15, 20, 33);
   m.current(110, 15, 4, 28, { vy: -620 });
   m.item('health50', 102, 36);
   m.exit(126, 11, 1, 3);

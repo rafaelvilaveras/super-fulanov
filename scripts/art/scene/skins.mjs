@@ -1,5 +1,6 @@
 // Rocha que não é pedra: trechos sólidos da planta desenhados como outra coisa (`look.regions`: [{ skin, x0, y0, x1, y1 }]
 // em tiles), com o piso que combina. O contorno do jogo não muda.
+import { basaltRock, causeway } from './basalt.mjs';
 import { caveRock } from './cavern.mjs';
 import { veined } from './manueline.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
@@ -372,6 +373,25 @@ function hoard(R, look, { w, inside, top }, [x0, y0, x1, y1]) {
   });
 }
 
+/** Basalto em colunas; na versão quente, o magma acende as juntas de alguns trechos, mais perto das chaminés (`look.embers` = [x, y, raio] em px) */
+const column = (R, look, fields, box) => basaltRock(R, look, fields, box);
+const ember = (R, look, fields, box) =>
+  basaltRock(R, look, fields, box, {
+    hot(x, y) {
+      let near = 0;
+      for (const [cx, cy, r] of look.embers) near = Math.max(near, 1 - Math.hypot(x - cx, (y - cy) * 1.4) / r);
+      return near <= 0 ? 0 : smooth(0.12, 0.7, near + (fbm(x, y, 46, look.seed + 62) - 0.5) * 0.8 + (fbm(x, y, 13, look.seed + 63) - 0.5) * 0.9);
+    },
+  });
+/** O mármore do palácio que acaba, bloco por bloco, na rocha da fenda (da esquerda para a direita) */
+function brokenEnd(R, look, fields, box) {
+  const [x0, , x1] = box;
+  marble(R, look, fields, box);
+  const past = (x, y) => x > x0 + (x1 - x0) * 0.42 + (hash(Math.floor(y / BLOCK.h), 7, look.seed) - 0.5) * BLOCK.w * 1.3 + (fbm(x, y, 12, look.seed + 8) - 0.5) * 16;
+  R.area(...box, (x, y) => past(x, y) && R.clear(x, y));
+  basaltRock(R, look, fields, box, { only: past });
+}
+
 export const SKINS = {
   hull: { rock: hull, floor: 'planks' },
   house: { rock: house, floor: null },
@@ -389,6 +409,9 @@ export const SKINS = {
   dais: { rock: (R, look, fields, box) => marble(R, look, fields, box), floor: 'carpet' },
   breach: { rock: breach, floor: 'inlay' },
   hoard: { rock: hoard, floor: null },
+  basalt: { rock: column, floor: 'causeway' },
+  brokenEnd: { rock: brokenEnd, floor: 'causeway' },
+  ember: { rock: ember, floor: 'causeway' },
 };
 
 // ---------- pisos ----------
@@ -492,7 +515,7 @@ function carpet(R, x0, x1, y0, seed) {
     R.set(x, y, 7.6 + Math.sin(x * 0.4) * 0.3, v === 4 || motif ? 'dourado' : worn ? 'pedraUmida' : 'pano', v < 1 ? 0.18 : 0.06);
   });
 }
-export const FLOORS = { planks, sand, tiles, inlay, carpet };
+export const FLOORS = { planks, sand, tiles, inlay, carpet, causeway };
 
 /** O trecho (look.regions) em que a coluna e a linha (tiles) caem, ou undefined; vale o último da lista */
 export const regionAt = (look, tx, ty) => look.regions?.findLast((r) => tx >= r.x0 && tx < r.x1 && ty >= r.y0 && ty < r.y1);

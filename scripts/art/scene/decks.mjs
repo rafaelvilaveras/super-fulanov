@@ -1,8 +1,10 @@
 // O que se vê no lugar das vigas do jogo (plataformas que se atravessam por baixo): o piso delas (`planks`, na frente) e o
 // que as segura (`frame`, atrás): pés com travessas até o chão (ou a viga de baixo) ou, quando ele está longe, algo que
 // desce do teto. Cada direção de arte escolhe o seu tipo em `look.deck`.
+import { table, trunk } from './abyssal.mjs';
 import { enamel, ironBeam } from './arcade.mjs';
 import { column } from './architecture.mjs';
+import { bundle } from './basalt.mjs';
 import { balusters, cord, scallop, twisted } from './manueline.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { bezier, taper } from './organic.mjs';
@@ -439,7 +441,21 @@ const luster = {
   },
 };
 
-const DECKS = { wood, iron, gantry, stone, rope, bone, pier, gallery, awning, canopy, balcony, luster };
+/** Mesa de coral que cresceu em cima de um feixe de colunas quebradas; em `shelf`, presa à parede de trás */
+const coral = {
+  legs: Infinity,
+  top: (R, x0, x1, y, id) => table(R, x0, x1, y, { seed: id }),
+  posts: (x0, x1) => [Math.round((x0 + x1) / 2)],
+  post(R, cx, y0, y1, id) {
+    const top = Math.min(y1 - 20, y0 + 40);
+    bundle(R, cx, top, y1 + 2, 21, { seed: id, broken: 0.24, h0: 1 });
+    trunk(R, cx, y0, top + 26, { seed: id, r: 6, h0: 0 });
+  },
+  brace: null,
+};
+const shelf = { ...coral, posts: () => [] };
+
+const DECKS = { wood, iron, gantry, stone, rope, bone, pier, gallery, awning, canopy, balcony, luster, coral, shelf };
 
 export function scaffold(planks, frame, plan, look) {
   plan.beams.forEach(([tx, ty, n], k) => {

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { LightKind, Rgb, SceneData, WaterLight } from '../art/scenes';
 import { GLOW_FRAGMENT, LIGHT_FRAGMENT, MAX_LIGHTS, MAX_POOLS, MAX_SHAFTS, MIRROR_TINT, PLANE } from '../art/lightShaders';
+import type { SetUniform } from '../ui/shaderSheet';
 import type { Backdrop } from './Backdrop';
 import { blendMode } from './blend';
 import type { LivingPart } from './LivingWalls';
@@ -70,7 +71,6 @@ const flicker = (t: number, x: number) => 0.88 + 0.12 * Math.sin(t * 9 + x) * Ma
 /** A luz de uma parte viva do cenário (olho, coração) segue o que ela faz */
 const strength = (part: LivingPart | undefined, t: number, x: number) => (part ? part.glow : flicker(t, x));
 
-type SetUniform = (name: string, value: unknown) => void;
 type Drawable = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 
 /**
@@ -135,7 +135,8 @@ export class PixelLight implements Lights {
 
   // ---------- cenário ----------
   private light([x, y, r, kind, force]: SceneData['lights'][0]) {
-    const glass = kind === 'glass' || kind === 'moon';
+    const sky = kind === 'moon' || kind === 'sun';
+    const glass = kind === 'glass' || sky;
     const color = this.backdrop.data.look.tints[kind].map((v) => v * force) as Rgb;
     const part = this.backdrop.living.at(x, y);
     this.lamps.push({
@@ -150,7 +151,7 @@ export class PixelLight implements Lights {
       shadow: !glass,
       z: glass ? GLASS_Z : FIRE_Z,
       rank: r,
-      halo: kind === 'moon' ? 0 : glass ? HALO.glass : r < 120 ? HALO.candle : HALO.torch,
+      halo: sky ? 0 : glass ? HALO.glass : r < 120 ? HALO.candle : HALO.torch,
     });
   }
   private warmth(x: number, y: number, r: number, color: Rgb) {
@@ -298,6 +299,7 @@ export class PixelLight implements Lights {
       set('uShaftBox[0]', this.shaftBox);
       set('uShaftLook[0]', this.shaftLook);
       set('uShaftColor', look.shaft);
+      set('uSunShaft', look.sunShaft ?? look.shaft);
       set('uFog', look.fog);
       set('uDust', look.dust);
       set('uHaze', water.haze);
@@ -372,10 +374,10 @@ export class PixelLight implements Lights {
       this.halo.set([...s.color.map((c) => c * s.halo), Math.max(1, s.r * HALO_REACH)], i * 4);
     });
     this.shafts = 0;
-    for (const [x, y, sw, sh, slope, force] of this.backdrop.data.shafts) {
-      if (this.shafts >= MAX_SHAFTS || x > vx + w || x + sw + slope < vx || y > vy + h || y + sh < vy) continue;
+    for (const [x, y, sw, sh, slope, force, sun = 0] of this.backdrop.data.shafts) {
+      if (this.shafts >= MAX_SHAFTS || x + Math.min(0, slope) > vx + w || x + sw + Math.max(0, slope) < vx || y > vy + h || y + sh < vy) continue;
       this.shaftBox.set([x, y, sw, sh], this.shafts * 4);
-      this.shaftLook.set([slope, force * (0.9 + 0.1 * Math.sin(t * 0.4 + x)), 0, 0], this.shafts * 4);
+      this.shaftLook.set([slope, force * (0.9 + 0.1 * Math.sin(t * 0.4 + x)), sun, 0], this.shafts * 4);
       this.shafts++;
     }
     this.poolsShown = 0;

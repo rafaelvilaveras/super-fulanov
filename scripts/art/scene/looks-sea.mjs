@@ -599,3 +599,98 @@ export const PALACE = {
     water: { deep: [0.28, 0.52, 0.82], caustic: [0.36, 0.6, 0.74], haze: [0.006, 0.028, 0.056], swell: 0.8 },
   },
 };
+
+/**
+ * Fenda: basalto cinza-violeta em colunas, molhado; coral ciano e magenta que brilha no escuro, magma nas juntas do fundo.
+ * Começa numa noite de lua e acaba com o dia nascendo.
+ */
+const abyssProps = {
+  ...palaceProps,
+  pedra: mat(0x4b5064, { spec: 0.22, gloss: 10 }),
+  pedraClara: mat(0x7b8293, { spec: 0.2, gloss: 10 }),
+  pedraUmida: mat(0x363e56, { spec: 0.5, gloss: 14 }),
+  junta: mat(0x11131e),
+  musgo: mat(0x3d5a4c, { spec: 0.25 }),
+  limo: mat(0x3a5c52, { spec: 0.3, gloss: 12, shadow: 0x0c1c24 }),
+  magma: mat(0xff8428, { glow: true, shadow: 0x5c1008, light: 0xffeaa8, warm: 0.6 }),
+  pedraQuente: mat(0x7a2612, { glow: true, shadow: 0x1a0708, light: 0xe0602a, warm: 0.5 }),
+  crosta: mat(0x6c5c5a, { shadow: 0x1c141c }),
+  enxofre: mat(0xb29a4c, { shadow: 0x3a2a1c }),
+  tubo: mat(0xc4bda8, { spec: 0.3, shadow: 0x4a4650 }),
+  verme: mat(0xc23c34, { spec: 0.4, gloss: 12, shadow: 0x3c0e1a, light: 0xffb090 }),
+  ova: mat(0x2f9cc0, { glow: true, shadow: 0x0a2c4c, light: 0xc4f4ff, warm: 0 }),
+  ovaRosa: mat(0xb858ac, { glow: true, shadow: 0x34104a, light: 0xffd0f6, warm: 0.1 }),
+  cascaOva: mat(0x2a7c9c, { spec: 0.7, gloss: 18, shadow: 0x0a2444, light: 0xc8f4ff }),
+  cascaRosa: mat(0x8e4490, { spec: 0.7, gloss: 18, shadow: 0x2c0e40, light: 0xffd0f8 }),
+  marfim: mat(0xb0a692),
+  pele: mat(0x2c3a50, { spec: 0.6, gloss: 16, shadow: 0x0a1020, light: 0x9cc4dc }),
+  mesa: mat(0xa65a5c, { shadow: 0x38142e, light: 0xffc0a0 }),
+  mesaClara: mat(0xe2aa94, { shadow: 0x5c2c40, light: 0xffeede }),
+  bronzeVelho: mat(0x6e5a38, { spec: 0.5, gloss: 14, shadow: 0x20160f, light: 0xf4d89c }),
+};
+export const ABYSS = {
+  seed: 619,
+  sea: { growth: 0.7 },
+  moss: 0.1,
+  deck: 'coral',
+  open: true,
+  mats: {
+    props: abyssProps,
+    wall: {
+      ...abyssProps,
+      pedra: back(0x3f4459, 0.82),
+      pedraClara: back(0x5d6379, 0.86),
+      pedraUmida: back(0x2d3549, 0.82),
+      junta: mat(0x161925, { gain: 0.6, span: 0.7 }),
+      limo: mat(0x31504a, { gain: 0.9 }),
+      musgo: mat(0x34504a, { gain: 0.9 }),
+      marmore: back(0x6c6b78, 0.85),
+      marmoreRosa: back(0x6e5c60, 0.85),
+      veio: back(0x474658, 0.85),
+      marfim: back(0x8e8778, 0.9),
+    },
+    rock: abyssProps,
+  },
+  /** Noite de lua (azul e marfim) e aurora (violeta a rosa, e o ouro do sol): vistas/abyss.mjs */
+  far: [
+    [0x050914, 0x7c9cc4],
+    [0x1a2038, 0xfff6d8],
+    [0x181534, 0xe59a94],
+    [0x3c1c3a, 0xffeab0],
+  ],
+  mid: [
+    [0x04070f, 0x9cc8e4],
+    [0x2a1c30, 0xffc48c],
+  ],
+  deep: [
+    [0x020812, 0x4cb0d4],
+    [0x2a0e10, 0xffa858],
+  ],
+  front: { ...FRONT, pedra: 0x1c2030, pedraClara: 0x2a3044, pedraUmida: 0x181c2a, junta: 0x0b0d15, polipo: 0x2c7c84, polipoRosa: 0x7a3470, limo: 0x1c302e },
+  light: {
+    tints: {
+      ...FIRE,
+      candle: [1.28, 0.86, 0.48],
+      glass: [0.4, 0.74, 1.04],
+      moon: [0.5, 0.68, 1.04],
+      sun: [1.3, 0.82, 0.52],
+      magma: [1.35, 0.52, 0.2],
+      spore: [0.26, 0.9, 0.98],
+      polyp: [1.02, 0.42, 0.92],
+    },
+    ambient: [
+      [0.4, 0.45, 0.6],
+      [0.48, 0.54, 0.7],
+      [0.58, 0.64, 0.8],
+    ],
+    far: [1, 1.02, 1.08],
+    grade: [1.01, 1, 1.03],
+    vignette: 0.5,
+    wet: 0.7,
+    shaft: [0.5, 0.74, 1],
+    sunShaft: [1.1, 0.74, 0.42],
+    fog: [0.3, 0.44, 0.62, 0.26],
+    dust: [0.42, 0.5, 0.6],
+    water: { deep: [0.34, 0.64, 0.86], caustic: [0.36, 0.62, 0.74], haze: [0.006, 0.03, 0.054], swell: 1.2 },
+  },
+};

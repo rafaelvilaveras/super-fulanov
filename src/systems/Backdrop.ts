@@ -3,6 +3,7 @@ import { FALL, sceneTexture, type SceneData } from '../art/scenes';
 import { TILE_SIZE as TS } from '../config';
 import { pulseRed } from '../entities/LevelProps';
 import { blendMode } from './blend';
+import { Cataract } from './Cataract';
 import { LivingWalls } from './LivingWalls';
 import type { Area } from './Rooms';
 import { submerged, type Pool } from './WaterLook';
@@ -68,6 +69,7 @@ export const backdropOf = (scene: Phaser.Scene) => byScene.get(scene);
 export class Backdrop {
   private far: Phaser.GameObjects.Image;
   private mid: Phaser.GameObjects.Image;
+  private cataract?: Cataract | null;
   /** Paisagem de baixo d'água: uma imagem para cada corpo d'água, cortada no contorno dele */
   private deep: Phaser.GameObjects.Image[] = [];
   private slabs: Slab[];
@@ -196,6 +198,12 @@ export class Backdrop {
   place(x: number, y: number, w: number, h: number, pools: readonly Pool[] = []) {
     this.far.setPosition(x - Math.floor(x * FAR_SPEED), y - Math.floor(y * FAR_SPEED));
     this.mid.setPosition(x - Math.floor(x * MID_SPEED), y - Math.floor(y * MID_SPEED));
+    if (this.cataract === undefined) {
+      this.cataract = Cataract.over(this.scene, this.room, this.data, w + 2, h + 2);
+      this.cataract?.image.setDepth(FAR_DEPTH + 1.1);
+    }
+    this.cataract?.image.setPosition(x, y);
+    this.cataract?.paint(x - this.mid.x, y - this.mid.y);
     if (this.data.deep) this.sink(x, y, w, h, pools);
     if (pools.length) this.flood(pools);
     for (const f of this.front) {

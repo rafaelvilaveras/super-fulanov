@@ -255,20 +255,22 @@ export class Stage {
     return this.light(x, y, r * 5.4, 'heart', 1.1);
   }
   /**
-   * Líquido que cai de `top` até a lava ou a água embaixo (ou o piso): atrás dos vãos ou, com `front`, escorrendo na frente
-   * da parede
+   * Líquido que cai de `top` até a lava ou a água embaixo (ou o piso; com `land`, o piso vale mesmo que haja água abaixo
+   * dele): atrás dos vãos ou, com `front`, escorrendo na frente da parede
    */
-  pour(x, top, kind, { front = false } = {}) {
+  pour(x, top, kind, { front = false, land = false } = {}) {
     const pool = this.plan.objects.find((o) => ['hazard', 'water'].includes(o.type) && x >= o.x && x < o.x + o.width && o.y > top);
-    const end = pool ? pool.y : this.plan.floorBelow(x, top);
+    const floor = this.plan.floorBelow(x, top);
+    const end = pool && !(land && floor < pool.y) ? pool.y : floor;
     this.falls.push([Math.round(x), Math.round(top), end, kind, ...(front ? [1] : [])]);
     if (kind === 'metal') this.light(x, end - 8, 190, 'ember', 1.1).light(x, (top + end) / 2, 130, 'ember', 0.7);
     return this;
   }
-  /** Facho de luz que entra por um vão e cai até o piso */
-  beam(cx, half, top, floor, force = 0.28) {
+  /** Facho de luz que entra por um vão e cai até o piso, inclinado (`lean`: negativo = para a esquerda); `sun` = de sol */
+  beam(cx, half, top, floor, force = 0.28, { sun = false, lean = 0.38 } = {}) {
     const h = floor - top;
-    this.shafts.push([Math.round(cx - half * 0.6), Math.round(top), Math.round(half * 1.25), Math.round(h), Math.round(h * 0.38), force]);
+    const shaft = [Math.round(cx - half * 0.6), Math.round(top), Math.round(half * 1.25), Math.round(h), Math.round(h * lean), force];
+    this.shafts.push(sun ? [...shaft, 1] : shaft);
     return this;
   }
   /**

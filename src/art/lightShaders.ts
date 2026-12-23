@@ -11,6 +11,18 @@ export const MAX_LIGHTS = 20;
 export const MAX_SHAFTS = 8;
 export const MAX_POOLS = 4;
 
+/** Pontilhado 4x4 (disfarça a passagem entre os degraus de luz) e ruído */
+const NOISE = `
+float dither2(vec2 a) { a = mod(floor(a), 2.); return fract(a.x * .5 + a.y * a.y * .75); }
+float dither(vec2 a) { return dither2(a * .5) * .25 + dither2(a) + .03125; }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+}
+`;
 const COMMON = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -30,9 +42,7 @@ uniform int uPools;
 uniform vec4 uPool[${MAX_POOLS}];
 // Largura (px) da passagem entre dois corpos d'água vizinhos, ou entre a água e a rocha seca ao lado dela
 const float SEAM = 90.;
-// Pontilhado 4x4: disfarça a passagem entre os degraus de luz
-float dither2(vec2 a) { a = mod(floor(a), 2.); return fract(a.x * .5 + a.y * a.y * .75); }
-float dither(vec2 a) { return dither2(a * .5) * .25 + dither2(a) + .03125; }
+${NOISE}
 float vignette(vec2 uv) { return 1. - uVignette * smoothstep(.32, .86, length((uv - vec2(.5, .52)) * vec2(1., .82))); }
 bool actor(float plane) { return plane > 90. && plane < 210.; }
 vec3 normalOf(vec4 n, float plane) {
@@ -41,13 +51,6 @@ vec3 normalOf(vec4 n, float plane) {
   float l = dot(d, d);
   if (l > .98) d *= sqrt(.98 / l);
   return vec3(d, sqrt(1. - min(.98, l)));
-}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3. - 2. * f);
-  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
 }
 // Distância (px) até a rocha: positiva no espaço livre, negativa dentro dela
 float rock(vec2 p) { return (texture2D(uRock, vec2(p.x / uWorld.x, 1. - p.y / uWorld.y)).r * 255. - 128.) / 1.6; }
@@ -188,6 +191,7 @@ uniform int uShafts;
 uniform vec4 uShaftBox[${MAX_SHAFTS}];
 uniform vec4 uShaftLook[${MAX_SHAFTS}];
 uniform vec3 uShaftColor;
+uniform vec3 uSunShaft;
 uniform vec4 uFog;
 uniform vec3 uDust;
 uniform vec3 uHaze;
@@ -225,7 +229,7 @@ void main() {
     float a = (1. - side * side) * (1. - pow(v, 1.6) * .85) * smoothstep(0., .05, v);
     a *= .55 + .6 * noise(vec2(u * 7. + b.x, uTime * .12));
     a *= .8 + .3 * noise(vec2(p.x * .05 + uTime * .2, p.y * .03 - uTime * .15));
-    sum += uShaftColor * a * look.y;
+    sum += mix(uShaftColor, uSunShaft, look.z) * a * look.y;
   }
   for (int i = 0; i < 3; i++) {
     float seed = float(i) * 7.7;
@@ -252,5 +256,38 @@ void main() {
     sum += texture2D(uLight, outTexCoord).rgb * f * f * max(0., .55 - N.y) * .52;
   }
   gl_FragColor = vec4(sum * vignette(uv), 1.);
+}
+`;
+
+/** Água pintada numa paisagem que passa a descer: clareia e escurece os fios dela, de cima para baixo (systems/Cataract.ts) */
+export const CATARACT_FRAGMENT = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 outTexCoord;
+uniform sampler2D uSheet;
+uniform vec2 uSheetSize;
+uniform vec2 uSize;
+uniform vec2 uAt;
+uniform vec4 uBox;
+uniform float uTime;
+${NOISE}
+void main() {
+  vec2 p = floor(vec2(outTexCoord.x, 1. - outTexCoord.y) * uSize) + uAt;
+  vec4 c = texture2D(uSheet, vec2((p.x + .5) / uSheetSize.x, 1. - (p.y + .5) / uSheetSize.y));
+  // Só o que é claro é água: a pedra atrás dela não se mexe
+  float water = smoothstep(.17, .42, dot(c.rgb, vec3(.3, .5, .2))) * c.a;
+  if (water < .02 || p.x < uBox.x || p.y < uBox.y || p.x >= uBox.z || p.y >= uBox.w) {
+    gl_FragColor = vec4(0.);
+    return;
+  }
+  // Cada fio desce no seu ritmo
+  float lane = floor(p.x / 2.);
+  float pace = 78. + 64. * hash(vec2(lane, 3.));
+  float run = noise(vec2(lane * .9, (p.y - uTime * pace) * .06)) * .62 + noise(vec2(p.x * .13, (p.y - uTime * 96.) * .02)) * .38;
+  float lit = floor(run * 5. + dither(p) * .9) / 5.;
+  gl_FragColor = vec4(c.rgb * (.56 + lit * .92), 1.) * water;
 }
 `;

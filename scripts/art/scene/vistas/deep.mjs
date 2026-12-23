@@ -66,7 +66,7 @@ export function strand(ink, x, base, tall, seed, tone) {
   }
 }
 /** Baleia de perfil, `long` px */
-function whale(ink, x, y, long, dir, tone) {
+export function whale(ink, x, y, long, dir, tone) {
   const at = (u, v) => [x + dir * u * long, y + v * long];
   const body = [];
   for (let i = 0; i <= 26; i++) body.push(at(i / 26, -0.12 * Math.sin(Math.min(1, (i / 26) * 1.12) ** 0.7 * Math.PI) - 0.02));

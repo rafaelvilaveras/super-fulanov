@@ -6,11 +6,12 @@ import { PLANE } from '../normals.mjs';
 import { Canvas } from './canvas.mjs';
 import { deadTree } from './greenery.mjs';
 import { paperLantern, strung } from './arcade.mjs';
+import { bundle, prism, stumps } from './basalt.mjs';
 import { bars, gear, girder, pipe, valve } from './ironwork.mjs';
 import { fbm, hash, smooth } from './noise.mjs';
 import { bezier, taper } from './organic.mjs';
 import { spar } from './harbor.mjs';
-import { antler, brainCoral, kelp, net, ribbons, rope, seaFan, tubeCoral } from './marine.mjs';
+import { anemone, antler, brainCoral, kelp, net, ribbons, rope, seaFan, tubeCoral } from './marine.mjs';
 import { chain, root } from './ornaments.mjs';
 import { Relief, reveal } from './relief.mjs';
 
@@ -326,17 +327,17 @@ const FRAMES = {
     },
   },
   corals: {
-    w: 200,
+    w: 240,
     h: 66,
     edge: 'bottom',
     draw(R) {
-      ribbons(R, 4, 196, 68, 22, 7, { every: 4 });
-      brainCoral(R, 52, 68, 24, 3, { h0: 5 });
-      brainCoral(R, 150, 68, 18, 8, { h0: 5, mat: 'coralRosa' });
-      antler(R, 98, 68, 46, 5, { h0: 6 });
-      antler(R, 20, 68, 36, 9, { h0: 6, mat: 'coralRosa' });
-      seaFan(R, 178, 68, 42, 4, { h0: 7 });
-      tubeCoral(R, 126, 68, 26, 4, 6, { h0: 8 });
+      ribbons(R, 14, 224, 68, 22, 7, { every: 4 });
+      brainCoral(R, 74, 68, 24, 3, { h0: 5 });
+      brainCoral(R, 172, 68, 18, 8, { h0: 5, mat: 'coralRosa' });
+      antler(R, 120, 68, 46, 5, { h0: 6 });
+      antler(R, 42, 68, 36, 9, { h0: 6, mat: 'coralRosa' });
+      seaFan(R, 196, 68, 42, 4, { h0: 7 });
+      tubeCoral(R, 148, 68, 26, 4, 6, { h0: 8 });
     },
   },
   // ---------- Fortaleza enferrujada ----------
@@ -416,6 +417,36 @@ const FRAMES = {
       pipe(R, [[14, 90], [14, 22], [196, 22], [196, 90]], 8, { seed: 5 });
       pipe(R, [[46, 90], [46, 44], [150, 44], [150, 90]], 6, { seed: 9, h0: 6 });
       valve(R, 104, 20, 13, { seed: 2, h0: 14 });
+    },
+  },
+  organ: {
+    w: 210,
+    h: 76,
+    edge: 'top',
+    draw(R) {
+      // Colunas de basalto que pendem, cada uma até onde quebrou
+      for (let i = 0; i < 13; i++) {
+        const long = 18 + 52 * Math.sin(((i + 0.7) / 13.4) * Math.PI) ** 1.4 * (0.45 + 0.55 * hash(i, 1, 9));
+        prism(R, 10 + i * 15.6, 17, -20, Math.round(long), { seed: i + 3, cap: false, h0: 4 + hash(i, 2, 9) * 6, cut: 34 });
+      }
+    },
+  },
+  stubs: {
+    w: 230,
+    h: 64,
+    edge: 'bottom',
+    draw(R) {
+      stumps(R, 4, 226, () => 66, 12, { tall: 60, w: 18, rows: 3 });
+      anemone(R, 66, 40, 7, 3, { h0: 18, lit: 'polipo' });
+    },
+  },
+  towers: {
+    w: 150,
+    h: 78,
+    edge: 'bottom',
+    draw(R) {
+      bundle(R, 76, 6, 80, 46, { seed: 21, broken: 0.62 });
+      ribbons(R, 10, 140, 80, 22, 5, { every: 7 });
     },
   },
   cogs: {

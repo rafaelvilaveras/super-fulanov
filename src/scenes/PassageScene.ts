@@ -5,6 +5,7 @@ import { GAME_HEIGHT as VH, GAME_WIDTH as VW, UI_HEIGHT, UI_WIDTH } from '../con
 import { actOf, CAMPAIGN, mapLine, mapName } from '../data/rooms';
 import type { WeaponId } from '../data/weapons';
 import { duckMusic, play } from '../systems/Audio';
+import { Cataract } from '../systems/Cataract';
 import { CARD, CINEMA, type Card } from '../systems/Cinema';
 import type { LevelStats } from '../systems/Level';
 import type { RoomTarget } from '../systems/Rooms';
@@ -81,6 +82,8 @@ const SINKING: [string, number, number, number][] = [
   ['perdido-elmo', 236, -150, 34],
   ['perdida-shotgun', 440, -260, 30],
 ];
+/** O sol que nasce na paisagem da última fase: a coluna dele e a linha do mar (px da imagem `far`; vistas/abyss.mjs) */
+const SUNRISE = { x: 1226, sea: 268 };
 const EPILOGUE = [
   'A Mãe das Marés se cala, e a cidade enfim afunda em paz.',
   'O Fulanov sobe até onde a água é clara.',
@@ -410,12 +413,13 @@ export class PassageScene extends Phaser.Scene {
     return g;
   }
 
-  /** Paisagem da fase, como se vê do começo dela, passando devagar; o chão é preto, com as silhuetas dela */
-  private landscape(world: Phaser.GameObjects.Container, room: string, { frontFrames, look }: SceneData, speed: { ground: number }) {
+  /** Paisagem da fase, como se vê do começo dela (ou da saída, com `end`), passando devagar; o chão é preto, com as silhuetas dela */
+  private landscape(world: Phaser.GameObjects.Container, room: string, scenery: SceneData, speed: { ground: number }, end = false) {
+    const { frontFrames, look } = scenery;
     const layer = (name: 'far' | 'mid') => {
       const share = name === 'far' ? 0.25 : 0.5;
       const image = this.add.image(0, 0, sceneTexture(room, name)).setOrigin(0);
-      const start = this.startView(room);
+      const start = this.viewOf(room, end);
       const room0 = image.width - VW;
       const from = clamp(Math.floor(start.x * share), 0, room0);
       image.y = -clamp(Math.floor(start.y * share), 0, image.height - VH);
@@ -423,14 +427,19 @@ export class PassageScene extends Phaser.Scene {
       // Nunca acaba antes de a viagem acabar
       const pace = Math.min(DRIFT[name] * RUN, (room0 - from) / TRIP_S);
       let at = from;
-      return (delta: number) => {
+      const move = (delta: number) => {
         at = Math.min(room0, at + (pace * (speed.ground / RUN) * delta) / 1000);
         image.x = -Math.floor(at);
       };
+      return { image, move };
     };
-    const far = layer('far');
-    const mid = layer('mid');
-    this.painters.push(far, mid);
+    const [far, mid] = [layer('far'), layer('mid')];
+    this.painters.push(far.move, mid.move);
+    const water = Cataract.over(this, room, scenery, VW, VH);
+    if (water) {
+      world.add(water.image);
+      this.painters.push(() => water.paint(-mid.image.x, -mid.image.y));
+    }
     // Névoa que sobe do chão
     const [r, g, b, force] = look.fog;
     const fog = Phaser.Display.Color.GetColor(r * 255, g * 255, b * 255);
@@ -449,7 +458,8 @@ export class PassageScene extends Phaser.Scene {
       world,
       room,
       frames.filter(([, f]) => f.edge === 'bottom'),
-      { every: [210, 420], y: GROUND + 9, tint: 0x0a080d },
+      // No epílogo o herói fica sozinho na margem, contra a água
+      { every: [210, 420], y: GROUND + 9, tint: 0x0a080d, first: end ? HERO_X + 230 : 60 },
     );
     world.add(ground);
     this.painters.push((delta) => {
@@ -462,6 +472,7 @@ export class PassageScene extends Phaser.Scene {
         ground.fillRect(i * 2 - (shift & 1), top, 2, VH - top);
       }
     });
+    return far.image;
   }
 
   /** Silhuetas que passam entre o herói e quem olha */
@@ -505,9 +516,9 @@ export class PassageScene extends Phaser.Scene {
   }
 
   /** Canto da câmera no começo da fase (px do mundo) */
-  private startView(room: string) {
+  private viewOf(room: string, end: boolean) {
     const map = this.make.tilemap({ key: room });
-    const spawn = map.getObjectLayer('objects')?.objects.find((o) => o.type === 'spawn' && o.name === 'start');
+    const spawn = map.getObjectLayer('objects')?.objects.find((o) => (end ? o.type === 'exit' : o.type === 'spawn' && o.name === 'start'));
     const view = {
       x: clamp((spawn?.x ?? 0) - VW / 2, 0, map.widthInPixels - VW),
       y: clamp((spawn?.y ?? 0) - 242, 0, map.heightInPixels - VH),
@@ -676,7 +687,7 @@ export class PassageScene extends Phaser.Scene {
     stage.add(world);
     const speed = { ground: 0 };
     const scenery = sceneData(this, done.room);
-    if (scenery && this.seen(done.room)) this.landscape(world, done.room, scenery, speed);
+    if (scenery && this.seen(done.room)) this.dawn(world, this.landscape(world, done.room, scenery, speed, true));
     const hero = new BacklitHero(this, world, done.hero, { rim: RIM[done.room] ?? INK.gold, shade: 0x34323e }, true);
     this.painters.push((delta) => hero.move(0, delta).place(HERO_X, GROUND + 1));
     this.motes(true, 20);
@@ -690,12 +701,68 @@ export class PassageScene extends Phaser.Scene {
       this.fadeIn([text], 700);
       yield* this.rest(1900);
     }
-    const plus = write(this, CX, 84, 'NOVO JOGO+ LIBERADO', { face: 'menu', color: INK.tide, align: 0.5 });
+    const plus = [
+      this.band(84, 13, 0.34),
+      write(this, CX, 84, 'NOVO JOGO+ LIBERADO', { face: 'menu', color: INK.gold, align: 0.5 }),
+      write(this, CX, 172, 'Enter ou clique para voltar ao título', { color: INK.dim, align: 0.5 }),
+    ];
     stage.add(plus);
-    this.fadeIn([plus], 500);
+    this.fadeIn(plus, 500);
     this.asked = false;
     yield () => this.asked;
     yield* this.shut(CURTAIN.go);
+  }
+
+  /** O amanhecer: a trilha do sol que cintila na água e as gaivotas, de volta ao céu da cidade */
+  private dawn(world: Phaser.GameObjects.Container, far: Phaser.GameObjects.Image) {
+    const glints = Array.from({ length: 46 }, () => ({
+      depth: Math.random() ** 1.6,
+      side: between(-1, 1),
+      phase: between(0, 6),
+      rate: between(1.2, 3),
+    }));
+    // As de perto passam mais baixo e mais depressa
+    const gulls = Array.from({ length: 8 }, (_, i) => {
+      const size = i < 3 ? 9 : 5;
+      return {
+        x: between(0, VW),
+        y: size > 5 ? between(176, 230) : between(130, 200),
+        v: size * between(1.6, 2.6) * (i % 3 ? 1 : -1),
+        phase: between(0, 6),
+        size,
+      };
+    });
+    const sea = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    const sky = this.add.graphics();
+    world.addAt([sea, sky], world.getIndex(far) + 1);
+    let t = 0;
+    this.painters.push((delta) => {
+      t += delta / 1000;
+      const [sx, line] = [far.x + SUNRISE.x, far.y + SUNRISE.sea];
+      sea.clear();
+      for (const g of glints) {
+        const lit = Math.sin(t * g.rate + g.phase);
+        if (lit < 0.1) continue;
+        const half = 14 + g.depth * 74;
+        sea
+          .fillStyle(0xffd890, lit * (0.75 - g.depth * 0.4))
+          .fillRect(Math.round(sx + g.side * half), Math.round(line + 2 + g.depth * 66), Math.round(3 + g.depth * 9), 1);
+      }
+      sky.clear().fillStyle(0x2a1628);
+      for (const g of gulls) {
+        g.x += (g.v * delta) / 1000;
+        if (g.x < -30) g.x = VW + 30;
+        else if (g.x > VW + 30) g.x = -30;
+        // Batem asas em rajadas e depois planam
+        const beat = Math.sin(t * 0.5 + g.phase) > 0.1 ? Math.sin(t * 9 + g.phase) : 0.45;
+        const [x, y] = [Math.round(g.x), Math.round(g.y + Math.sin(t * 0.7 + g.phase) * 6)];
+        for (let k = 0; k <= g.size; k++) {
+          const up = Math.round((k <= g.size * 0.5 ? k : g.size * 0.9 - k * 0.8) * beat);
+          for (const s of [-1, 1]) sky.fillRect(x + s * k, y - up, 1, k < g.size * 0.6 && g.size > 5 ? 2 : 1);
+        }
+        sky.fillRect(x - 2, y, 5, g.size > 5 ? 2 : 1);
+      }
+    });
   }
 
   // ---------------------------------------------------------------- peças soltas

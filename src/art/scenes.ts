@@ -5,8 +5,8 @@ import Phaser from 'phaser';
 // carregadas ao entrar na fase, e as da fase anterior saem da memória.
 
 export type Rgb = [number, number, number];
-/** Tipo de luz do cenário (a cor de cada um vem em `look.tints`) */
-export type LightKind = 'torch' | 'candle' | 'ember' | 'spore' | 'glass' | 'moon' | 'heart';
+/** Tipo de luz do cenário (a cor de cada um vem em `look.tints`; a fase só traz a dos que usa) */
+export type LightKind = 'torch' | 'candle' | 'ember' | 'spore' | 'glass' | 'moon' | 'heart' | 'sun' | 'magma' | 'polyp';
 
 /** Folhas animadas de líquido (scripts/art/scene/liquids.mjs): lava (e ácido) e quedas, que se empilham e acabam num respingo */
 export const LAVA = { w: 128, h: 74, frames: 16, surface: 10 };
@@ -28,6 +28,8 @@ export interface SceneLook {
   /** Brilho de pedra molhada (0 = seca) */
   wet: number;
   shaft: Rgb;
+  /** Cor dos fachos de sol (os marcados em `SceneData.shafts`) */
+  sunShaft?: Rgb;
   /** Névoa rasteira: cor e força */
   fog: [number, number, number, number];
   dust: Rgb;
@@ -74,8 +76,8 @@ export interface SceneData {
   flames: [number, number, number, string?][];
   /** Quedas de líquido: x do meio, topo, base e o que cai; atrás dos vãos ou, com 1 no fim, na frente da parede */
   falls: [number, number, number, FallKind, 1?][];
-  /** Fachos de luz: x, y, largura, altura, inclinação (px até embaixo), força */
-  shafts: [number, number, number, number, number, number][];
+  /** Fachos de luz: x, y, largura, altura, inclinação (px até embaixo), força; com 1 no fim, de sol */
+  shafts: [number, number, number, number, number, number, 1?][];
   /** Silhuetas na frente de tudo: quadro, x no mundo, y da vista em que encostam na borda da tela */
   front: [string, number, number][];
   /** Lugar de cada quadro da folha <fase>/front: [x, y, w, h] e a borda em que se apoia */
@@ -84,6 +86,8 @@ export interface SceneData {
   open: string[];
   /** Farol que se acende (systems/Beacon.ts): centro da lente e o portão que o acende ao abrir */
   beacon?: [x: number, y: number, group: string];
+  /** Trecho da paisagem do meio (px dela: x0, y0, x1, y1) em que a água pintada desce (systems/Cataract.ts) */
+  flow?: [number, number, number, number];
   /** Há a paisagem de baixo d'água (<fase>/deep) */
   deep?: boolean;
   /**
@@ -101,8 +105,8 @@ export interface SceneData {
   livingSheets: { kind: 'eye' | 'heart'; frame: [number, number] }[];
 }
 
-/** Fases que já têm cenário pronto (as outras seguem com os tiles) */
-const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio'];
+/** Fases que têm cenário pronto (as arenas seguem com os tiles) */
+const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'];
 export const hasScene = (room: string) => SCENE_ROOMS.includes(room);
 
 const jsonKey = (room: string) => `cena-${room}`;
