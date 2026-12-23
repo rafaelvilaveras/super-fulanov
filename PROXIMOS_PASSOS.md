@@ -25,7 +25,7 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 9. **Animação de passagem** de uma fase da campanha para a outra (pedido em 2026-12-23): pronta, aguardando teste. "Fase" podia ser também a forma do chefe: as duas têm cena.
 10. **Título, telas, HUD, treino e lobby** (HUD melhor e a opção do treino foram pedidos em 2026-12-23): prontos, aguardando teste. O treino tem um quadro à vista para o ato, o nível (Mk I/II/III) e a armadura.
 11. Cenário e luz das 3 arenas e da sala de treino: prontos (2026-12-23), aguardando teste.
-12. **Armas do MARINE** (pedido em 2026-12-23, por último): texturas mais próximas das do universo de Warhammer 40k.
+12. **Armas do MARINE** (pedido em 2026-12-23: mais próximas do universo de Warhammer 40k, com nomes e emblemas próprios): prontas, aguardando teste. Cheat MARINE; com MK2 e MK3 veem-se os outros níveis.
 13. **Alternativas para o PvP** (pedido em 2026-12-23, para depois de tudo): sem custo e que funcionem em redes corporativas; sem TURN.
 
 Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.

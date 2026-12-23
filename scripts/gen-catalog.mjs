@@ -18,9 +18,12 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const FRAMES = Object.fromEntries(
   [...read('src/art/sprites.ts').toString().matchAll(/^  (\w+): \[(\d+), (\d+), \d+\],$/gm)].map(([, k, w, h]) => [k, [+w, +h]]),
 );
-// Formas 2 e 3 dos chefes: nome, vida e dano estão na classe de cada um
-const formsOf = (file) =>
-  [...read(`src/entities/enemies/${file}.ts`).toString().matchAll(/name: '([^']+)',\s+anim: '(\w+)'[\s\S]*?\bhp: (\d+),\s+damage: (\d+)/g)].map(([, name, kind, hp, damage]) => ({ kind, name, hp, damage }));
+// Formas dos chefes (src/data/bosses.ts): o guerreiro vem antes do corpo original, e o fantasma depois
+const form = (boss, part) => {
+  const own = read('src/data/bosses.ts').toString().split(`\n  ${boss}: {`)[1].split(/\r?\n {2}\},/)[0];
+  const [, name, kind, hp, damage] = own.match(new RegExp(`${part}: \\{\\s+name: '([^']+)'[\\s\\S]*?anim: '(\\w+)'[\\s\\S]*?\\bhp: (\\d+),\\s+damage: (\\d+)`));
+  return { kind, name, hp, damage };
+};
 
 // Em que fases cada inimigo aparece
 const where = {};
@@ -46,8 +49,9 @@ const card = (kind, m, tag, note) => {
 };
 const enemyCard = (kind) => {
   const phases = where[kind] ? [...where[kind]].join(' · ') : '—';
-  const forms = kind === 'abomination' ? formsOf('Abomination') : kind === 'tidemother' ? formsOf('TideMother') : [];
-  return [card(kind, MONSTERS[kind], BOSSES.has(kind) ? 'chefe' : '', phases), ...forms.map((f, i) => card(f.kind, f, `forma ${i + 2}`, phases))].join('');
+  if (!BOSSES.has(kind)) return card(kind, MONSTERS[kind], '', phases);
+  const [warrior, phantom] = [form(kind, 'warrior'), form(kind, 'phantom')];
+  return card(warrior.kind, warrior, 'chefe, forma 1', phases) + card(kind, MONSTERS[kind], 'chefe, forma 2', phases) + card(phantom.kind, phantom, 'chefe, forma 3', phases);
 };
 const kinds = Object.keys(MONSTERS).filter((k) => FRAMES[k]);
 

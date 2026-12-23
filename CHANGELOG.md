@@ -32,6 +32,7 @@ Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do me
 - PvP: lobby novo, com o modelo escolhido em tamanho grande, a sala com os quatro lugares e uma vista da arena, que o convidado também vê. A lista de abates mostra a arma usada; o placar tem retratos, e a tela final mostra quem venceu (ou o empate).
 - As 3 arenas e a sala de treino com cenário desenhado e luz por pixel: as Ruínas Suspensas são pedaços de uma catedral pendurados por correntes sobre um mar de nuvens, com uma rosácea gigante contra o pôr do sol; a Masmorra Profunda desce da casa das caldeiras ao ossuário e à caverna dos cogumelos; o Anel de Câmaras é um palácio afundado, com um salão para cada câmara e um grande relógio parado; o treino é a sala de armas da fortaleza, de manhã, com a distância marcada no piso.
 - Anel de Câmaras: uma galeria nova liga os três poços pelo meio, e as plataformas finas viraram vigas (sobe-se por baixo e desce-se com S + pulo).
+- Cheat MARINE: as 10 armas redesenhadas como um arsenal gótico, grandes e pesadas: fuzil com carregador em foice, lança-mísseis no ombro, serpentina de plasma acesa, fuzil térmico com a boca queimada, caveiras aladas, latão e selos de cera. O Mk II é de veterano (luneta, tambor, mais munição) e o Mk III é relíquia, com ouro e luz; a Escopeta Gêmea termina numa cabeça de leão.
 - PvP: quem ainda está carregando a arena não pode ser atingido.
 - Quem morre no ar cai até o chão, em vez de ficar parado e tingido de vermelho.
 - A barra de vida do chefe foi para baixo e não cobre mais o nome da arma e a munição.

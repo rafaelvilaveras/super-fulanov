@@ -1,5 +1,5 @@
 // Enche de volume um desenho plano de arma (pincel limb/blob/tube/dot/line): caixas com quina, tubos e cones.
-// Usado pelas armas velhas dos mortos (undead.mjs) e pelas skins do cheat MARINE (marine.mjs).
+// Usado pelas armas velhas dos mortos (undead.mjs).
 import { rotM } from './sculpt.mjs';
 
 /**
