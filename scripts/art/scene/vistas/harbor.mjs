@@ -18,9 +18,22 @@ function ship(ink, x, sea, long, { dir = 1, lean = 0, tone = 0.16, seed = 1, lit
   ink.line(...at(-0.02, 0.24), ...at(0.2, 0.205), 1, tone + 0.09);
   for (let i = 0; i < 20; i++) ink.line(...rim[i], ...rim[i + 1], 0.9, tone + 0.09);
   ink.line(...at(0.99, deck(1) - 0.01), ...at(1.24, deck(1) + 0.1), 1.8, tone + 0.02, { end: 0.7 }); // gurupés
-  if (lit) for (let i = 0; i < 4; i++) ink.rect(...at(0.03 + i * 0.045 + (dir < 0 ? 0.02 : 0), 0.18), at(0.03 + i * 0.045 + (dir < 0 ? 0 : 0.02), 0.18)[0], at(0, 0.145)[1], 0.74 - hash(i, seed) * 0.2, 1);
-  for (let i = 0; i < 6; i++) ink.rect(at(0.3 + i * 0.1, 0)[0] - 2, at(0, 0.055)[1] - 2, at(0.3 + i * 0.1, 0)[0] + 2, at(0, 0.055)[1] + 2, tone - 0.06);
-  const masts = [[0.2, 0.62, 0.7], [0.48, 0.82, 1], [0.77, 0.7, 0.86]];
+  if (lit)
+    for (let i = 0; i < 4; i++)
+      ink.rect(
+        ...at(0.03 + i * 0.045 + (dir < 0 ? 0.02 : 0), 0.18),
+        at(0.03 + i * 0.045 + (dir < 0 ? 0 : 0.02), 0.18)[0],
+        at(0, 0.145)[1],
+        0.74 - hash(i, seed) * 0.2,
+        1,
+      );
+  for (let i = 0; i < 6; i++)
+    ink.rect(at(0.3 + i * 0.1, 0)[0] - 2, at(0, 0.055)[1] - 2, at(0.3 + i * 0.1, 0)[0] + 2, at(0, 0.055)[1] + 2, tone - 0.06);
+  const masts = [
+    [0.2, 0.62, 0.7],
+    [0.48, 0.82, 1],
+    [0.77, 0.7, 0.86],
+  ];
   const heads = [];
   for (const [u, tall, wide] of masts) {
     const top = (k) => {
@@ -51,7 +64,11 @@ function ship(ink, x, sea, long, { dir = 1, lean = 0, tone = 0.16, seed = 1, lit
   }
   // Estais: da proa ao topo dos mastros e entre eles
   const bow = at(1.23, deck(1) + 0.095);
-  ink.sag(...heads[2], ...bow, 3, tone + 0.05).sag(...heads[1], ...heads[2], 6, tone + 0.05).sag(...heads[0], ...heads[1], 6, tone + 0.05).sag(...heads[0], ...at(0, 0.23), 2, tone + 0.05);
+  ink
+    .sag(...heads[2], ...bow, 3, tone + 0.05)
+    .sag(...heads[1], ...heads[2], 6, tone + 0.05)
+    .sag(...heads[0], ...heads[1], 6, tone + 0.05)
+    .sag(...heads[0], ...at(0, 0.23), 2, tone + 0.05);
 }
 
 /** Fileira de casas do outro lado da água, de x0 a x1, sobre um muro de cais que acaba na linha `sea` */
@@ -65,7 +82,21 @@ function waterfront(ink, x0, x1, sea, { tone = 0.2, seed = 1, tall = 70 } = {}) 
     const roof = gable < 0.6 ? w * 0.42 : 12;
     const top = base - h;
     ink.rect(x, top, x + w, base, (px, py) => shade + (py > base - 10 ? 0.03 : 0) + (Math.abs(px - x - w / 2) < w / 2 - 2 ? 0 : 0.02));
-    ink.poly(gable < 0.6 ? [[x - 3, top + 1], [x + w / 2, top - roof], [x + w + 3, top + 1]] : [[x - 3, top + 1], [x - 1, top - roof], [x + w + 3, top - 2], [x + w + 3, top + 1]], shade - 0.045);
+    ink.poly(
+      gable < 0.6
+        ? [
+            [x - 3, top + 1],
+            [x + w / 2, top - roof],
+            [x + w + 3, top + 1],
+          ]
+        : [
+            [x - 3, top + 1],
+            [x - 1, top - roof],
+            [x + w + 3, top - 2],
+            [x + w + 3, top + 1],
+          ],
+      shade - 0.045,
+    );
     if (hash(k, 5, seed) < 0.5) ink.rect(x + w * 0.7, top - roof * 0.8 - 8, x + w * 0.7 + 6, top - roof * 0.2, shade - 0.03);
     for (let wy = top + 9; wy < base - 14; wy += 19)
       for (let wx = x + 7; wx < x + w - 8; wx += 14) {
@@ -74,7 +105,14 @@ function waterfront(ink, x0, x1, sea, { tone = 0.2, seed = 1, tall = 70 } = {}) 
       }
     x += w + (hash(k, 7, seed) < 0.25 ? 10 + hash(k, 8, seed) * 16 : 0);
   }
-  ink.rect(x0 - 6, base, x1 + 6, sea + 30, (px, py) => tone + 0.03 + (py - base < 3 ? 0.07 : 0) - ((py - base) % 9 === 0 || (px + (Math.floor((py - base) / 9) % 2) * 11) % 23 === 0 ? 0.03 : 0));
+  ink.rect(
+    x0 - 6,
+    base,
+    x1 + 6,
+    sea + 30,
+    (px, py) =>
+      tone + 0.03 + (py - base < 3 ? 0.07 : 0) - ((py - base) % 9 === 0 || (px + (Math.floor((py - base) / 9) % 2) * 11) % 23 === 0 ? 0.03 : 0),
+  );
 }
 
 /** Estacas soltas com cordas: `from` a `to` */
@@ -83,7 +121,9 @@ function piles(ink, from, to, sea, { step = 58, tone = 0.13, seed = 91 } = {}) {
   for (let k = 0, x = from; x < to; k++, x += step * (0.7 + hash(k, 1, seed) * 0.7)) {
     const [tall, lean, r] = [46 + hash(k, 2, seed) * 74, (hash(k, 3, seed) - 0.5) * 18, 3.4 + hash(k, 4, seed) * 2.6];
     const head = [x + lean, sea - tall];
-    ink.line(x, sea + 60, ...head, r, (px, py) => tone + (px < x + (lean * (sea - py)) / tall ? 0.05 : 0) + ((py - head[1]) % 24 < 3 ? -0.05 : 0), { end: r * 0.9 });
+    ink.line(x, sea + 60, ...head, r, (px, py) => tone + (px < x + (lean * (sea - py)) / tall ? 0.05 : 0) + ((py - head[1]) % 24 < 3 ? -0.05 : 0), {
+      end: r * 0.9,
+    });
     if (last) ink.sag(last[0], last[1] + 9, head[0], head[1] + 9, 16 + hash(k, 5, seed) * 14, tone + 0.06);
     last = head;
   }

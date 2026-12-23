@@ -63,6 +63,8 @@ interface Light {
   r: number;
   /** Fase do tremor, para as tochas não piscarem juntas */
   phase: number;
+  /** Apagada */
+  out?: boolean;
 }
 
 interface Flash {
@@ -113,8 +115,10 @@ export class Lighting implements Lights {
     });
   }
 
-  add(x: number, y: number, r: number) {
-    this.lights.push({ x, y, r, phase: Math.random() * Math.PI * 2 });
+  add(x: number, y: number, r: number): Light {
+    const light = { x, y, r, phase: Math.random() * Math.PI * 2 };
+    this.lights.push(light);
+    return light;
   }
 
   follow(target: { x: number; y: number }, r: number | (() => number), dy = 0) {
@@ -156,7 +160,7 @@ export class Lighting implements Lights {
       if (x + r < ox || x - r > ox + w || y + r < oy || y - r > oy + h) return;
       rt.stamp('light', undefined, x - ox, y - oy, { scale: r / TEX_R, alpha, blendMode: Phaser.BlendModes.ERASE });
     };
-    for (const l of this.lights) hole(l.x, l.y, l.r * (1 + Math.sin(now / 90 + l.phase) * FLICKER));
+    for (const l of this.lights) if (!l.out) hole(l.x, l.y, l.r * (1 + Math.sin(now / 90 + l.phase) * FLICKER));
     for (const f of this.followers) {
       const r = typeof f.r === 'number' ? f.r : f.r();
       if (r > 0) hole(f.target.x, f.target.y - f.dy, r);

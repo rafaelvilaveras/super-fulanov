@@ -162,6 +162,15 @@ export const EMITTERS = {
     bubbles(s, r, { dur: 5.8, count: 620, mm: [0.8, 5], g: 0.14, thin: 1, rise: 0.05 });
     return loop(s, 0.6);
   },
+  /** Queda d'água: o jorro no ar, o ronco de onde ela bate e as gotas em volta */
+  cascade: (r: Rng): Sig => {
+    const roam = drift(r, 1.6);
+    const s = even(shape(bp(pink(r, 7), (t) => 900 + 260 * roam(t), 0.4), (t) => 0.8 + 0.2 * roam(t + 3)), 0.12);
+    put(s, even(shape(lp(brown(r, 7), 260), (t) => 0.75 + 0.25 * roam(t * 2 + 1)), 0.09));
+    put(s, even(hp(noise(r, 7), 3200), 0.018));
+    bubbles(s, r, { dur: 6.7, count: 900, mm: [0.8, 6], g: 0.12, thin: 1, rise: 0.05 });
+    return loop(s, 0.6);
+  },
   /** Coluna de bolhas do respiradouro */
   ventColumn: (r: Rng): Sig => loop(put(bubbles(silence(5), r, { dur: 4.9, count: 620, mm: [0.9, 8], g: 0.4, thin: 1, rise: 0.06 }), even(bp(pink(r, 5), 700, 0.5), 0.07)), 0.4),
 } satisfies Record<string, (r: Rng) => Sig>;

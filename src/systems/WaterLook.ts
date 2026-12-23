@@ -22,6 +22,9 @@ const BUBBLE_RISE = 46;
 const VENT_MS = 70;
 /** Quem nada na superfície deixa ondinhas a cada tanto (ms) */
 const WAKE_MS = 90;
+/** Queda d'água batendo na superfície: a cada tanto (ms), em volta (px) dela */
+const POUR_MS = 60;
+const POUR_REACH = 15;
 const DROPS = [0xd8fff4, 0x5fa8a0];
 
 /** Um corpo d'água: a superfície (`y`) pode mudar */
@@ -39,6 +42,9 @@ export interface Swimmer {
   body: { velocity: { x: number; y: number }; center: { x: number; y: number } } | null;
 }
 
+/** O ponto está debaixo d'água agora? */
+export const submerged = (pools: readonly Pool[], x: number, y: number) => pools.some((p) => x >= p.x && x <= p.x + p.w && y > p.y && y <= p.bottom);
+
 const { FloatBetween: between, Clamp: clamp } = Phaser.Math;
 
 export class WaterLook {
@@ -51,6 +57,7 @@ export class WaterLook {
   private spare = 0;
   private ventIn = 0;
   private wakeIn = 0;
+  private pourIn = 0;
   /** Estava embaixo da superfície no quadro passado? */
   private below = new WeakMap<Swimmer, boolean>();
 
@@ -63,6 +70,8 @@ export class WaterLook {
     private solid: (x: number, y: number) => boolean,
     /** Altura da ondulação de sempre (px) */
     private swell = 1.3,
+    /** Topo de cada queda d'água */
+    private falls: { x: number; y: number }[] = [],
   ) {
     this.veil = scene.add.graphics().setDepth(WATER_DEPTH);
     this.shine = scene.add.graphics().setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
@@ -98,7 +107,15 @@ export class WaterLook {
     this.push(i, x, (up ? -1 : 1) * (2 + force * 7), 6 + force * 22);
     const drop = (from: number, vx: number, vy: number, thick: number) =>
       this.fx.pixels.mote({
-        kind: 'drop', colors: DROPS, size: Math.random() < thick ? 2 : 1, x: x + from, y: p.y - 2, vx, vy: -vy, gravity: 640, life: between(500, 1000),
+        kind: 'drop',
+        colors: DROPS,
+        size: Math.random() < thick ? 2 : 1,
+        x: x + from,
+        y: p.y - 2,
+        vx,
+        vy: -vy,
+        gravity: 640,
+        life: between(500, 1000),
       });
     // Coroa: um leque de gotas para cada lado, as de fora mais baixas
     const wide = 4 + force * 8;
@@ -116,6 +133,15 @@ export class WaterLook {
         this.push(i, x, -4 * force, 8);
         for (let n = 0; n < 14 * force; n++) drop(between(-2, 2), between(-12, 12), between(60, 230) * force, 0.7);
       });
+  }
+  /** A queda que nasce em (x, y) ferve a superfície onde bate e leva bolhas para baixo */
+  private churn(x: number, y: number) {
+    const i = this.pools.findIndex((p) => x >= p.x && x <= p.x + p.w && p.y > y);
+    if (i < 0) return;
+    const { y: top, bottom } = this.pools[i];
+    this.push(i, x + between(-POUR_REACH, POUR_REACH), between(-1.1, 1.3), 7);
+    if (Math.random() < 0.6) this.bubble(x + between(-12, 12), Math.min(bottom - 4, top + between(14, 54)), top, between(0.8, 2.2), 0.7);
+    if (Math.random() < 0.18) this.fx.puff('p', 'dust', x + between(-14, 14), top - 4, { tint: CREST, alpha: 0.22, vx: between(-14, 14), vy: -10 });
   }
   /** Empurra as colunas em volta de x */
   private push(i: number, x: number, kick: number, reach: number) {
@@ -139,6 +165,11 @@ export class WaterLook {
       this.wakeIn = WAKE_MS;
       const i = this.near(wader.x, wader.y, 60);
       if (i >= 0) this.push(i, wader.x, between(0.5, 1.4), 8);
+    }
+    this.pourIn -= delta;
+    if (this.pourIn <= 0) {
+      this.pourIn = POUR_MS;
+      for (const { x, y } of this.falls) if (x > view.x - 60 && x < view.right + 60) this.churn(x, y);
     }
     this.spare = Math.min(this.spare + delta, 100);
     for (; this.spare >= TICK_MS; this.spare -= TICK_MS) for (const w of this.waves) ripple(w.h, w.v);

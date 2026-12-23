@@ -16,16 +16,27 @@ function tower(ink, x, base, half, tall, kind, seed, tone) {
     for (let px = Math.floor(cx - wide); px < cx + wide; px++) {
       if (kind === 3 && y < top + 26 * fbm(px, 1, 9, seed)) continue;
       const u = (px + 0.5 - cx) / wide;
-      const gap = ogive(cx, top + ((Math.floor((y - top) / 46) + 0.42) * 46), 4, 7)(px + 0.5, y + 0.5);
+      const gap = ogive(cx, top + (Math.floor((y - top) / 46) + 0.42) * 46, 4, 7)(px + 0.5, y + 0.5);
       const open = (y - top) % 46 > 10 && (y - top) % 46 < 34 && gap > 0;
       ink.dot(px, y, open ? tone - 0.09 : tone - u * 0.035 + (fbm(px, y, 14, seed) - 0.5) * 0.05 + ((y - top) % 46 < 4 ? 0.03 : 0));
     }
   }
   const cx = at(tall);
-  if (kind === 0) ink.poly([[cx - half - 3, top + 1], [cx + lean * 60, top - half * 3.4], [cx + half + 3, top + 1]], (px) => tone - 0.03 - ((px - cx) / half) * 0.03);
-  if (kind === 1) for (let k = -2; k <= 2; k++) ink.rect(cx + k * half * 0.45 - half * 0.14, top - 7, cx + k * half * 0.45 + half * 0.14, top + 1, tone);
+  if (kind === 0)
+    ink.poly(
+      [
+        [cx - half - 3, top + 1],
+        [cx + lean * 60, top - half * 3.4],
+        [cx + half + 3, top + 1],
+      ],
+      (px) => tone - 0.03 - ((px - cx) / half) * 0.03,
+    );
+  if (kind === 1)
+    for (let k = -2; k <= 2; k++) ink.rect(cx + k * half * 0.45 - half * 0.14, top - 7, cx + k * half * 0.45 + half * 0.14, top + 1, tone);
   if (kind === 2) {
-    ink.oval(cx, top, half * 1.02, half * 0.95, (px, py) => (py > top ? null : tone + 0.02 - ((px - cx) / half) * 0.04 - (Math.floor((px - cx) / 5) % 2 ? 0.02 : 0)));
+    ink.oval(cx, top, half * 1.02, half * 0.95, (px, py) =>
+      py > top ? null : tone + 0.02 - ((px - cx) / half) * 0.04 - (Math.floor((px - cx) / 5) % 2 ? 0.02 : 0),
+    );
     ink.line(cx, top - half, cx + lean * 20, top - half - 14, 0.9, tone);
   }
 }
@@ -33,7 +44,14 @@ function tower(ink, x, base, half, tall, kind, seed, tone) {
 function house(ink, x, base, w, tall, seed, tone) {
   const top = base - tall;
   ink.rect(x, top, x + w, base + 40, (px, py) => tone + (fbm(px, py, 12, seed) - 0.5) * 0.05);
-  ink.poly([[x - 4, top + 1], [x + w / 2, top - w * 0.42], [x + w + 4, top + 1]], (px, py) => (fbm(px, py, 10, seed + 1) > 0.66 ? null : tone - 0.03));
+  ink.poly(
+    [
+      [x - 4, top + 1],
+      [x + w / 2, top - w * 0.42],
+      [x + w + 4, top + 1],
+    ],
+    (px, py) => (fbm(px, py, 10, seed + 1) > 0.66 ? null : tone - 0.03),
+  );
   for (let wy = top + 9; wy < base - 8; wy += 20) for (let wx = x + 7; wx < x + w - 8; wx += 15) ink.rect(wx, wy, wx + 5, wy + 9, tone - 0.09);
 }
 /** Alga comprida ao longe */
@@ -98,15 +116,26 @@ export function sunkenCity(w, h, colors, { seed = 1, floor = 0.94, whales = [], 
       }
     }
     // Chão de cada plano, em lombadas
-    ink.rect(0, 0, w, h, (px, py, had) => (py > base + (fbm(px, i, 70, seed + i) - 0.5) * 26 ? tone - 0.02 + (fbm(px, py, 16, seed) - 0.5) * 0.05 : Number.isNaN(had) ? null : had));
+    ink.rect(0, 0, w, h, (px, py, had) =>
+      py > base + (fbm(px, i, 70, seed + i) - 0.5) * 26 ? tone - 0.02 + (fbm(px, py, 16, seed) - 0.5) * 0.05 : Number.isNaN(had) ? null : had,
+    );
     return ink;
   });
   const near = chainable(new Ink(w, h));
-  for (let k = 0; k < w / 90; k++) shoal(near, hash(k, 1, seed + 50) * w, h * (0.16 + hash(k, 2, seed + 50) * 0.5), 14 + Math.floor(hash(k, 3, seed) * 22), k + seed, 0.4);
+  for (let k = 0; k < w / 90; k++)
+    shoal(near, hash(k, 1, seed + 50) * w, h * (0.16 + hash(k, 2, seed + 50) * 0.5), 14 + Math.floor(hash(k, 3, seed) * 22), k + seed, 0.4);
   if (kelps)
     for (let k = 0; k < w / 26; k++) {
       const clump = fbm(k * 26, 3, 160, seed + 9);
-      if (clump > 0.48) strand(near, k * 26 + hash(k, 4, seed) * 20, h, h * (0.24 + 0.62 * hash(k, 5, seed)) * smooth(0.44, 0.62, clump), k + seed, 0.09 + hash(k, 6, seed) * 0.05);
+      if (clump > 0.48)
+        strand(
+          near,
+          k * 26 + hash(k, 4, seed) * 20,
+          h,
+          h * (0.24 + 0.62 * hash(k, 5, seed)) * smooth(0.44, 0.62, clump),
+          k + seed,
+          0.09 + hash(k, 6, seed) * 0.05,
+        );
     }
   return paint(w, h, colors, 0.8, (x, y) => {
     const v = y / h;

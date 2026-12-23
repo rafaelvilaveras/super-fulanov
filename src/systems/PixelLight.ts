@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Rgb, SceneData, WaterLight } from '../art/scenes';
+import type { LightKind, Rgb, SceneData, WaterLight } from '../art/scenes';
 import { GLOW_FRAGMENT, LIGHT_FRAGMENT, MAX_LIGHTS, MAX_POOLS, MAX_SHAFTS, MIRROR_TINT, PLANE } from '../art/lightShaders';
 import type { Backdrop } from './Backdrop';
 import { blendMode } from './blend';
@@ -7,7 +7,7 @@ import type { LivingPart } from './LivingWalls';
 import { DARKNESS, GLOW_DEPTH, LIGHT_DEPTH, Lighting, shownView, useLights, type Follow, type Lights } from './Lighting';
 import { rockField } from './rockField';
 import { getSetting } from './Settings';
-import type { Pool } from './WaterLook';
+import { submerged, type Pool } from './WaterLook';
 
 /** Cor padrão dos clarões (tiros, explosões) */
 const FLASH_COLOR: Rgb = [1.5, 1.2, 0.75];
@@ -54,6 +54,17 @@ interface Spot {
   rank: number;
 }
 
+/** Luz parada do cenário ou de um objeto do mapa */
+interface Lamp extends Spot {
+  part?: LivingPart;
+  /** Fogo: apaga quando a água o cobre */
+  fire: boolean;
+  /** Na luz simples: o buraco na escuridão e o brilho somado */
+  hole: { out?: boolean };
+  warm: Phaser.GameObjects.Image;
+}
+const FIRES: LightKind[] = ['torch', 'candle', 'ember'];
+
 /** Fogo treme: quanto da força a luz em `x` tem no instante `t` (s) */
 const flicker = (t: number, x: number) => 0.88 + 0.12 * Math.sin(t * 9 + x) * Math.sin(t * 5.3 + x * 0.7) + 0.05 * Math.sin(t * 23 + x);
 /** A luz de uma parte viva do cenário (olho, coração) segue o que ela faz */
@@ -70,9 +81,7 @@ type Drawable = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 export class PixelLight implements Lights {
   private simple: Lighting;
   private cam: Phaser.Cameras.Scene2D.Camera;
-  private fixed: (Spot & { part?: LivingPart })[] = [];
-  /** Brilho das luzes do cenário na luz simples */
-  private warm: { image: Phaser.GameObjects.Image; part?: LivingPart }[] = [];
+  private lamps: Lamp[] = [];
   /** Grupos já acesos */
   private kindled = new Set<string>();
   private followers: Follow[] = [];
@@ -126,12 +135,14 @@ export class PixelLight implements Lights {
 
   // ---------- cenário ----------
   private light([x, y, r, kind, force]: SceneData['lights'][0]) {
-    this.simple.add(x, y, r * 0.7);
     const glass = kind === 'glass' || kind === 'moon';
     const color = this.backdrop.data.look.tints[kind].map((v) => v * force) as Rgb;
     const part = this.backdrop.living.at(x, y);
-    this.fixed.push({
+    this.lamps.push({
       part,
+      fire: FIRES.includes(kind),
+      hole: this.simple.add(x, y, r * 0.7),
+      warm: this.warmth(x, y, r, color),
       x,
       y,
       r,
@@ -141,11 +152,10 @@ export class PixelLight implements Lights {
       rank: r,
       halo: kind === 'moon' ? 0 : glass ? HALO.glass : r < 120 ? HALO.candle : HALO.torch,
     });
-    this.warmUp(x, y, r, color, part);
   }
-  private warmUp(x: number, y: number, r: number, color: Rgb, part?: LivingPart) {
+  private warmth(x: number, y: number, r: number, color: Rgb) {
     const glow = this.scene.add.image(x, y, 'glow').setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
-    this.warm.push({ image: glow.setScale((r * WARM_REACH) / GLOW_TEX_R).setTint(rgbTint(color)), part });
+    return glow.setScale((r * WARM_REACH) / GLOW_TEX_R).setTint(rgbTint(color));
   }
 
   /** Acende o que estava apagado: as velas do altar onde se salvou ou de um segredo achado (grupo de SceneData.lights) */
@@ -158,9 +168,8 @@ export class PixelLight implements Lights {
 
   // ---------- luzes (mesma interface da Lighting) ----------
   add(x: number, y: number, r: number, color = this.backdrop.data.look.tints.torch) {
-    this.simple.add(x, y, r);
-    this.fixed.push({ x, y, r: r * 1.4, color, shadow: true, z: FIRE_Z, halo: HALO.torch, rank: r });
-    this.warmUp(x, y, r * 1.4, color);
+    const [hole, warm] = [this.simple.add(x, y, r), this.warmth(x, y, r * 1.4, color)];
+    this.lamps.push({ x, y, r: r * 1.4, color, shadow: true, z: FIRE_Z, halo: HALO.torch, rank: r, fire: true, hole, warm });
   }
 
   follow(target: { x: number; y: number }, r: number | (() => number), dy = 0, color?: number | (() => number)) {
@@ -229,7 +238,10 @@ export class PixelLight implements Lights {
     if (full && !this.normals) this.build(w + 2, h + 2);
     this.backdrop.place(x, y, w, h, this.pools);
     this.simple.setVisible(!full);
-    for (const { image, part } of this.warm) image.setVisible(!full).setAlpha(WARM_ALPHA * strength(part, scene.time.now / 1000, image.x));
+    for (const { x: lx, y: ly, fire, hole, warm, part } of this.lamps) {
+      hole.out = fire && submerged(this.pools, lx, ly);
+      warm.setVisible(!full && !hole.out).setAlpha(WARM_ALPHA * strength(part, scene.time.now / 1000, lx));
+    }
     for (const s of this.screens) s.setVisible(full).setPosition(x, y);
     if (!full) return;
     this.gather();
@@ -305,7 +317,8 @@ export class PixelLight implements Lights {
     const put = (s: Spot) => {
       if (s.r > 0 && s.x + s.r > vx && s.x - s.r < vx + w && s.y + s.r > vy && s.y - s.r < vy + h) spots.push(s);
     };
-    for (const s of this.fixed) {
+    for (const s of this.lamps) {
+      if (s.hole.out) continue;
       // Fogo treme; vitral não
       const k = s.shadow ? strength(s.part, t, s.x) : 1;
       put({ ...s, color: s.color.map((c) => c * k) as Rgb });

@@ -85,6 +85,41 @@ const iron = {
   },
 };
 
+/**
+ * Passadiço de obra: chapa de ferro sobre uma treliça baixa e colunas rebitadas até o chão (ou o fundo da água), com
+ * travessas; quando uma ponta encosta na rocha, ela se apoia ali.
+ */
+const gantry = {
+  legs: Infinity,
+  top(R, x0, x1, y, id) {
+    iron.top(R, x0, x1, y, id);
+    const skin = ironSkin(id + 5);
+    R.area(x0 + 2, y + 11, x1 - 2, y + 25, (x, yy) => {
+      const v = yy - y - 11;
+      const u = (x - x0 + 200) % 22;
+      const bar = Math.min(Math.abs(u - v * 0.8), Math.abs(22 - u - v * 0.8));
+      if (v > 10) R.max(x, yy, 4 + (v === 11 ? 0.8 : 0) + (u > 9 && u < 12 && v === 12 ? 1.2 : 0), skin(x, yy), -0.04);
+      else if (bar < 1.3) R.max(x, yy, 2.6, skin(x, yy), -0.08);
+    });
+  },
+  post(R, cx, y0, y1, id) {
+    const skin = ironSkin(id + 3);
+    R.area(cx - 6, y0, cx + 7, y1, (x, y) => {
+      const u = Math.abs(x - cx);
+      const up = y1 - y;
+      const collar = (y - y0) % 62 < 6 || up < 7;
+      if (u > (up < 7 ? 6 : collar ? 5 : 3)) return;
+      const round = Math.sqrt(Math.max(0, 1 - (u / 5.4) ** 2)) * 3.4;
+      const rivet = collar && (y - y0) % 62 === 3 && u % 3 === 0 ? 1 : 0;
+      R.max(x, y, 1.4 + round + (collar ? 1.6 : 0) + rivet, skin(x * 2, y), collar ? 0.03 : -0.03);
+    });
+  },
+  /** Só do lado que não encosta na rocha */
+  posts: (x0, x1, { left, right }) => [...(left ? [] : [x0 + 12]), ...(right ? [] : [x1 - 13])],
+  brace: (R, xa, ya, xb, yb, id, tone) => rod(R, xa, ya, xb, yb, 1.1, { h0: 0.8, mat: ironSkin(id), id, tone: tone - 0.04, grain: 0.4 }),
+  hang: iron.hang,
+};
+
 /** Tribuna de pedra: laje com moldura sobre colunetas */
 const stone = {
   top(R, x0, x1, y, id) {
@@ -229,7 +264,7 @@ const pier = {
   hang: rope.hang,
 };
 
-const DECKS = { wood, iron, stone, rope, bone, pier };
+const DECKS = { wood, iron, gantry, stone, rope, bone, pier };
 
 export function scaffold(planks, frame, plan, look) {
   plan.beams.forEach(([tx, ty, n], k) => {
@@ -245,7 +280,7 @@ export function scaffold(planks, frame, plan, look) {
       for (const cx of [x0 + 10, x1 - 11]) deck.hang(frame, cx, plan.ceilingAbove(cx, y - 4), y + 2, id);
       return;
     }
-    const posts = deck.posts?.(x0, x1) ?? [x0 + 12, x1 - 13];
+    const posts = deck.posts?.(x0, x1, { left: plan.rock(tx - 1, ty), right: plan.rock(tx + n, ty) }) ?? [x0 + 12, x1 - 13];
     posts.forEach((cx, i) => deck.post(frame, cx, y + 8, plan.standBelow(cx, y + 40), id + i));
     if (!deck.brace) return;
     for (let yy = y + 14; yy + 40 < Math.min(left, right); yy += 84) {

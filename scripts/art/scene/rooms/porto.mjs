@@ -30,16 +30,23 @@ const look = {
   ],
   light: { ...HARBOR.light, weather: { rain: 1, wind: -0.3, storm: [8, 17], horizon: 342 } },
 };
-const s = new Stage('porto', look, { chain, bays: {} }, {
-  chunks: [8, 2],
-  tombs: [[15, 0, 107]], // a primeira linha é céu
-  far: (w, h) => drownedSea(w, h, look.far, { horizon: 342, moon: [560, 178, 21], beacon: [1180, 74] }),
-  mid: (w, h) => anchorage(w, h, look.mid, { sea: 474 }),
-  deep: (w, h) => sunkenCity(w, h, look.deep, { seed: 3, bright: 0.32, whales: [[0.42, 0.34, 230, 1]] }),
-});
+const s = new Stage(
+  'porto',
+  look,
+  { chain, bays: {} },
+  {
+    chunks: [8, 2],
+    tombs: [[15, 0, 107]], // a primeira linha é céu
+    far: (w, h) => drownedSea(w, h, look.far, { horizon: 342, moon: [560, 178, 21], beacon: [1180, 74] }),
+    mid: (w, h) => anchorage(w, h, look.mid, { sea: 474 }),
+    deep: (w, h) => sunkenCity(w, h, look.deep, { seed: 3, bright: 0.32, whales: [[0.42, 0.34, 230, 1]] }),
+  },
+);
 /** Fachada entre as colunas x0 e x1, do piso `floor` até `up` px acima dele */
 const facade = (x0, x1, floor, up, opts) =>
-  s.paint([x0 * T - 26, floor * T - up - 150, x1 * T + 26, floor * T], (R, where) => warehouse(R, x0 * T, x1 * T, floor * T, floor * T - up, { stones: s.baseStones, where, ...opts }));
+  s.paint([x0 * T - 26, floor * T - up - 150, x1 * T + 26, floor * T], (R, where) =>
+    warehouse(R, x0 * T, x1 * T, floor * T, floor * T - up, { stones: s.baseStones, where, ...opts }),
+  );
 const lamp = (tx, row, tall = 84, opts) => s.put('dockLamp', [tall, Math.round(tx)], tx, row, { front: false, ...opts });
 /** Bandeirola em farrapos que o vento estica para a esquerda */
 const pennant = (R, x, y, long, seed, mat = 'lona') =>
@@ -57,7 +64,11 @@ s.paint([0, 14 * T, 15.6 * T, QUAY * T], (R, where) => {
   R.area(15 * T - 10, 14 * T, 15 * T, QUAY * T, (x, y) => R.set(x, y, 5 + (fbm(x, y, 8, 3) - 0.5) * 2 - (y % 34 < 2 ? 2 : 0), 'pedraClara', 0.03));
   gateway(R, 5.4 * T, 30, QUAY * T, { tall: 92, seed: 3 });
   // Janelas da taverna
-  for (const [cx, top, lit, seed] of [[9.9, 17.9, true, 2], [12.7, 15.7, true, 5], [2.3, 16.4, false, 8]])
+  for (const [cx, top, lit, seed] of [
+    [9.9, 17.9, true, 2],
+    [12.7, 15.7, true, 5],
+    [2.3, 16.4, false, 8],
+  ])
     R.area(cx * T - 30, top * T - 10, cx * T + 30, top * T + 50, (x, y) => {
       const p = casement(x - Math.round(cx * T) + 17, y - Math.round(top * T), 34, 38, { lit, seed, shutters: 9 });
       if (p) R.set(x, y, p.h + 1, p.mat, p.tone);
@@ -70,7 +81,10 @@ s.paint([0, 14 * T, 15.6 * T, QUAY * T], (R, where) => {
 });
 s.light(9.9 * T, 18.5 * T, 120, 'glass', 0.8).light(12.7 * T, 16.3 * T, 120, 'glass', 0.8);
 s.dangle('lantern', [], 3.6, 16.4);
-s.put('barrel', [2], 1.4, 20, { front: false }).put('barrel', [5], 2.1, 20).put('crate', [12, 3], 7.9, 20, { front: false }).put('amphora', [4, true], 8.8, 20);
+s.put('barrel', [2], 1.4, 20, { front: false })
+  .put('barrel', [5], 2.1, 20)
+  .put('crate', [12, 3], 7.9, 20, { front: false })
+  .put('amphora', [4, true], 8.8, 20);
 s.put('barrel', [7], 12.5, 20, { front: false }).put('coil', [2], 13.6, 20);
 facade(15.4, 21.3, QUAY, 122, { seed: 7, doors: [17.2 * T], roof: 'shed', ground: 66 });
 s.put('crate', [13, 6], 15.9, 20, { front: false }).put('crabPot', [3], 16.6, 20).put('crabPot', [8], 19.4, 20, { front: false });
@@ -98,7 +112,10 @@ s.paint([3 * T, 10 * T, 12 * T, 15 * T], (R, where) => {
   for (const x of [4.4, 7.4, 10.4]) spar(R, x * T, 13 * T, x * T, 10 * T, 4, { h0: 3, seed: x });
   spar(R, 3 * T, 10.5 * T, 12 * T, 10.5 * T, 4, { h0: 4, seed: 9 });
 });
-s.put('chest', [true, 3], 6.1, 12).put('candles', [4, 3], 8.2, 12).put('crate', [10, 9], 11, 12, { front: false }).put('coil', [5], 3.6, 12, { front: false });
+s.put('chest', [true, 3], 6.1, 12)
+  .put('candles', [4, 3], 8.2, 12)
+  .put('crate', [10, 9], 11, 12, { front: false })
+  .put('coil', [5], 3.6, 12, { front: false });
 
 // ---------- píeres ----------
 s.afloat('boat', [3, false, -4], 30.9, { dip: 9 }).afloat('buoy', [9, 2], 36.5, { dip: 14 });
@@ -147,12 +164,17 @@ s.paint([39.6 * T, 22.6 * T, HOLD.x1 * T, HOLD.y1 * T], (R, where) => {
   hold(R, 39.6 * T, 26.7 * T, HOLD.x1 * T, HOLD.y1 * T, {
     seed: 5,
     where,
-    holes: [[43.8 * T, 29.6 * T, 40, 27], [49.4 * T, 28.9 * T, 56, 32]],
+    holes: [
+      [43.8 * T, 29.6 * T, 40, 27],
+      [49.4 * T, 28.9 * T, 56, 32],
+    ],
   });
 });
 s.light(45.8 * T, 23.6 * T, 190, 'moon', 0.9).beam(46 * T, 26, 22 * T, 32 * T, 0.34);
 s.light(49.4 * T, 28.9 * T, 210, 'moon', 0.7).light(43.8 * T, 29.6 * T, 150, 'moon', 0.55);
-s.put('cannon', [2, true], 44, 31, { front: false }).put('barrel', [12], 45.7, 31, { front: false }).put('crate', [12, 14], 48.6, 31, { front: false });
+s.put('cannon', [2, true], 44, 31, { front: false })
+  .put('barrel', [12], 45.7, 31, { front: false })
+  .put('crate', [12, 14], 48.6, 31, { front: false });
 s.put('amphora', [6, true, true], 49.6, 31).put('chest', [true, 5, true], 53, 31, { front: false }).put('bones', [6, 4], 46.8, 31);
 s.light(56 * T, 31 * T, 110, 'spore', 0.8);
 
@@ -194,7 +216,13 @@ s.paint([TOWER.x0 - 14, TOWER.top - 40, TOWER.x1 + 14, 13 * T + 12], (R) => {
   });
   for (const cy of [6.6, 9.8]) {
     opening(R, 76 * T, 12, cy * T + 22, 17, cy * T + 58, { seed: cy, sill: 6 });
-    R.area(76 * T - 12, cy * T, 76 * T + 12, cy * T + 54, (x, y) => !R.mat[Math.max(0, R.at(x, y))] && R.set(x, y, -3, 'janela', -0.05 - Math.abs(x - 76 * T) * 0.008));
+    R.area(
+      76 * T - 12,
+      cy * T,
+      76 * T + 12,
+      cy * T + 54,
+      (x, y) => !R.mat[Math.max(0, R.at(x, y))] && R.set(x, y, -3, 'janela', -0.05 - Math.abs(x - 76 * T) * 0.008),
+    );
   }
 });
 s.light(76 * T, 7.4 * T, 130, 'glass', 0.7).light(76 * T, 10.6 * T, 130, 'glass', 0.7);
@@ -209,7 +237,11 @@ facade(80.4, 86.2, QUAY, 176, { seed: 15, doors: [84.6 * T], ground: 78, hoist: 
 s.put('barrel', [21], 80.2, 20, { front: false }).put('crate', [12, 22], 86, 20, { front: false }).put('bollard', [8], 86.6, 20);
 s.hang([86 * T, 6 * T, 108 * T, QUAY * T], (R) => {
   // Postes com bandeirolas e redes que o vendaval estica
-  for (const [x, tall, seed] of [[88.2, 300, 2], [95.6, 340, 5], [103.4, 290, 8]]) {
+  for (const [x, tall, seed] of [
+    [88.2, 300, 2],
+    [95.6, 340, 5],
+    [103.4, 290, 8],
+  ]) {
     spar(R, x * T, QUAY * T + 2, x * T - 10, QUAY * T - tall, 4.6, { h0: 5, seed, end: 2.6 });
     pennant(R, x * T - 10, QUAY * T - tall + 14, 70, seed, ['lona', 'lonaOcre', 'lonaAzul'][seed % 3]);
   }
@@ -229,7 +261,10 @@ s.afloat('boat', [8, false, 5], 93, { dip: 10 }).afloat('buoy', [-8, 5], 100.9, 
 // ---------- cais de dentro ----------
 facade(108.6, 114.4, QUAY, 214, { seed: 27, doors: [110.2 * T], ground: 80 });
 facade(114.8, 121.6, QUAY, 158, { seed: 31, doors: [118 * T], ground: 80, roof: 'shed', hoist: false });
-s.put('bollard', [9], 108.6, 20).put('anchor', [6], 114.4, 20, { front: false }).put('crate', [14, 31], 117.4, 20, { front: false }).put('crate', [10, 33], 118.4, 20);
+s.put('bollard', [9], 108.6, 20)
+  .put('anchor', [6], 114.4, 20, { front: false })
+  .put('crate', [14, 31], 117.4, 20, { front: false })
+  .put('crate', [10, 33], 118.4, 20);
 lamp(109.7, 20, 92);
 s.paint([121 * T, 12 * T, 140 * T, 19 * T], (R, where) => {
   stoneWall(R, 121.4 * T, 12 * T, 140 * T, 19 * T, s.baseStones, { seed: 34, moss: 0.24, where });
@@ -237,7 +272,8 @@ s.paint([121 * T, 12 * T, 140 * T, 19 * T], (R, where) => {
   for (const cx of [125.4, 130.9]) {
     opening(R, Math.round(cx * T), 48, 15.8 * T, 52, 19 * T, { seed: cx, sill: 22 });
     R.area(cx * T - 48, 14 * T, cx * T + 48, 19 * T - 22, (x, y) => {
-      if (Math.abs(((x - cx * T + 400) % 16) - 8) < 1.6 && !R.mat[Math.max(0, R.at(x, y))]) R.set(x, y, 1, fbm(x, y, 9, 4) > 0.5 ? 'ferrugem' : 'ferro');
+      if (Math.abs(((x - cx * T + 400) % 16) - 8) < 1.6 && !R.mat[Math.max(0, R.at(x, y))])
+        R.set(x, y, 1, fbm(x, y, 9, 4) > 0.5 ? 'ferrugem' : 'ferro');
     });
   }
   spar(R, 122 * T, 12 * T + 5, 140 * T, 12 * T + 5, 5, { h0: 6, seed: 41 });
@@ -247,7 +283,9 @@ s.paint([121 * T, 12 * T, 140 * T, 19 * T], (R, where) => {
   }
   doorway(R, Math.round(137.6 * T), 44, 16.6 * T, 44, 19 * T, { seed: 5 });
 });
-s.dangle('lantern', [], 125.4, 13.4).dangle('lantern', [], 131, 13.6).light(137.8 * T, 17 * T, 170, 'candle', 0.9);
+s.dangle('lantern', [], 125.4, 13.4)
+  .dangle('lantern', [], 131, 13.6)
+  .light(137.8 * T, 17 * T, 170, 'candle', 0.9);
 s.put('barrel', [41], 124.2, 18, { front: false }).put('amphora', [9], 128.9, 18, { front: false }).put('crabPot', [15], 133.2, 18, { front: false });
 s.put('crate', [11, 44], 127.4, 14, { deck: true });
 
@@ -258,21 +296,57 @@ const garden = (x0, x1, seed, opts = {}) =>
   s.hang([x0 * T - 30, SEA * T, x1 * T + 30, BED * T + 10], (R) => {
     ribbons(R, x0 * T, x1 * T, BED * T, 30, seed, { every: 5 });
     reef(R, x0 * T, x1 * T, (x) => bed(x) + 4, seed, { every: 40, size: 24, kinds: [0, 1, 2, 3, 4], ...opts });
-    for (let x = x0 * T + 24, i = 0; x < x1 * T - 16; x += 60 + hash(i, 3, seed) * 70, i++) kelp(R, Math.round(x), bed(x) + 6, 120 + hash(i, 4, seed) * 170, seed * 7 + i);
+    for (let x = x0 * T + 24, i = 0; x < x1 * T - 16; x += 60 + hash(i, 3, seed) * 70, i++)
+      kelp(R, Math.round(x), bed(x) + 6, 120 + hash(i, 4, seed) * 170, seed * 7 + i);
   });
 garden(24, 37, 5);
 garden(58, 60, 9, { size: 18 });
 garden(87, 108, 13);
-s.put('anchor', [4], 26.3, 33, { front: false }).put('amphora', [12, true, true], 35.7, 32).put('chest', [false, 8, true], 90.4, 33, { front: false }).put('amphora', [14, false, true], 94.2, 33);
+s.put('anchor', [4], 26.3, 33, { front: false })
+  .put('amphora', [12, true, true], 35.7, 32)
+  .put('chest', [false, 8, true], 90.4, 33, { front: false })
+  .put('amphora', [14, false, true], 94.2, 33);
 s.put('boat', [12, true, 0], 103, 33, { front: false }).put('bones', [6, 8], 88.6, 33).put('cannon', [7, true], 30.4, 31, { front: false });
-for (const [tx, ty] of [[29.6, 31.4], [34.2, 32.2], [91.6, 33], [98.8, 30.2], [105.8, 33]]) s.light(tx * T, ty * T, 130, 'spore', 0.6);
+for (const [tx, ty] of [
+  [29.6, 31.4],
+  [34.2, 32.2],
+  [91.6, 33],
+  [98.8, 30.2],
+  [105.8, 33],
+])
+  s.light(tx * T, ty * T, 130, 'spore', 0.6);
 
 // ---------- luar e silhuetas ----------
-for (const [tx, r, force] of [[19, 380, 0.5], [30, 460, 0.6], [43, 460, 0.6], [55, 440, 0.6], [66, 460, 0.65], [82, 440, 0.6], [94, 460, 0.6], [106, 440, 0.6], [117, 400, 0.5]]) s.light(tx * T, 10.4 * T, r, 'moon', force);
+for (const [tx, r, force] of [
+  [19, 380, 0.5],
+  [30, 460, 0.6],
+  [43, 460, 0.6],
+  [55, 440, 0.6],
+  [66, 460, 0.65],
+  [82, 440, 0.6],
+  [94, 460, 0.6],
+  [106, 440, 0.6],
+  [117, 400, 0.5],
+])
+  s.light(tx * T, 10.4 * T, r, 'moon', force);
 for (const [name, tx, row] of [
-  ['rigging', 24, QUAY], ['piles', 31, QUAY], ['netting', 41, QUAY], ['piles', 59.4, QUAY], ['rigging', 71, QUAY], ['netting', 88, QUAY], ['piles', 97, QUAY], ['rigging', 106, QUAY], ['piles', 113, QUAY],
+  ['rigging', 24, QUAY],
+  ['piles', 31, QUAY],
+  ['netting', 41, QUAY],
+  ['piles', 59.4, QUAY],
+  ['rigging', 71, QUAY],
+  ['netting', 88, QUAY],
+  ['piles', 97, QUAY],
+  ['rigging', 106, QUAY],
+  ['piles', 113, QUAY],
 ])
   s.silhouettes.push([name, Math.round(tx * T), row * T - 248]);
-for (const [name, tx] of [['kelps', 29], ['corals', 38], ['kelps', 92], ['corals', 101]]) s.silhouettes.push([name, Math.round(tx * T), 36 * T - 360]);
+for (const [name, tx] of [
+  ['kelps', 29],
+  ['corals', 38],
+  ['kelps', 92],
+  ['corals', 101],
+])
+  s.silhouettes.push([name, Math.round(tx * T), 36 * T - 360]);
 
 export default s;

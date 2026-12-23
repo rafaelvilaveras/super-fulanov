@@ -19,7 +19,8 @@ export class Ink {
     this.heat[i] = heat;
   }
   rect(x0, y0, x1, y1, v, heat) {
-    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(this.h, y1); y++) for (let x = Math.max(0, Math.floor(x0)); x < Math.min(this.w, x1); x++) this.dot(x, y, v, heat);
+    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(this.h, y1); y++)
+      for (let x = Math.max(0, Math.floor(x0)); x < Math.min(this.w, x1); x++) this.dot(x, y, v, heat);
     return this;
   }
   /** Reta de meia grossura `r` (0,5 = 1 px), que pode afinar até `end` */
@@ -57,7 +58,8 @@ export class Ink {
     return this.oval(cx, cy, r, r, v, heat);
   }
   oval(cx, cy, rx, ry, v, heat) {
-    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1) this.dot(x, y, v, heat);
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
+      for (let x = Math.floor(cx - rx); x <= cx + rx; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1) this.dot(x, y, v, heat);
     return this;
   }
   /** Corda de 1 px entre dois pontos, com barriga de `drop` px */

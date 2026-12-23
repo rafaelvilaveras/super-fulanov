@@ -13,7 +13,7 @@ import { play } from './Audio';
 import type { Fx } from './Fx';
 import type { Area, Room } from './Rooms';
 import type { LevelSave } from './Save';
-import { Water } from './Water';
+import { Water, type WaterScenery } from './Water';
 
 /** O que a cena faz quando o nível pede */
 export interface LevelHooks {
@@ -29,8 +29,7 @@ export interface LevelHooks {
     unveil(at: string, instant?: boolean): void;
     /** Paredes que caíram (agora ou num save): blocos "x,y" em tiles */
     crumble(cells: string[]): void;
-    /** Altura da ondulação da água (px) */
-    swell?: number;
+    water: WaterScenery;
   };
 }
 
@@ -281,7 +280,7 @@ export class Level {
       this.corals.push({ area, tiles, images });
     }
     // Água: corpos com superfície móvel, fôlego e respiradouros (systems/Water.ts)
-    this.water = new Water(scene, player, combat, fx, ground, level.waters, level.vents, level.triggers, st.opened, scenery?.swell);
+    this.water = new Water(scene, player, combat, fx, ground, level.waters, level.vents, level.triggers, st.opened, scenery?.water);
     // Correntes: riscos claros correndo no sentido da corrente
     for (const c of level.currents) fx.stream(c, 'tide');
 

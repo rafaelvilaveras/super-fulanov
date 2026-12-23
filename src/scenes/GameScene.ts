@@ -225,7 +225,7 @@ export class GameScene extends Phaser.Scene {
       reveal: (x, y, open) => this.reveal(x, y, open),
       scenery: backdrop
         ? {
-            swell: backdrop.data.look.water?.swell,
+            water: { swell: backdrop.data.look.water?.swell, falls: backdrop.data.falls.filter(([, , , kind]) => kind === 'water').map(([x, y]) => ({ x, y })) },
             unveil: (at, instant) => {
               backdrop.unveil(at, instant);
               this.pixelLight?.kindle(at);
@@ -339,7 +339,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (scenery?.look.weather) new Weather(this, this.fx, scenery.look.weather, ground, scenery.open, () => this.pixelLight?.pools ?? []);
     const flames = scenery?.flames.filter(([, , kind]) => kind === 1).map(([x, y]) => ({ x, y }));
-    this.ambience = new Ambience(this, target.room, room, () => this.player.body.center, flames);
+    this.ambience = new Ambience(this, target.room, room, () => this.player.body.center, { flames, falls: backdrop?.cascades });
     keepReady(this.player.arsenal, sceneSounds(act, room.enemies.map((e) => e.kind), airOf(target.room)));
     startMusic(0);
   }

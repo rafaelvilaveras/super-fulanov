@@ -55,7 +55,8 @@ export function kelp(R, x, y, tall, seed, { mat = 'alga', h0 = 3, sway = tall * 
   const at = (k) => x + Math.sin(k * 0.031 + seed) * sway * (k / tall) + Math.sin(k * 0.1 + seed * 2.3) * 1.4;
   for (let k = 0; k < tall; k += 0.5) {
     const r = 1.5 - (k / tall) * 0.8;
-    for (let q = -r; q <= r; q += 0.5) R.max(Math.round(at(k) + q - 0.5), Math.round(y - k), h0 + Math.sqrt(Math.max(0, 1 - (q / (r + 0.2)) ** 2)) * r, 'algaEscura', 0.04);
+    for (let q = -r; q <= r; q += 0.5)
+      R.max(Math.round(at(k) + q - 0.5), Math.round(y - k), h0 + Math.sqrt(Math.max(0, 1 - (q / (r + 0.2)) ** 2)) * r, 'algaEscura', 0.04);
   }
   for (let k = 9, i = 0; k < tall; k += 5 + hash(i, 1, seed) * 5, i++) {
     const side = i % 2 ? 1 : -1;
@@ -95,7 +96,14 @@ export function ribbons(R, x0, x1, y, tall, seed, { mat = 'alga', every = 4, h0 
     for (let k = 0; k < long; k++) {
       px += lean * 0.5 + Math.sin(k * curl + i) * 0.3;
       const wide = k < long * 0.75 ? 2 : 1;
-      for (let q = 0; q < wide; q++) R.max(Math.round(px) + q, y + (down ? k : -1 - k), h0 + (q ? 0 : 0.8) - k * 0.02 + hash(i, 5) * 0.8, hash(i, 6, seed) < 0.24 ? 'algaEscura' : mat, (hash(i, 7, seed) - 0.5) * 0.18);
+      for (let q = 0; q < wide; q++)
+        R.max(
+          Math.round(px) + q,
+          y + (down ? k : -1 - k),
+          h0 + (q ? 0 : 0.8) - k * 0.02 + hash(i, 5) * 0.8,
+          hash(i, 6, seed) < 0.24 ? 'algaEscura' : mat,
+          (hash(i, 7, seed) - 0.5) * 0.18,
+        );
     }
   }
 }
@@ -107,14 +115,31 @@ export function antler(R, x, y, size, seed, { mat = 'coral', tip = 'osso', angle
   const bend = (hash(seed, 1) - 0.5) * 0.7;
   const long = size * (0.42 + hash(seed, 2) * 0.16);
   const [ex, ey] = [x + Math.cos(angle + bend) * long, y + Math.sin(angle + bend) * long];
-  const path = curve([[x, y], [x + Math.cos(angle) * long * 0.5, y + Math.sin(angle) * long * 0.5], [ex, ey]]);
+  const path = curve([
+    [x, y],
+    [x + Math.cos(angle) * long * 0.5, y + Math.sin(angle) * long * 0.5],
+    [ex, ey],
+  ]);
   const last = !depth || r < 1.3;
-  taper(R, path, r, last ? r * 0.75 : r * 0.82, { h0, mat: (t, u) => (last && t > 0.72 ? tip : noise(t * long * 0.5, u * 2, 2, seed) > 0.8 ? tip : mat), seed, grain: 1.2, tone: (hash(seed, 3) - 0.5) * 0.08 });
+  taper(R, path, r, last ? r * 0.75 : r * 0.82, {
+    h0,
+    mat: (t, u) => (last && t > 0.72 ? tip : noise(t * long * 0.5, u * 2, 2, seed) > 0.8 ? tip : mat),
+    seed,
+    grain: 1.2,
+    tone: (hash(seed, 3) - 0.5) * 0.08,
+  });
   if (last) return;
   const arms = 2 + (hash(seed, 4) < 0.45 ? 1 : 0);
   for (let i = 0; i < arms; i++) {
     const spread = (i - (arms - 1) / 2) * (0.85 + hash(seed, 5 + i) * 0.4);
-    antler(R, ex, ey, size * (0.6 + hash(seed, 8 + i) * 0.14), seed * 5 + i + 1, { mat, tip, angle: angle + bend * 0.5 + spread, h0: h0 + 0.8 - i * 0.7, r: r * 0.8, depth: depth - 1 });
+    antler(R, ex, ey, size * (0.6 + hash(seed, 8 + i) * 0.14), seed * 5 + i + 1, {
+      mat,
+      tip,
+      angle: angle + bend * 0.5 + spread,
+      h0: h0 + 0.8 - i * 0.7,
+      r: r * 0.8,
+      depth: depth - 1,
+    });
   }
 }
 /** Leque-do-mar: renda chata que abre a partir do pé em (x, y) */
@@ -155,7 +180,13 @@ export function tubeCoral(R, x, y, tall, n, seed, { mat = 'coralRosa', h0 = 3 } 
     const r = 2.6 + hash(i, 2, seed) * 2.2 + tall * 0.02;
     const [tx, ty] = [x + side * (n * 2.6 + long * 0.3), y - long];
     const h = h0 + hash(i, 3, seed) * 3;
-    taper(R, bezier([x + side * n * 1.5, y], [x + side * n * 1.8, y - long * 0.4], [tx, ty + long * 0.3], [tx, ty]), r * 0.8, r, { h0: h, mat, seed: seed + i, grain: 1, tone: (hash(i, 4, seed) - 0.5) * 0.14 });
+    taper(R, bezier([x + side * n * 1.5, y], [x + side * n * 1.8, y - long * 0.4], [tx, ty + long * 0.3], [tx, ty]), r * 0.8, r, {
+      h0: h,
+      mat,
+      seed: seed + i,
+      grain: 1,
+      tone: (hash(i, 4, seed) - 0.5) * 0.14,
+    });
     R.area(tx - r - 2, ty - r, tx + r + 3, ty + r, (px, py) => {
       const d = Math.hypot((px + 0.5 - tx) / (r + 0.8), (py + 0.5 - ty) / (r * 0.55 + 0.6));
       if (d < 0.62) R.max(px, py, h + r + 1, 'breu', -0.05);
@@ -178,7 +209,8 @@ export function shelfCoral(R, x, y, n, seed, { mat = 'coralRoxo', wide = 24, h0 
       const v = py + 0.5 - cy;
       if (v < -front * 0.7) return;
       const q = Math.hypot(u, v / deep);
-      if (v < front) return R.max(px, py, h0 + 5 + i * 0.4 + Math.sin(q * 13) * 0.7 + v * 0.12, q > 0.86 ? 'osso' : mat, 0.05 - (q > 0.86 ? 0.06 : 0));
+      if (v < front)
+        return R.max(px, py, h0 + 5 + i * 0.4 + Math.sin(q * 13) * 0.7 + v * 0.12, q > 0.86 ? 'osso' : mat, 0.05 - (q > 0.86 ? 0.06 : 0));
       if (v < front + 4 + (1 - Math.abs(u)) * 3) R.max(px, py, h0 + 3.4 - (v - front) * 0.5, mat, -0.14);
     });
   }
@@ -196,22 +228,35 @@ export function anemone(R, x, y, r, seed, { mat = 'coralRosa', lit = 'polipoRosa
     const long = r * (1 + hash(i, 1, seed) * 0.9);
     const [sx, sy] = [x + Math.cos(a) * r * 0.5, y - r + Math.sin(a) * r * 0.2];
     const curl = (hash(i, 2, seed) - 0.5) * r * 0.9;
-    taper(R, bezier([sx, sy], [sx + Math.cos(a) * long * 0.5, sy + Math.sin(a) * long * 0.5], [sx + Math.cos(a) * long * 0.8 + curl * 0.6, sy + Math.sin(a) * long * 0.8], [sx + Math.cos(a) * long + curl, sy + Math.sin(a) * long]), 1.5, 1, {
-      h0: h0 + 2 + hash(i, 3, seed) * 2,
-      mat: (t) => (lit && t > 0.8 ? lit : mat),
-      seed: seed + i,
-      grain: 0.5,
-      tone: (hash(i, 4, seed) - 0.5) * 0.16,
-    });
+    taper(
+      R,
+      bezier(
+        [sx, sy],
+        [sx + Math.cos(a) * long * 0.5, sy + Math.sin(a) * long * 0.5],
+        [sx + Math.cos(a) * long * 0.8 + curl * 0.6, sy + Math.sin(a) * long * 0.8],
+        [sx + Math.cos(a) * long + curl, sy + Math.sin(a) * long],
+      ),
+      1.5,
+      1,
+      {
+        h0: h0 + 2 + hash(i, 3, seed) * 2,
+        mat: (t) => (lit && t > 0.8 ? lit : mat),
+        seed: seed + i,
+        grain: 0.5,
+        tone: (hash(i, 4, seed) - 0.5) * 0.16,
+      },
+    );
   }
 }
 /** O que pode nascer num recife: (R, x, y, tamanho, semente) */
 const REEF = [
   (R, x, y, s, seed) => antler(R, x, y + 2, s * 1.1, seed, { mat: hash(seed, 21) < 0.5 ? 'coral' : 'coralAmarelo' }),
   (R, x, y, s, seed) => brainCoral(R, x, y + 1, s * 0.62, seed, { mat: ['coralAmarelo', 'coralRosa', 'coralMorto'][Math.floor(hash(seed, 22) * 3)] }),
-  (R, x, y, s, seed) => tubeCoral(R, x, y, s * 0.9, 3 + Math.floor(hash(seed, 23) * 4), seed, { mat: hash(seed, 24) < 0.5 ? 'coralRosa' : 'coralRoxo' }),
+  (R, x, y, s, seed) =>
+    tubeCoral(R, x, y, s * 0.9, 3 + Math.floor(hash(seed, 23) * 4), seed, { mat: hash(seed, 24) < 0.5 ? 'coralRosa' : 'coralRoxo' }),
   (R, x, y, s, seed) => seaFan(R, x, y + 1, s * 1.15, seed, { mat: hash(seed, 25) < 0.6 ? 'coralRoxo' : 'coral' }),
-  (R, x, y, s, seed) => anemone(R, x, y + 1, s * 0.36, seed, { mat: hash(seed, 26) < 0.5 ? 'coralRosa' : 'coral', lit: hash(seed, 27) < 0.5 ? 'polipo' : 'polipoRosa' }),
+  (R, x, y, s, seed) =>
+    anemone(R, x, y + 1, s * 0.36, seed, { mat: hash(seed, 26) < 0.5 ? 'coralRosa' : 'coral', lit: hash(seed, 27) < 0.5 ? 'polipo' : 'polipoRosa' }),
   (R, x, y, s, seed) => kelp(R, x, y + 2, s * 2.6, seed),
 ];
 /**
@@ -229,12 +274,24 @@ export function reef(R, x0, x1, ground, seed, { size = 26, every = 34, kinds = [
 // ---------- redes e cordas ----------
 /** Corda torcida que faz barriga entre dois pontos */
 export function rope(R, [xa, ya], [xb, yb], sag, { r = 1.6, h0 = 4, mat = 'corda' } = {}) {
-  taper(R, curve([[xa, ya], [xa + (xb - xa) * 0.25, ya + (yb - ya) * 0.25 + sag * 0.75], [(xa + xb) / 2, (ya + yb) / 2 + sag], [xa + (xb - xa) * 0.75, ya + (yb - ya) * 0.75 + sag * 0.75], [xb, yb]]), r, r, {
-    h0,
-    mat,
-    grain: 1.6,
-    seed: Math.round(xa + yb),
-  });
+  taper(
+    R,
+    curve([
+      [xa, ya],
+      [xa + (xb - xa) * 0.25, ya + (yb - ya) * 0.25 + sag * 0.75],
+      [(xa + xb) / 2, (ya + yb) / 2 + sag],
+      [xa + (xb - xa) * 0.75, ya + (yb - ya) * 0.75 + sag * 0.75],
+      [xb, yb],
+    ]),
+    r,
+    r,
+    {
+      h0,
+      mat,
+      grain: 1.6,
+      seed: Math.round(xa + yb),
+    },
+  );
 }
 /** Rede de pesca pendurada entre x0 e x1: malha em losangos que cede no meio, com boias de cortiça em cima e rasgos */
 export function net(R, x0, x1, y, drop, seed, { sag = 16, mesh = 9, h0 = 4 } = {}) {
@@ -244,7 +301,7 @@ export function net(R, x0, x1, y, drop, seed, { sag = 16, mesh = 9, h0 = 4 } = {
     const v = yy - top(x);
     const hem = drop * (0.72 + 0.28 * fbm(x, 2, 40, seed)) - (hash(x >> 3, 5, seed) < 0.2 ? 12 : 0);
     if (v < -1 || v > hem) return;
-    if (v < 1.6) return R.max(x, yy, h0 + 3 - (((x + yy) % 4) ? 0 : 1), 'corda');
+    if (v < 1.6) return R.max(x, yy, h0 + 3 - ((x + yy) % 4 ? 0 : 1), 'corda');
     if (fbm(x, yy, 24, seed + 1) > 0.72) return; // rasgo
     const [a, b] = [x + v * 0.9 + 4000, x - v * 0.9 + 4000];
     if (a % mesh < 1 || b % mesh < 1) R.max(x, yy, h0 + (a % mesh < 1 && b % mesh < 1 ? 1.4 : 0.6), 'rede', 0.05);
@@ -263,10 +320,20 @@ export function sail(R, x, y, w, long, seed, { mat = 'vela', h0 = 5 } = {}) {
   R.area(x, y, x + w, y + long + 10, (px, py) => {
     const u = (px - x) / w;
     const v = (py - y) / long;
-    const hem = 1 - 0.22 * fbm(px, 1, 30, seed) - (hash(Math.floor(u * 9), 3, seed) < 0.4 ? 0.3 * hash(Math.floor(u * 9), 4, seed) : 0) - 0.1 * Math.sin(u * Math.PI);
+    const hem =
+      1 -
+      0.22 * fbm(px, 1, 30, seed) -
+      (hash(Math.floor(u * 9), 3, seed) < 0.4 ? 0.3 * hash(Math.floor(u * 9), 4, seed) : 0) -
+      0.1 * Math.sin(u * Math.PI);
     if (v > hem || u < 0.02 * v || u > 1 - 0.05 * v || (v > 0.15 && fbm(px * 1.1, py, 26, seed + 5) > 0.7)) return;
     const seam = (px - x + 200) % 19 < 1;
     const belly = Math.sin(u * Math.PI) * 3 * clamp(v * 2);
-    R.max(px, py, h0 + belly + Math.sin(u * 16 + v * 3 + seed) * 1.2 * v - (seam ? 0.9 : 0) + (noise(px, py, 2, seed) - 0.5) * 0.5, mat, -0.05 * v - (fbm(px, py * 0.4, 20, seed + 6) > 0.6 ? 0.08 : 0));
+    R.max(
+      px,
+      py,
+      h0 + belly + Math.sin(u * 16 + v * 3 + seed) * 1.2 * v - (seam ? 0.9 : 0) + (noise(px, py, 2, seed) - 0.5) * 0.5,
+      mat,
+      -0.05 * v - (fbm(px, py * 0.4, 20, seed + 6) > 0.6 ? 0.08 : 0),
+    );
   });
 }

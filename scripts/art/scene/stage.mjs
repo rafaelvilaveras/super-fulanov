@@ -66,7 +66,7 @@ export class Stage {
     this.wallStones ??= masonry(look.seed, look.wallStones);
     this.baseStones ??= masonry(look.seed + 18, look.baseStones);
     const where = wallVisible(fields);
-    const face = { seed: look.seed, moss: (look.moss ?? 0) * 0.8, relief: look.wallRelief, where };
+    const face = { seed: look.seed, moss: (look.moss ?? 0) * 0.8, relief: look.wallRelief, pale: look.wallPale, where };
     // Ao ar livre (`open`) só há parede onde uma peça a levanta
     if (look.natural) caveWall(R, 0, 0, fields.w, fields.h, face);
     else if (!look.open) stoneWall(R, 0, 0, fields.w, fields.h, this.wallStones, { ...face, gone: look.wallGone ?? 0.02 });
@@ -171,8 +171,13 @@ export class Stage {
   }
 
   // ---------- objetos e luz (px) ----------
+  /** Tocha na parede ou, com `look.sconces`, lampião */
   torch(tx, ty) {
     const [x, y] = [Math.round(tx), Math.round(ty)];
+    if (this.look.sconces) {
+      this.back.push(['sconce', [x % 7], x, y + 18]);
+      return this.light(x, y - 8, 225, 'candle', 1.15);
+    }
     this.torches.push([x, y]);
     this.back.push(['torch', [], x, y + 18]);
     this.lights.push([x, y - 10, 215, 'torch', 1]);

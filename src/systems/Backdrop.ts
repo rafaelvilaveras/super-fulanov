@@ -4,7 +4,8 @@ import { TILE_SIZE as TS } from '../config';
 import { pulseRed } from '../entities/LevelProps';
 import { blendMode } from './blend';
 import { LivingWalls } from './LivingWalls';
-import type { Pool } from './WaterLook';
+import type { Area } from './Rooms';
+import { submerged, type Pool } from './WaterLook';
 
 /** Profundidades: paisagem, arcos ao longe, o fundo do mar e o cenário (atrás das manchas de sangue e dos personagens) */
 export const FAR_DEPTH = -40;
@@ -46,6 +47,12 @@ interface Slab {
   normals: string;
 }
 type Box = [x: number, y: number, w: number, h: number];
+/** Líquido que cai de `top` até `base` (ou até a água, se ela subir): a área serve ao som; coberta, a altura é negativa */
+interface Fall extends Area {
+  base: number;
+  pieces: Phaser.GameObjects.Sprite[];
+  splash: Phaser.GameObjects.Sprite;
+}
 
 const byScene = new WeakMap<Phaser.Scene, Backdrop>();
 /** Cenário desenhado da cena (se a fase tiver) */
@@ -70,8 +77,13 @@ export class Backdrop {
   private front: { image: Phaser.GameObjects.Image; normals: Phaser.GameObjects.Image; x: number; y: number; top: boolean }[];
   /** Chamas: brilham sozinhas no mapa de normais */
   readonly flames: Phaser.GameObjects.Sprite[];
+  /** Chamas de grupos que ainda não acenderam */
+  private unlit = new Set<Phaser.GameObjects.Sprite>();
   /** Metal derretido que cai atrás dos vãos: também brilha */
   readonly molten: Phaser.GameObjects.Sprite[] = [];
+  private falls: Fall[] = [];
+  /** As quedas d'água, com a altura de agora */
+  readonly cascades: readonly Area[];
   /** Olhos e coração (Covil) */
   readonly living: LivingWalls;
 
@@ -101,27 +113,23 @@ export class Backdrop {
     });
     data.veils.forEach(({ at, x, y, cells }, i) => this.veils.set(at, { image: add(x, y, `v${i}`, VEIL_DEPTH), normals: tex(`vn${i}`), cells }));
     this.covered = new Set(data.veils.flatMap((v) => v.cells));
-    this.flames = data.flames.map(([x, y, kind, group]) =>
-      addFlame(scene, x, y, kind ? 'flame' : 'candle')
-        .setDepth(FLAME_DEPTH)
-        .setVisible(!group),
-    );
+    this.flames = data.flames.map(([x, y, kind, group]) => {
+      const flame = addFlame(scene, x, y, kind ? 'flame' : 'candle').setDepth(FLAME_DEPTH);
+      if (group) this.unlit.add(flame.setVisible(false));
+      return flame;
+    });
     this.living = new LivingWalls(scene, room, data);
     for (const [x, y0, y1, kind, front = 0] of data.falls) {
+      const depth = FALL_DEPTH[front];
       const pieces: Phaser.GameObjects.Sprite[] = [];
-      for (let y = y0; y < y1; y += FALL.h) {
-        const piece = scene.add.sprite(x, y, `fall-${kind}`).setOrigin(0.5, 0).play(`fall-${kind}-run`);
-        pieces.push(piece.setCrop(0, 0, FALL.w, Math.min(FALL.h, y1 - y)));
-      }
-      pieces.push(
-        scene.add
-          .sprite(x, y1 + 2, `splash-${kind}`)
-          .setOrigin(0.5, 1)
-          .play(`splash-${kind}-run`),
-      );
-      for (const p of pieces) p.setDepth(FALL_DEPTH[front]);
-      if (kind === 'metal') this.molten.push(...pieces);
+      for (let y = y0; y < y1; y += FALL.h) pieces.push(scene.add.sprite(x, y, `fall-${kind}`).setOrigin(0.5, 0).setDepth(depth).play(`fall-${kind}-run`));
+      const splash = scene.add.sprite(x, y1, `splash-${kind}`).setOrigin(0.5, 1).setDepth(depth).play(`splash-${kind}-run`);
+      const fall: Fall = { x, w: 0, y: y0, h: NaN, base: y1, pieces, splash };
+      this.falls.push(fall);
+      reach(fall, y1);
+      if (kind === 'metal') this.molten.push(...pieces, splash);
     }
+    this.cascades = this.falls.filter((_, i) => data.falls[i][3] === 'water');
     for (const [name, { box }] of Object.entries(data.frontFrames)) cut(['front', 'front-n'], name, box);
     this.front = data.front.map(([name, x, y]) => {
       const top = data.frontFrames[name].edge === 'top';
@@ -179,7 +187,7 @@ export class Backdrop {
 
   /** Acende as chamas de um grupo (SceneData.flames) */
   kindle(group: string) {
-    this.data.flames.forEach((f, i) => f[3] === group && this.flames[i].setVisible(true));
+    this.data.flames.forEach((f, i) => f[3] === group && this.unlit.delete(this.flames[i].setVisible(true)));
   }
 
   /** Acompanha a câmera: (x, y) = canto da vista em px inteiros; `pools` = os corpos d'água (a superfície anda) */
@@ -187,6 +195,7 @@ export class Backdrop {
     this.far.setPosition(x - Math.floor(x * FAR_SPEED), y - Math.floor(y * FAR_SPEED));
     this.mid.setPosition(x - Math.floor(x * MID_SPEED), y - Math.floor(y * MID_SPEED));
     if (this.data.deep) this.sink(x, y, w, h, pools);
+    if (pools.length) this.flood(pools);
     for (const f of this.front) {
       const sx = Math.round(w / 2 + (f.x - x - w / 2) * FRONT_SPEED);
       // Preso à borda da tela; quando a câmera sobe ou desce, desliza para fora
@@ -194,6 +203,15 @@ export class Backdrop {
       const away = Math.max(0, f.top ? -dy : dy);
       const visible = away < 60 && sx > -140 && sx < w + 140;
       f.image.setVisible(visible).setPosition(x + sx, y + (f.top ? -26 - away : h + 14 + away));
+    }
+  }
+
+  /** A água que sobe apaga as chamas que cobre e encurta as quedas */
+  private flood(pools: readonly Pool[]) {
+    for (const f of this.flames) if (!this.unlit.has(f)) f.setVisible(!submerged(pools, f.x, f.y - 2));
+    for (const f of this.falls) {
+      const pool = pools.find((p) => f.x >= p.x && f.x <= p.x + p.w && f.base >= Math.floor(p.y) && f.y < p.bottom);
+      reach(f, pool ? Math.round(pool.y) : f.base);
     }
   }
 
@@ -228,6 +246,18 @@ export class Backdrop {
     const mode = blendMode(this.scene, 'keepCovered');
     for (const slab of this.slabs) if (touches(slab, x, y, w, h)) stampAt(map, slab.image.texture.key, slab.image, x, y, mode);
   }
+}
+
+/** A queda passa a acabar na linha `end` (px) */
+function reach(fall: Fall, end: number) {
+  const tall = end - fall.y;
+  if (tall === fall.h) return;
+  fall.h = tall;
+  fall.pieces.forEach((p, i) => {
+    const h = Math.min(FALL.h, tall - i * FALL.h);
+    p.setVisible(h > 0).setCrop(0, 0, FALL.w, Math.max(0, h));
+  });
+  fall.splash.setVisible(tall > 0).setY(end + 2);
 }
 
 const touches = ({ image }: Slab, x: number, y: number, w: number, h: number) =>

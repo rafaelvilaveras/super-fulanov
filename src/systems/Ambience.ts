@@ -41,7 +41,7 @@ const OMEN_FAR = [360, 640] as const;
 /** De quanto em quanto (ms) se escolhe quais fontes estão mais perto */
 const SCAN_MS = 80;
 /** Quantas fontes de cada tipo soam ao mesmo tempo */
-const MOST: Record<Emitter, number> = { torch: 3, lava: 2, acid: 2, current: 2, ventColumn: 2 };
+const MOST: Record<Emitter, number> = { torch: 3, lava: 2, acid: 2, current: 2, ventColumn: 2, cascade: 2 };
 /** O impacto na parede acontece dentro dela: a conta da parede para este tanto (px) antes do ponto */
 const SKIN = 16;
 
@@ -55,15 +55,15 @@ export class Ambience {
   private air: Air;
   private omenIn = int(...OMEN_MS);
   private scanIn = 0;
-  private sources: [Emitter, Area[]][];
+  private sources: [Emitter, readonly Area[]][];
 
-  /** `hears`: de onde o jogador escuta; `flames`: tochas que são do cenário desenhado, não do mapa */
+  /** `hears`: de onde o jogador escuta; do cenário desenhado: as tochas (`flames`) e as quedas d'água (altura < 0 = coberta) */
   constructor(
     private scene: Phaser.Scene,
     room: string,
     { ground, level }: Pick<Room, 'ground' | 'level'>,
     hears: () => Spot,
-    flames: Spot[] = [],
+    { flames = [], falls = [] }: { flames?: Spot[]; falls?: readonly Area[] } = {},
   ) {
     this.air = airOf(room);
     listen(scene, this.air.place, (at) => {
@@ -77,6 +77,7 @@ export class Ambience {
       ...(['lava', 'acid'] as const).map((kind): [Emitter, Area[]] => [kind, level.hazards.filter((h) => h.kind === kind)]),
       ['current', level.currents],
       ['ventColumn', level.vents.map((v) => ({ x: v.x - RESP.w / 2, y: v.y - RESP.h, ...RESP }))],
+      ['cascade', falls],
     ];
     const { UPDATE, SHUTDOWN } = Phaser.Scenes.Events;
     scene.events.on(UPDATE, this.update, this);
@@ -92,7 +93,7 @@ export class Ambience {
     const { centerX: cx, centerY: cy } = this.scene.cameras.main.worldView;
     for (const [kind, areas] of this.sources) {
       areas
-        .map((a, i) => ({ key: `${kind}${i}`, x: clamp(cx, a.x, a.x + a.w), y: clamp(cy, a.y, a.y + a.h) }))
+        .flatMap((a, i) => (a.h < 0 ? [] : { key: `${kind}${i}`, x: clamp(cx, a.x, a.x + a.w), y: clamp(cy, a.y, a.y + a.h) }))
         .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))
         .slice(0, MOST[kind])
         .forEach((s) => hold(s.key, `near.${kind}`, s, { keep: SCAN_MS * 3, rise: 0.4, fall: 0.3 }));

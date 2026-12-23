@@ -42,7 +42,13 @@ function hull(R, look, { w, inside, top }, [x0, y0, x1, y1]) {
     const p = planking(x, sheer, seed, { row: 10, long: 118 });
     const wale = sheer % 60 < 9 ? 3 : 0;
     const tar = fbm(x, y, 40, seed + 5) > 0.6;
-    R.set(x, y, (4 + p.h * 1.2 + wale) * (1 - smooth(34, 48, d)), tar && p.mat !== 'breu' ? 'piche' : p.mat, p.tone + depthTone(d) - 3.2 * 0.02 * (1 - smooth(0, 5, d)));
+    R.set(
+      x,
+      y,
+      (4 + p.h * 1.2 + wale) * (1 - smooth(34, 48, d)),
+      tar && p.mat !== 'breu' ? 'piche' : p.mat,
+      p.tone + depthTone(d) - 3.2 * 0.02 * (1 - smooth(0, 5, d)),
+    );
   });
 }
 
@@ -91,7 +97,13 @@ function house(R, look, fields, [x0, y0, x1, y1]) {
       // Beiral de telhas
       const row = Math.floor(top[i] / 6);
       const tile = (x + (row % 2) * 5) % 10;
-      return R.set(x, y, 6 + (top[i] % 6) * 0.5 - Math.abs(tile - 5) * 0.32, 'telha', (hash(Math.floor((x + (row % 2) * 5) / 10), row, seed) - 0.5) * 0.24 + (top[i] < 1 ? 0.12 : 0));
+      return R.set(
+        x,
+        y,
+        6 + (top[i] % 6) * 0.5 - Math.abs(tile - 5) * 0.32,
+        'telha',
+        (hash(Math.floor((x + (row % 2) * 5) / 10), row, seed) - 0.5) * 0.24 + (top[i] < 1 ? 0.12 : 0),
+      );
     }
     if (base < 10 && free(x, y + base)) {
       // Pontas das vigas do assoalho, debaixo do balanço
@@ -120,7 +132,10 @@ function house(R, look, fields, [x0, y0, x1, y1]) {
     }
     const lit = hash(k, story, seed) < 0.5;
     const [ww, wh] = [22, 28];
-    const pane = hash(k, story, seed + 1) < 0.74 ? casement(Math.floor(u - (bay - ww) / 2), Math.floor(HOUSE.floor - 13 - level), ww, wh, { lit, seed: k * 7 + story, shutters: 8 }) : null;
+    const pane =
+      hash(k, story, seed + 1) < 0.74
+        ? casement(Math.floor(u - (bay - ww) / 2), Math.floor(HOUSE.floor - 13 - level), ww, wh, { lit, seed: k * 7 + story, shutters: 8 })
+        : null;
     if (pane) return R.set(x, y, pane.h, pane.mat, pane.mat === 'janela' ? pane.tone : pane.tone + dark);
     if (level < HOUSE.floor * 0.46 && hash(k, story, seed + 2) < 0.6 && brace < 2.8) {
       const t = timber(brace, 3, u + level, k + 31);
@@ -128,7 +143,8 @@ function house(R, look, fields, [x0, y0, x1, y1]) {
     }
     // Reboco: falhas que mostram a taipa, manchas de chuva
     const bare = fbm(x, y, 26, seed + 3) > 0.62;
-    if (bare) return R.set(x, y, 0.4 + ((x + Math.floor(y / 5) * 3) % 9 < 1 || y % 5 === 0 ? -1.2 : 0) + noise(x, y, 3, seed) * 0.8, 'barro', dark - 0.08);
+    if (bare)
+      return R.set(x, y, 0.4 + ((x + Math.floor(y / 5) * 3) % 9 < 1 || y % 5 === 0 ? -1.2 : 0) + noise(x, y, 3, seed) * 0.8, 'barro', dark - 0.08);
     const streak = fbm(x * 1.4, y * 0.12, 14, seed + 4) > 0.6 ? -0.1 : 0;
     R.set(x, y, 1.6 + (fbm(x, y, 9, seed + 5) - 0.5) * 1.6, 'reboco', dark + streak + (fbm(x, y, 40, seed + 6) - 0.5) * 0.14);
   });
@@ -158,7 +174,13 @@ function planks(R, x0, x1, y0, seed) {
       if (v > 5) return R.set(xx, yy, 5 - (v - 5) * 0.5 + (noise(xx * 0.12, yy * 1.4, 2, seed) - 0.5) * 1.4, 'tabuaEscura', -0.08);
       const gap = u === 0 ? 2.4 : 0;
       const nail = u === Math.floor(wide / 2) && v === 2 ? 1 : 0;
-      R.set(xx, yy, 5 + v * 0.35 - gap + nail + (noise(xx * 1.4, yy * 0.3 + k, 2, seed) - 0.5) * 1.2, gap ? 'breu' : nail ? 'ferrugem' : 'tabua', tone + (v < 2 ? 0.16 : 0.02));
+      R.set(
+        xx,
+        yy,
+        5 + v * 0.35 - gap + nail + (noise(xx * 1.4, yy * 0.3 + k, 2, seed) - 0.5) * 1.2,
+        gap ? 'breu' : nail ? 'ferrugem' : 'tabua',
+        tone + (v < 2 ? 0.16 : 0.02),
+      );
     });
     x += wide;
   }
@@ -172,7 +194,13 @@ function sand(R, x0, x1, y0, seed) {
     if (v > thick) return R.touch(x, y, { tone: v < thick + 3 ? -0.12 : 0 });
     const ripple = Math.sin(v * 1.5 + fbm(x, y, 30, seed + 2) * 12) * 0.8;
     const shell = hash(Math.floor(x / 9), Math.floor(y / 6), seed + 3) < 0.05 && Math.hypot((x % 9) - 4, (y % 6) - 3) < 2;
-    R.max(x, y, 5 + v * 0.2 + ripple + (noise(x, y, 2, seed + 4) - 0.5) + (shell ? 2 : 0), shell ? 'concha' : 'areia', (v < 2 ? 0.12 : 0) - v * 0.006);
+    R.max(
+      x,
+      y,
+      5 + v * 0.2 + ripple + (noise(x, y, 2, seed + 4) - 0.5) + (shell ? 2 : 0),
+      shell ? 'concha' : 'areia',
+      (v < 2 ? 0.12 : 0) - v * 0.006,
+    );
   });
 }
 export const FLOORS = { planks, sand };

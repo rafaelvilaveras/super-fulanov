@@ -11,13 +11,13 @@ export function ogive(cx, spring, half, rise) {
   return (x, y) => (y >= spring ? half - Math.abs(x - cx) : R - Math.hypot(Math.abs(x - cx) + (R - half), y - spring));
 }
 /** Posição ao longo do arco (separa as aduelas) */
-const alongOgive = (x, y, cx, spring, half, rise) => {
+export const alongOgive = (x, y, cx, spring, half, rise) => {
   const R = ogiveRadius(half, rise);
   return y >= spring ? spring - y : Math.atan2(spring - y, Math.abs(x - cx) + (R - half)) * R;
 };
 
-/** Parede de pedra. `where(x, y)` limita onde pinta; `gone` = fração de pedras que caíram */
-export function wall(R, x0, y0, x1, y1, stones, { seed = 1, h0 = 0, relief = 1, moss = 0, gone = 0.025, where } = {}) {
+/** Parede de pedra. `where(x, y)` limita onde pinta; `gone` = fração de pedras que caíram; `pale` = das mais claras */
+export function wall(R, x0, y0, x1, y1, stones, { seed = 1, h0 = 0, relief = 1, moss = 0, gone = 0.025, pale = 0.2, where } = {}) {
   R.area(x0, y0, x1, y1, (x, y) => {
     if (where && !where(x, y)) return;
     const b = stones(x, y);
@@ -28,7 +28,7 @@ export function wall(R, x0, y0, x1, y1, stones, { seed = 1, h0 = 0, relief = 1, 
     }
     if (hash(id, 9, seed) < gone) return R.set(x, y, h0 - 5 * smooth(0, 2, b.d) + fbm(x, y, 5, seed) * 1.5, 'junta', -0.15);
     let h = h0 + stoneFace(b, x, y, seed, relief);
-    let mat = hash(id, 8, seed) < 0.2 ? 'pedraClara' : 'pedra';
+    let mat = hash(id, 8, seed) < pale ? 'pedraClara' : 'pedra';
     if (fbm(x, y * 0.55, 60, seed + 40) > 0.6) mat = 'pedraUmida';
     // Musgo: juntas e bordas de cima, em manchas grandes
     if (moss && fbm(x, y, 34, seed + 50) + moss * (b.v < 0.35 ? 1 : 0.45) > 0.98) {

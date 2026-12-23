@@ -32,13 +32,36 @@ const SEA = {
   lona: mat(0x8e3a32, { shadow: 0x2c1018 }),
   lonaOcre: mat(0xb08848, { shadow: 0x3a2618 }),
   lonaAzul: mat(0x35606c, { shadow: 0x10202c }),
+  vidroLampiao: mat(0xf0bc68, { spec: 0.4, gain: 1.3, shadow: 0x6a3a1c, light: 0xfff0c0 }),
   janela: { ...mat(0xd08a34, { glow: true, shadow: 0x5a2410, light: 0xffe6a0, warm: 0.5 }), glass: true },
 };
 /** Silhuetas da frente de todas as fases */
 const FRONT = {
-  pedra: 0x24302f, junta: 0x101418, breu: 0x0a0c10, osso: 0x3c3a34, musgo: 0x22362a,
-  madeira: 0x2e2a24, madeira2: 0x26221e, tabua: 0x2a2822, tabuaEscura: 0x201e1c, corda: 0x3a3426, rede: 0x2e2c22, ferro: 0x2c3036,
-  alga: 0x223a2c, algaEscura: 0x1a2c26, algaRubra: 0x2a1c24, coral: 0x4a2430, coralRosa: 0x442438, coralRoxo: 0x302448, coralAmarelo: 0x40341e, coralMorto: 0x2e3236, polipo: 0x2a6a66, polipoRosa: 0x6a2c50,
+  pedra: 0x24302f,
+  junta: 0x101418,
+  breu: 0x0a0c10,
+  osso: 0x3c3a34,
+  musgo: 0x22362a,
+  madeira: 0x2e2a24,
+  madeira2: 0x26221e,
+  tabua: 0x2a2822,
+  tabuaEscura: 0x201e1c,
+  corda: 0x3a3426,
+  rede: 0x2e2c22,
+  ferro: 0x2c3036,
+  ferrugem: 0x3a2c22,
+  terra: 0x26241f,
+  casca: 0x26241f,
+  alga: 0x223a2c,
+  algaEscura: 0x1a2c26,
+  algaRubra: 0x2a1c24,
+  coral: 0x4a2430,
+  coralRosa: 0x442438,
+  coralRoxo: 0x302448,
+  coralAmarelo: 0x40341e,
+  coralMorto: 0x2e3236,
+  polipo: 0x2a6a66,
+  polipoRosa: 0x6a2c50,
 };
 
 /** Porto: cais de pedra verde e madeira gasta pelo sal, numa noite de tempestade; lampiões quentes contra a lua fria */
@@ -83,9 +106,18 @@ export const HARBOR = {
     rock: harborProps,
   },
   /** Noite de tempestade: rampa azul e, para a lua, os raios e as janelas acesas, marfim */
-  far: [[0x060b14, 0x8ea6ba], [0x1e2636, 0xfff0c4]],
-  mid: [[0x04070d, 0x40586a], [0x1a140e, 0xe0a040]],
-  deep: [[0x030d15, 0x2a5c66], [0x06202a, 0x7cc8bc]],
+  far: [
+    [0x060b14, 0x8ea6ba],
+    [0x1e2636, 0xfff0c4],
+  ],
+  mid: [
+    [0x04070d, 0x40586a],
+    [0x1a140e, 0xe0a040],
+  ],
+  deep: [
+    [0x030d15, 0x2a5c66],
+    [0x06202a, 0x7cc8bc],
+  ],
   front: FRONT,
   light: {
     tints: { ...FIRE, candle: [1.2, 0.78, 0.4], glass: [1.15, 0.72, 0.32], moon: [0.46, 0.66, 1] },
@@ -102,5 +134,83 @@ export const HARBOR = {
     fog: [0.34, 0.5, 0.6, 0.3],
     dust: [0.3, 0.42, 0.5],
     water: { deep: [0.34, 0.7, 0.76], caustic: [0.36, 0.62, 0.58], haze: [0.008, 0.036, 0.046], swell: 2 },
+  },
+};
+
+/** Canais: esgotos e a grande eclusa debaixo da cidade; tijolo cor de oliva encharcado, água turquesa, lampiões de óleo */
+const canalProps = {
+  ...SEA,
+  pedra: mat(0x59645a),
+  pedraClara: mat(0x8b8b72),
+  pedraUmida: mat(0x42514a, { spec: 0.35, gloss: 12 }),
+  junta: mat(0x1a211e),
+  tijolo: mat(0x7d6c46),
+  tijoloEscuro: mat(0x544a34),
+  esmalte: mat(0xa9ab98, { spec: 0.5, gloss: 16 }),
+  musgo: mat(0x4d6b34, { spec: 0.25 }),
+  madeira: mat(0x5f5140),
+  madeira2: mat(0x41372c),
+  pano: mat(0x35564e),
+  teia: mat(0x566460, { span: 0.4 }),
+  reboco: mat(0x7c7a62, { gain: 0.85, span: 0.8 }),
+};
+export const CANAL = {
+  seed: 137,
+  sea: { growth: 0.85 },
+  moss: 0.2,
+  sconces: true,
+  deck: 'iron',
+  wallPale: 0.07,
+  wallGone: 0.006,
+  wallStones: { hMin: 8, hMax: 9, wMin: 15, wMax: 21, split: 0, wobble: 0.6 },
+  baseStones: { hMin: 21, hMax: 28, wMin: 38, wMax: 74, split: 0.03 },
+  rockStones: { hMin: 19, hMax: 27, wMin: 30, wMax: 68, split: 0.1, wobble: 1.7 },
+  wallRelief: 0.42,
+  mats: {
+    props: canalProps,
+    wall: {
+      ...canalProps,
+      pedra: back(0x554e38, 0.8),
+      pedraClara: back(0x74735a, 0.85),
+      pedraUmida: back(0x39453b, 0.8),
+      junta: mat(0x282b22, { gain: 0.5, span: 0.6 }),
+      tijolo: back(0x6a5b3c, 0.9),
+      tijoloEscuro: back(0x453d2b, 0.9),
+      musgo: mat(0x3f5a2e, { gain: 0.9 }),
+      madeira: back(0x54483a, 0.95),
+      madeira2: back(0x3a322a, 0.95),
+      esmalte: back(0x8d907f, 0.8),
+    },
+    rock: canalProps,
+  },
+  /** Vazio debaixo da cidade: névoa verde-água e, longe, os lampiões dos barqueiros */
+  far: [
+    [0x05100f, 0x86aca2],
+    [0x1c1c12, 0xffd486],
+  ],
+  mid: [
+    [0x050d0d, 0x567468],
+    [0x1e160c, 0xf0ac50],
+  ],
+  deep: [
+    [0x021210, 0x2c7468],
+    [0x05261f, 0x8adcc4],
+  ],
+  front: FRONT,
+  light: {
+    tints: { ...FIRE, candle: [1.25, 0.84, 0.42], glass: [0.4, 0.74, 0.68], moon: [0.5, 0.78, 0.86] },
+    ambient: [
+      [0.36, 0.47, 0.45],
+      [0.44, 0.55, 0.52],
+      [0.54, 0.65, 0.6],
+    ],
+    far: [0.84, 0.93, 0.9],
+    grade: [0.97, 1.02, 0.99],
+    vignette: 0.52,
+    wet: 0.7,
+    shaft: [0.6, 0.86, 0.84],
+    fog: [0.32, 0.54, 0.46, 0.3],
+    dust: [0.4, 0.52, 0.44],
+    water: { deep: [0.28, 0.72, 0.66], caustic: [0.34, 0.68, 0.56], haze: [0.006, 0.04, 0.036], swell: 0.7 },
   },
 };

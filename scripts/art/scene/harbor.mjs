@@ -9,14 +9,31 @@ import { casement, planking } from './skins.mjs';
 /** Trave roliça ou lavrada de (xa, ya) a (xb, yb), com meia grossura r */
 export function spar(R, xa, ya, xb, yb, r, { h0 = 4, mat = 'madeira', dark = 'madeira2', seed = 1, tone = 0, end = r } = {}) {
   const long = Math.hypot(xb - xa, yb - ya);
-  taper(R, [[xa, ya], [(xa + xb) / 2, (ya + yb) / 2], [xb, yb]], r, end, { h0, mat: (t, u) => (fbm(t * long * 0.1, u * r * 1.2 + seed * 7, 4, seed) > 0.58 ? dark : mat), seed, grain: 1.7, tone });
+  taper(
+    R,
+    [
+      [xa, ya],
+      [(xa + xb) / 2, (ya + yb) / 2],
+      [xb, yb],
+    ],
+    r,
+    end,
+    { h0, mat: (t, u) => (fbm(t * long * 0.1, u * r * 1.2 + seed * 7, 4, seed) > 0.58 ? dark : mat), seed, grain: 1.7, tone },
+  );
 }
 
 /**
  * Fachada de armazém entre x0 e x1, do chão (`floor`) até `top`: embasamento de pedra, andares de madeira ou reboco com
  * janelas, e telhado de duas águas ou de uma só. `stories` = quantos andares; `doors` = portões no térreo (centros em px).
  */
-export function warehouse(R, x0, x1, floor, top, { seed = 1, stones, doors = [], lit = 0.4, ground = 84, roof = 'gable', where = () => true, hoist = false, plank = 0.5 } = {}) {
+export function warehouse(
+  R,
+  x0,
+  x1,
+  floor,
+  top,
+  { seed = 1, stones, doors = [], lit = 0.4, ground = 84, roof = 'gable', where = () => true, hoist = false, plank = 0.5 } = {},
+) {
   if (!R.touches(x0 - 24, top - 90, x1 + 24, floor)) return;
   const [w, mid] = [x1 - x0, (x0 + x1) / 2];
   const pitch = roof === 'gable' ? w * 0.36 : 26;
@@ -42,7 +59,13 @@ export function warehouse(R, x0, x1, floor, top, { seed = 1, stones, doors = [],
     if (up < 3) {
       // Telhas na beirada, vistas de frente
       const k = Math.floor((x + 400) / 9);
-      return R.set(x, y, 8 + Math.sin((((x + 400) % 9) / 9) * Math.PI) * 2 - (up > -1 ? 2 : 0), 'telha', (hash(k, 1, seed) - 0.5) * 0.24 + (up < -7 ? 0.1 : 0) - (up > 0 ? 0.2 : 0));
+      return R.set(
+        x,
+        y,
+        8 + Math.sin((((x + 400) % 9) / 9) * Math.PI) * 2 - (up > -1 ? 2 : 0),
+        'telha',
+        (hash(k, 1, seed) - 0.5) * 0.24 + (up < -7 ? 0.1 : 0) - (up > 0 ? 0.2 : 0),
+      );
     }
     if (x < x0 || x >= x1) return;
     const u = (x - x0) % bay;
@@ -51,16 +74,29 @@ export function warehouse(R, x0, x1, floor, top, { seed = 1, stones, doors = [],
     const story = Math.floor((line - y) / tall);
     const shade = -0.26 * smooth(16, 0, up - 3);
     const post = Math.min(u, bay - u);
-    if (post < 2.6 || x - x0 < 5 || x1 - x < 6) return R.set(x, y, 4 + (noise(x, y * 0.13, 2, seed + k) - 0.5) * 1.6, fbm(x * 2, y * 0.3, 14, seed) > 0.6 ? 'madeira2' : 'madeira', shade);
+    if (post < 2.6 || x - x0 < 5 || x1 - x < 6)
+      return R.set(x, y, 4 + (noise(x, y * 0.13, 2, seed + k) - 0.5) * 1.6, fbm(x * 2, y * 0.3, 14, seed) > 0.6 ? 'madeira2' : 'madeira', shade);
     if (level < 5) return R.set(x, y, 4.4 - Math.abs(level - 2.5) * 0.5 + (noise(x * 0.13, y, 2, seed) - 0.5) * 1.4, 'madeira', shade + 0.02);
-    const pane = windowed(k, story) ? casement(Math.floor(u - (bay - 20) / 2), Math.floor(tall - 12 - level), 20, 26, { lit: hash(k, story, seed + 2) < lit, seed: k * 5 + story, shutters: 7 }) : null;
+    const pane = windowed(k, story)
+      ? casement(Math.floor(u - (bay - 20) / 2), Math.floor(tall - 12 - level), 20, 26, {
+          lit: hash(k, story, seed + 2) < lit,
+          seed: k * 5 + story,
+          shutters: 7,
+        })
+      : null;
     if (pane) return R.set(x, y, pane.h, pane.mat, pane.mat === 'janela' ? pane.tone : pane.tone + shade);
     if (hash(k, story, seed + 3) < plank) {
       const p = planking(x, y, seed + story, { row: 8, long: 70 });
       return R.set(x, y, 1 + p.h, p.mat, p.tone + shade - 0.03);
     }
     const bare = fbm(x, y, 24, seed + 4) > 0.64;
-    R.set(x, y, bare ? 0.2 + noise(x, y, 3, seed) : 1.6 + (fbm(x, y, 9, seed + 5) - 0.5) * 1.6, bare ? 'barro' : 'reboco', shade + (fbm(x * 1.4, y * 0.12, 14, seed + 6) > 0.6 ? -0.1 : 0) + (bare ? -0.06 : 0));
+    R.set(
+      x,
+      y,
+      bare ? 0.2 + noise(x, y, 3, seed) : 1.6 + (fbm(x, y, 9, seed + 5) - 0.5) * 1.6,
+      bare ? 'barro' : 'reboco',
+      shade + (fbm(x * 1.4, y * 0.12, 14, seed + 6) > 0.6 ? -0.1 : 0) + (bare ? -0.06 : 0),
+    );
   });
   for (const cx of doors) gateway(R, Math.round(cx), 27, floor, { seed: seed + cx });
   if (hoist) {
@@ -81,7 +117,13 @@ export function gateway(R, cx, half, floor, { tall = 70, open = false, seed = 1 
     const strap = Math.abs(y - floor + tall * 0.74) < 2.4 || Math.abs(y - floor + tall * 0.2) < 2.4;
     const board = (u + 1) % 8;
     const nail = strap && board > 3 && board < 5;
-    R.set(x, y, 0.4 + (strap ? 2 : (noise(x * 1.3, y * 0.14, 2, seed) - 0.5) * 1.4) + (nail ? 1 : 0) - (board < 1 && !strap ? 1.6 : 0), strap ? 'ferro' : fbm(x, y * 0.3, 15, seed) > 0.58 ? 'tabuaEscura' : 'tabua', -0.04);
+    R.set(
+      x,
+      y,
+      0.4 + (strap ? 2 : (noise(x * 1.3, y * 0.14, 2, seed) - 0.5) * 1.4) + (nail ? 1 : 0) - (board < 1 && !strap ? 1.6 : 0),
+      strap ? 'ferro' : fbm(x, y * 0.3, 15, seed) > 0.58 ? 'tabuaEscura' : 'tabua',
+      -0.04,
+    );
   });
 }
 
@@ -132,7 +174,13 @@ export function hold(R, x0, y0, x1, y1, { seed = 1, holes = [], ribs = 38, where
   if (!ribs) return;
   for (let x = x0 + 14, k = 0; x < x1 - 6; x += ribs, k++) {
     const bow = (hash(k, 2, seed) - 0.5) * 10;
-    taper(R, bezier([x, y0 - 4], [x + bow, y0 + (y1 - y0) * 0.3], [x + bow, y0 + (y1 - y0) * 0.7], [x - bow, y1 + 4]), 4.6, 5.4, { h0: 2, seed: seed + k, grain: 1.8, mat: (t, u) => (fbm(t * 80, u + k * 9, 14, seed) > 0.56 ? 'tabuaEscura' : 'tabua'), tone: -0.02 });
+    taper(R, bezier([x, y0 - 4], [x + bow, y0 + (y1 - y0) * 0.3], [x + bow, y0 + (y1 - y0) * 0.7], [x - bow, y1 + 4]), 4.6, 5.4, {
+      h0: 2,
+      seed: seed + k,
+      grain: 1.8,
+      mat: (t, u) => (fbm(t * 80, u + k * 9, 14, seed) > 0.56 ? 'tabuaEscura' : 'tabua'),
+      tone: -0.02,
+    });
   }
 }
 
@@ -151,7 +199,7 @@ export function mast(R, x, y, tall, { lean = 30, yard = 110, at = 0.66, seed = 1
   const tilt = lean * 0.1;
   if (cloth) sail(R, Math.round(yx - yard / 2 + 8), Math.round(yy + 2), yard - 22, cloth, seed, { h0: h0 + 2 });
   spar(R, yx - yard / 2, yy - tilt, yx + yard / 2, yy + tilt, 3.2, { h0: h0 + 7, seed: seed + 5 });
-  R.area(yx - 5, yy - 5, yx + 6, yy + 6, (px, py) => R.max(px, py, h0 + 11 - Math.abs(px - yx) * 0.4, 'corda', ((px + py) % 3 ? 0 : -0.1)));
+  R.area(yx - 5, yy - 5, yx + 6, yy + 6, (px, py) => R.max(px, py, h0 + 11 - Math.abs(px - yx) * 0.4, 'corda', (px + py) % 3 ? 0 : -0.1));
 }
 
 /** Muro do cais visto de frente embaixo d'água: blocos grandes com argolas e uma arcada cega */
@@ -167,7 +215,14 @@ export function quayWall(R, x0, x1, y0, y1, stones, { seed = 1, arches = 0, wher
     R.area(cx - half - 12, y0, cx + half + 13, y1, (x, y) => {
       const q = gap(x + 0.5, y + 0.5);
       if (q > 0) return gap(x - 6, y - 4) > 0 ? R.clear(x, y) : R.set(x, y, -4 + (fbm(x, y, 8, seed) - 0.5) * 2, 'pedraUmida', -0.14);
-      if (q > -11) R.max(x, y, 3 + (fbm(x, y, 8, seed + 1) - 0.5) * 1.6 - (Math.floor((x + y) / 14) !== Math.floor((x + y - 1) / 14) ? 1.4 : 0), 'pedraClara', 0.02);
+      if (q > -11)
+        R.max(
+          x,
+          y,
+          3 + (fbm(x, y, 8, seed + 1) - 0.5) * 1.6 - (Math.floor((x + y) / 14) !== Math.floor((x + y - 1) / 14) ? 1.4 : 0),
+          'pedraClara',
+          0.02,
+        );
     });
   }
 }

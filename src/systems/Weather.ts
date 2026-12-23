@@ -21,12 +21,38 @@ const PAD = 40;
 const SPLASH_MS = 42;
 const SPLASH: [dx: number, up: number, alpha: number][][] = [
   [[0, 1, 0.75]],
-  [[-1, 2, 0.6], [1, 2, 0.6], [0, 1, 0.3]],
-  [[-2, 2, 0.4], [2, 3, 0.4]],
-  [[-3, 1, 0.25], [3, 1, 0.25]],
+  [
+    [-1, 2, 0.6],
+    [1, 2, 0.6],
+    [0, 1, 0.3],
+  ],
+  [
+    [-2, 2, 0.4],
+    [2, 3, 0.4],
+  ],
+  [
+    [-3, 1, 0.25],
+    [3, 1, 0.25],
+  ],
 ];
 /** Na água, o pingo abre um risco na superfície */
-const RIPPLE: typeof SPLASH = [[[0, 1, 0.7], [0, 2, 0.4]], [[-1, 0, 0.5], [0, 0, 0.5], [1, 0, 0.5]], [[-3, 0, 0.35], [-2, 0, 0.35], [2, 0, 0.35], [3, 0, 0.35]]];
+const RIPPLE: typeof SPLASH = [
+  [
+    [0, 1, 0.7],
+    [0, 2, 0.4],
+  ],
+  [
+    [-1, 0, 0.5],
+    [0, 0, 0.5],
+    [1, 0, 0.5],
+  ],
+  [
+    [-3, 0, 0.35],
+    [-2, 0, 0.35],
+    [2, 0, 0.35],
+    [3, 0, 0.35],
+  ],
+];
 const BOLT_COLOR = [0xf4fbff, 0x9fc6ff] as const;
 /** O trovão chega depois do clarão (ms) */
 const THUNDER_MS = [260, 1300] as const;
@@ -70,7 +96,12 @@ export class Weather {
       while (ty < ground.layer.height && (sky.has(`${tx},${ty}`) || !ground.getTileAt(tx, ty))) ty++;
       return ty * TS;
     });
-    this.drops = Array.from({ length: Math.round(DROPS * look.rain) }, () => ({ x: Math.random(), y: Math.random(), near: Math.random() ** 1.4, last: Infinity }));
+    this.drops = Array.from({ length: Math.round(DROPS * look.rain) }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      near: Math.random() ** 1.4,
+      last: Infinity,
+    }));
     this.stormIn = look.storm ? between(...look.storm) * 500 : Infinity;
     fx.pixels.paint('matter', Infinity, (pen, _k, ms) => this.rain(pen, ms));
     const { UPDATE, SHUTDOWN } = Phaser.Scenes.Events;
@@ -120,8 +151,15 @@ export class Weather {
     const force = lights?.bolt?.() ?? 0;
     const view = this.scene.cameras.main.worldView;
     const [x, y] = [Math.floor(view.x), Math.floor(view.y)];
-    this.bolt?.setVisible(force > 0).setPosition(x, y - Math.floor(y * FAR_SPEED)).setAlpha(Math.min(1, force * 1.6));
-    this.flash?.setVisible(force > 0 && !lights?.flooded?.()).setPosition(x - 2, y - 2).setSize(view.width + 4, view.height + 4).setAlpha(FLASH_ALPHA * force);
+    this.bolt
+      ?.setVisible(force > 0)
+      .setPosition(x, y - Math.floor(y * FAR_SPEED))
+      .setAlpha(Math.min(1, force * 1.6));
+    this.flash
+      ?.setVisible(force > 0 && !lights?.flooded?.())
+      .setPosition(x - 2, y - 2)
+      .setSize(view.width + 4, view.height + 4)
+      .setAlpha(FLASH_ALPHA * force);
   }
 
   /** Relâmpago: o raio, o clarão e, depois, o trovão */
@@ -130,7 +168,11 @@ export class Weather {
     this.stormIn = between(...look.storm!) * 1000;
     lightingOf(scene)?.lightning?.();
     this.bolt ??= scene.add.graphics().setDepth(FAR_DEPTH + 0.5);
-    this.flash ??= scene.add.rectangle(0, 0, 4, 4, 0xbcd8ff).setOrigin(0).setDepth(LIGHT_DEPTH + 0.1).setBlendMode(Phaser.BlendModes.ADD);
+    this.flash ??= scene.add
+      .rectangle(0, 0, 4, 4, 0xbcd8ff)
+      .setOrigin(0)
+      .setDepth(LIGHT_DEPTH + 0.1)
+      .setBlendMode(Phaser.BlendModes.ADD);
     const { width } = scene.cameras.main.worldView;
     this.bolt.clear();
     const x = between(width * 0.12, width * 0.88);
