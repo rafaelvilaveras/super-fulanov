@@ -28,6 +28,8 @@ uniform sampler2D uRock;
 uniform vec2 uWorld;
 uniform int uPools;
 uniform vec4 uPool[${MAX_POOLS}];
+// Largura (px) da passagem entre dois corpos d'água vizinhos
+const float SEAM = 90.;
 // Pontilhado 4x4: disfarça a passagem entre os degraus de luz
 float dither2(vec2 a) { a = mod(floor(a), 2.); return fract(a.x * .5 + a.y * a.y * .75); }
 float dither(vec2 a) { return dither2(a * .5) * .25 + dither2(a) + .03125; }
@@ -47,14 +49,28 @@ float noise(vec2 p) {
   f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
 }
-// Quantos px abaixo da superfície da água o ponto está (-1 fora dela)
+// Quantos px abaixo da superfície da água o ponto está (-1 fora dela). Onde dois corpos d'água de alturas diferentes se
+// encostam (um sifão, por exemplo), a passagem de um para o outro é gradual, sem emenda.
 float sunk(vec2 w) {
+  float below = -1.;
+  int own = -1;
   for (int i = 0; i < ${MAX_POOLS}; i++) {
     if (i >= uPools) break;
     vec4 p = uPool[i];
-    if (w.x >= p.x && w.x <= p.y && w.y >= p.z && w.y <= p.w) return w.y - p.z;
+    if (w.x < p.x || w.x > p.y || w.y < p.z || w.y > p.w) continue;
+    below = w.y - p.z;
+    own = i;
+    break;
   }
-  return -1.;
+  if (own < 0) return below;
+  for (int i = 0; i < ${MAX_POOLS}; i++) {
+    if (i >= uPools) break;
+    vec4 p = uPool[i];
+    float aside = max(p.x - w.x, w.x - p.y);
+    if (i == own || aside < 0. || aside > SEAM || w.y < p.z || w.y > p.w) continue;
+    below = mix(below, w.y - p.z, .5 * (1. - smoothstep(0., SEAM, aside)));
+  }
+  return below;
 }
 // Distância (px) até a rocha: positiva no espaço livre, negativa dentro dela
 float rock(vec2 p) { return (texture2D(uRock, vec2(p.x / uWorld.x, 1. - p.y / uWorld.y)).r * 255. - 128.) / 1.6; }
