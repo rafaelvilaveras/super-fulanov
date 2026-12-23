@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { effectOf } from '../art/effects';
+import { backdropOf } from './Backdrop';
 
 /** Marcas ficam em texturas de 512×512, criadas sob demanda */
 const CHUNK = 512;
@@ -42,7 +43,12 @@ export class Decals {
   }
 
   private flush() {
-    for (const rt of this.dirty) rt.render();
+    // No cenário desenhado, a marca só pega na pedra: nada fica solto no vão de uma janela aberta
+    const backdrop = backdropOf(this.scene);
+    for (const rt of this.dirty) {
+      backdrop?.trim(rt, rt.x, rt.y, CHUNK, CHUNK);
+      rt.render();
+    }
     this.dirty.clear();
   }
 }

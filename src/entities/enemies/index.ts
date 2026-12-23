@@ -40,5 +40,5 @@ export function createEnemy(kind: string, scene: Phaser.Scene, x: number, y: num
 
 export { TideMother } from './TideMother';
 export { Abomination } from './Abomination';
-export { HUD_BOSS, type HudBoss } from './FormBoss';
+export { FORM, HUD_BOSS, type HudBoss } from './FormBoss';
 export { Enemy, type EnemyContext } from './Enemy';

@@ -122,6 +122,20 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
     // ---------- geometria ----------
     solid(x, y, cw, ch) { fill(x, y, cw, ch, SOLID); return m; },
     carve(x, y, cw, ch) { fill(x, y, cw, ch, EMPTY); return m; },
+    /**
+     * Caverna natural: perfil de pontos [coluna, teto, piso]. O teto vai de um ponto ao outro em degraus tortos (`rough` =
+     * quanto varia); o piso é o do ponto até o ponto seguinte. O último ponto só diz onde acaba.
+     */
+    cavern(points, { rough = 1 } = {}) {
+      points.slice(0, -1).forEach(([x0, t0, floor], k) => {
+        const [x1, t1] = points[k + 1];
+        for (let x = x0; x < x1; x++) {
+          const top = Math.round(t0 + ((t1 - t0) * (x - x0)) / (x1 - x0) + (hash(x >> 1, k, 31) - 0.5) * 2 * rough);
+          fill(x, Math.max(1, top), 1, floor - Math.max(1, top), EMPTY);
+        }
+      });
+      return m;
+    },
     /** Plataforma de viga: dá para subir por baixo */
     beam(x, y, cw, { high = false } = {}) {
       fill(x, y, cw, 1, BEAM);

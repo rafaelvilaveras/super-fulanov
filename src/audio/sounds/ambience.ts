@@ -1,5 +1,5 @@
 // O ar de cada lugar. Leitos: laços longos e baixos, um por tipo de fase. Fontes: laços que ficam num ponto do mapa
-// (tocha, lava, corrente). Acasos: sons soltos que o jogo sorteia de longe em longe, para o leito nunca se repetir.
+// (tocha, lava, ácido, corrente). Acasos: sons soltos que o jogo sorteia de longe em longe, para o leito nunca se repetir.
 
 import {
   backwards, bp, brown, drift, drop, env, even, fall, gain, hp, level, loop, lp, mix, noise, pink, place, put, ring, shape, silence, sec, SR, slide, tap, tone, unit, warp, wide, type Rng, type Sig,
@@ -143,6 +143,17 @@ export const EMITTERS = {
     }
     put(s, even(flame(r, 8, 620, 9), 0.14));
     return loop(s, 0.7);
+  },
+  /** Ácido: fervura miúda que chia, com uma bolha grossa de vez em quando */
+  acid: (r: Rng): Sig => {
+    const s = even(shape(hp(pink(r, 7), 2400), (t) => 0.65 + 0.35 * Math.sin(t * 2.7) * Math.sin(t * 0.9)), 0.05);
+    bubbles(s, r, { dur: 6.7, count: 760, mm: [0.6, 3.2], g: 0.16, thin: 1, rise: 0.05 });
+    for (let i = 0; i < 16; i++) {
+      const at = r.between(0, 6.4);
+      bubble(s, at, r.between(6, 15), r.between(0.16, 0.42), 0.2);
+      put(s, level(squelch(r, 0.16, 1.2), r.between(0.03, 0.12)), at + 0.02);
+    }
+    return loop(s, 0.6);
   },
   /** Corrente de água forte */
   current: (r: Rng): Sig => {

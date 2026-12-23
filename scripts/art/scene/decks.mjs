@@ -1,0 +1,221 @@
+// O que se vê no lugar das vigas do jogo (plataformas que se atravessam por baixo): o piso delas (`planks`, na frente) e o
+// que as segura (`frame`, atrás): pés com travessas até o chão (ou a viga de baixo) ou, quando ele está longe, algo que
+// desce do teto. Cada direção de arte escolhe o seu tipo em `look.deck`.
+import { column } from './architecture.mjs';
+import { fbm, hash, noise, smooth } from './noise.mjs';
+import { bezier, taper } from './organic.mjs';
+import { chain } from './ornaments.mjs';
+import { TILE as T } from './plan.mjs';
+
+/** Altura até a qual a plataforma tem pés */
+const LEGS_UP_TO = 7.5 * T;
+
+/** Barra redonda de (xa, ya) até (xb, yb), com raio r */
+function rod(R, xa, ya, xb, yb, r, { h0 = 1.4, mat = 'madeira2', id = 1, tone = 0, grain = 1.3 } = {}) {
+  const length = Math.hypot(xb - xa, yb - ya);
+  const [ux, uy] = [(xb - xa) / length, (yb - ya) / length];
+  R.area(Math.min(xa, xb) - r - 2, Math.min(ya, yb) - r - 2, Math.max(xa, xb) + r + 3, Math.max(ya, yb) + r + 3, (x, y) => {
+    const p = (x - xa) * ux + (y - ya) * uy;
+    const q = (y - ya) * ux - (x - xa) * uy;
+    if (p < 0 || p > length || Math.abs(q) > r) return;
+    const h = h0 + Math.sqrt(Math.max(0, 1 - (q / (r + 0.4)) ** 2)) * r + (noise(p * 0.14, q * 1.4 + id, 2, id) - 0.5) * grain;
+    R.max(x, y, h, typeof mat === 'function' ? mat(x, y) : mat, tone);
+  });
+}
+
+/** Tábuas de madeira gastas */
+const wood = {
+  top(R, x0, x1, y, id) {
+    const board = (bx, by, length, thick, seed, h0, tone) =>
+      R.area(bx, by, bx + length, by + thick, (X, Y) => {
+        const [u, v] = [X - bx, Y - by];
+        if (Math.min(u, length - 1 - u) < 2 && hash(u + seed * 7, v, seed) < 0.45) return; // ponta lascada
+        const nail = (u === 4 || u === length - 5) && v === Math.floor(thick / 2);
+        const grain = (noise(u * 0.16, v * 1.5 + seed * 9, 2, seed) - 0.5) * 1.5;
+        const mat = nail ? 'ferro' : fbm(u + seed * 40, v * 3, 18, seed) > 0.62 ? 'madeira2' : 'madeira';
+        const h = h0 + Math.sin(((v + 0.5) / thick) * Math.PI) * 1.5 + grain + (nail ? 2 : 0);
+        R.max(X, Y, h, mat, tone + (hash(seed, 3) - 0.5) * 0.14 + (v ? 0 : 0.1));
+      });
+    /** Fileira de tábuas entre from e to */
+    const boards = (from, to, min, by, thick, vary, h0, tone) => {
+      for (let x = from, i = 0; x < to; i++) {
+        const length = Math.min(to - x, Math.round(min + hash(id, i, vary) * (min + 4)));
+        board(x, by, length, thick, id * 10 + (vary - 1) * 100 + i, h0, tone);
+        x += length + 1;
+      }
+    };
+    boards(x0 - 3, x1 + 3, 40, y, 6, 1, 6, 0.05);
+    boards(x0 + 2, x1 - 2, 50, y + 6, 5, 2, 3.4, -0.14);
+  },
+  post: (R, cx, y0, y1, id) => rod(R, cx, y0, cx, y1, 3, { h0: 1, id, tone: -0.05, grain: 1.4 }),
+  brace: (R, xa, ya, xb, yb, id, tone) => rod(R, xa, ya, xb, yb, 1.8, { id, tone }),
+  hang: (R, cx, y0, y1) => chain(R, cx, y0, y1),
+};
+
+/** Passarela de ferro: chapa xadrez com cantoneira rebitada e escoras finas */
+const ironSkin = (seed) => (x, y) => (fbm(x, y, 11, seed) > 0.56 ? 'ferrugem' : 'ferro');
+const iron = {
+  top(R, x0, x1, y, id) {
+    const skin = ironSkin(id);
+    R.area(x0 - 2, y, x1 + 2, y + 11, (x, yy) => {
+      const v = yy - y;
+      const u = x - x0 + 200;
+      const seam = u % 58 < 1;
+      if (v < 4) {
+        const stud = v === 1 && u % 6 < 2 ? 0.9 : 0;
+        return R.max(x, yy, 6.4 + stud - (seam ? 2 : 0) - (v === 3 ? 1 : 0), skin(x, yy), v ? 0.05 : 0.16);
+      }
+      const rivet = (v === 7 || v === 6) && u % 12 < 2 ? 1.4 : 0;
+      R.max(x, yy, 4 + rivet - (v === 10 ? 1 : 0) - (seam ? 1 : 0) + (fbm(x, yy, 9, id) - 0.5) * 0.8, skin(x, yy * 1.4), v === 4 ? -0.16 : -0.06);
+    });
+  },
+  post(R, cx, y0, y1, id) {
+    const skin = ironSkin(id + 3);
+    R.area(cx - 3, y0, cx + 4, y1, (x, y) => {
+      const u = Math.abs(x - cx);
+      const foot = y > y1 - 5;
+      if (u > (foot ? 3 : 2)) return;
+      R.max(x, y, 1.6 + (u > 1 ? 1.8 : 0.6) + (foot ? 1.4 : 0) + ((y - y0) % 30 < 3 ? 1 : 0), skin(x * 2, y), -0.03);
+    });
+  },
+  brace: (R, xa, ya, xb, yb, id, tone) => rod(R, xa, ya, xb, yb, 1.2, { mat: ironSkin(id), id, tone, grain: 0.4 }),
+  hang(R, cx, y0, y1, id) {
+    rod(R, cx, y0, cx, y1, 1.4, { mat: ironSkin(id), id, tone: 0, grain: 0.4 });
+    R.area(cx - 4, y1 - 9, cx + 5, y1, (x, y) => R.max(x, y, 4 - Math.abs(x - cx) * 0.3, ironSkin(id)(x, y), 0.03));
+  },
+};
+
+/** Tribuna de pedra: laje com moldura sobre colunetas */
+const stone = {
+  top(R, x0, x1, y, id) {
+    R.area(x0 - 4, y, x1 + 4, y + 12, (x, yy) => {
+      const v = yy - y;
+      const inset = v < 5 ? 0 : v < 9 ? 3 : 6;
+      const edge = Math.min(x - x0 + 4, x1 + 3 - x) - inset;
+      if (edge < 0) return;
+      const joint = (x - x0 + 200) % 44 < 1 ? 1.6 : 0;
+      const roll = v < 5 ? 6.6 - (v === 0 ? 1.2 : 0) : v < 9 ? 4.4 + Math.sin(((v - 5) / 4) * Math.PI) * 1.4 : 2.6;
+      R.max(x, yy, roll - joint + (fbm(x, yy, 8, id) - 0.5) * 1.3, 'pedraClara', v < 1 ? 0.1 : v < 5 ? 0.03 : -0.1);
+    });
+  },
+  post: (R, cx, y0, y1, id) => column(R, cx, y0 + 2, y1, 4, { h0: 1, seed: id + cx, drum: 60 }),
+  brace: null,
+  hang: (R, cx, y0, y1) => chain(R, cx, y0, y1),
+};
+
+/** Tábuas velhas amarradas com corda, penduradas por cordas em vez de correntes */
+const rope = {
+  ...wood,
+  top(R, x0, x1, y, id) {
+    wood.top(R, x0, x1, y, id);
+    for (let x = x0 + 9; x < x1; x += 30 + Math.floor(hash(x, id) * 14))
+      R.area(x - 3, y - 1, x + 4, y + 12, (px, py) =>
+        R.max(px, py, 9 - Math.abs(px - x) * 0.7 - (py % 3 === 0 ? 0.8 : 0), 'corda', py < y + 1 ? 0.06 : -0.03),
+      );
+  },
+  /** Corrimão das pontes compridas: dois postes e cordas que fazem barriga */
+  rail(R, x0, x1, y, id) {
+    if (x1 - x0 < 6 * T) return;
+    for (const cx of [x0 - 6, x1 + 5]) rod(R, cx, y - 32, cx, y + 4, 2.4, { h0: 3, id, grain: 1.2 });
+    const line = (x, high, low) => Math.round(y - high + Math.sin(((x - x0 + 6) / (x1 - x0 + 11)) * Math.PI) * low);
+    R.area(x0 - 6, y, x1 + 6, y + 1, (x) => {
+      for (const [high, low] of [
+        [29, 11],
+        [16, 5],
+      ])
+        for (let k = 0; k < 2; k++) R.max(x, line(x, high, low) + k, 4 - ((x + k * 2 + 900) % 4 < 1 ? 1 : 0), 'corda', -0.04);
+      if ((x - x0 + 600) % 30 < 1) for (let yy = line(x, 29, 11); yy < y; yy++) R.max(x, yy, 3, 'corda', -0.1);
+    });
+  },
+  hang(R, cx, y0, y1) {
+    R.area(cx - 2, y0, cx + 3, y1, (x, y) => {
+      const twist = (x - cx + y * 0.7 + 900) % 4;
+      if (Math.abs(x - cx) < 2) R.max(x, y, 3.4 - Math.abs(x - cx) * 0.8 - (twist < 1 ? 0.9 : 0), 'corda');
+    });
+  },
+};
+
+/** Ossos compridos deitados lado a lado, presos por tendões; seguram-se em costelas ou em cordões de carne */
+const bone = {
+  top(R, x0, x1, y, id) {
+    const [a, b] = [x0 - 5, x1 + 5];
+    const n = Math.max(1, Math.round((b - a) / 92));
+    const long = (b - a) / n;
+    R.area(a, y, b, y + 15, (x, yy) => {
+      const k = Math.min(n - 1, Math.floor((x - a) / long));
+      const end = Math.min(x + 0.5 - a - k * long, a + (k + 1) * long - x - 0.5);
+      // Pontas em dois nós, com um rego entre eles; o topo fica reto
+      const knob = smooth(17, 5, end);
+      const half = (4.4 + 2.8 * knob) * (end < 4 ? Math.sqrt(1 - ((4 - end) / 4.4) ** 2) : 1);
+      const mid = 4.4 + 1.6 * knob;
+      const q = (yy - y + 0.5 - mid) / half;
+      if (Math.abs(q) >= 1 && yy - y >= 1) return;
+      if (yy === y && end < 2) return;
+      const cleft = knob * (Math.abs(q - 0.1) < 0.2 ? 1.6 : 0);
+      const pit = fbm(x, yy, 6, id + 3) > 0.7 ? 0.9 : 0;
+      const grain = (noise(x * 0.12, yy * 1.3, 2, id + k) - 0.5) * 1.5;
+      R.max(
+        x,
+        yy,
+        4 + Math.sqrt(Math.max(0, 1 - q * q)) * half - cleft - pit + grain,
+        fbm(x, yy * 2, 16, id + k * 7) > 0.66 ? 'dentina' : 'osso',
+        yy === y ? 0.06 : -0.05 - 0.1 * Math.max(0, q),
+      );
+    });
+    for (let x = a + 20; x < b - 10; x += 34 + Math.floor(hash(x, id) * 16)) {
+      const drip = hash(x, id + 1) < 0.45 ? 4 + hash(x, id + 2) * 9 : 0;
+      R.area(x - 4, y - 1, x + 5, y + 12 + drip, (px, py) => {
+        const u = Math.abs(px - x);
+        const v = py - y - 11;
+        if (v > 0 && u > 2.4 * (1 - v / (drip + 1))) return;
+        R.max(px, py, 10.5 - u * 0.75 - (py % 4 === 0 ? 0.9 : 0), v > 0 || u > 3 ? 'gengiva' : 'tendao', py < y + 1 ? 0.05 : -0.04);
+      });
+    }
+  },
+  post(R, cx, y0, y1, id) {
+    const out = (id % 2 ? 1 : -1) * Math.min(12, (y1 - y0) * 0.14);
+    taper(R, bezier([cx, y0 - 2], [cx + out, y0 + (y1 - y0) * 0.35], [cx + out * 1.2, y0 + (y1 - y0) * 0.75], [cx + out * 0.4, y1 + 2]), 3.8, 2.8, {
+      h0: 1.4,
+      mat: 'ossada',
+      seed: id,
+      tone: 0.02,
+    });
+  },
+  brace: null,
+  hang(R, cx, y0, y1, id) {
+    const bow = (hash(cx, id) - 0.5) * 12;
+    taper(R, bezier([cx, y0 - 3], [cx + bow, y0 + (y1 - y0) * 0.4], [cx + bow, y0 + (y1 - y0) * 0.7], [cx, y1 + 5]), 0, 0, {
+      h0: 2,
+      seed: cx,
+      mat: (t, u) => (Math.abs(u) > 0.55 ? 'gengiva' : 'tendao'),
+      radius: (t) => 1.7 + 4.5 * Math.abs(t - 0.5) ** 3 * 8 * 0.6,
+    });
+  },
+};
+
+const DECKS = { wood, iron, stone, rope, bone };
+
+export function scaffold(planks, frame, plan, look) {
+  plan.beams.forEach(([tx, ty, n], k) => {
+    const [x0, x1, y] = [tx * T, (tx + n) * T, ty * T];
+    const id = k * 13 + 5;
+    const deck = DECKS[(typeof look.deck === 'function' ? look.deck(tx, ty) : look.deck) ?? 'wood'];
+    deck.top(planks, x0, x1, y, id);
+    deck.rail?.(frame, x0, x1, y, id);
+    const [left, right] = [plan.standBelow(x0 + 14, y + 40), plan.standBelow(x1 - 14, y + 40)];
+    // Entre duas paredes (poço, vão no piso): encaixada nelas, sem pés nem correntes
+    if (plan.rock(tx - 1, ty) && plan.rock(tx + n, ty)) return;
+    if (Math.max(left, right) - y > LEGS_UP_TO) {
+      for (const cx of [x0 + 10, x1 - 11]) deck.hang(frame, cx, plan.ceilingAbove(cx, y - 4), y + 2, id);
+      return;
+    }
+    deck.post(frame, x0 + 12, y + 8, left, id);
+    deck.post(frame, x1 - 13, y + 8, right, id + 1);
+    if (!deck.brace) return;
+    for (let yy = y + 14; yy + 40 < Math.min(left, right); yy += 84) {
+      const foot = Math.min(yy + 74, Math.min(left, right) - 6);
+      deck.brace(frame, x0 + 12, yy, x1 - 13, foot, id + yy, -0.12);
+      deck.brace(frame, x1 - 13, yy, x0 + 12, foot, id + yy + 3, -0.16);
+    }
+  });
+}

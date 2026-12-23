@@ -3,14 +3,14 @@
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { arch, ogive, skull } from './architecture.mjs';
 
-/** Friso de arquinhos embaixo de uma cornija */
-export function arcade(R, x0, x1, y, step = 26) {
+/** Friso de arquinhos embaixo de uma cornija; `rise` = altura da ponta (igual à meia largura, 10, fica redondo) */
+export function arcade(R, x0, x1, y, step = 26, rise = 12) {
   const n = Math.floor((x1 - x0) / step);
   const off = x0 + (x1 - x0 - n * step) / 2;
   for (let k = 0; k < n; k++) {
     const cx = off + step * (k + 0.5);
     const half = step / 2 - 3;
-    const gap = ogive(cx, y + 15, half, 12);
+    const gap = ogive(cx, y + 15, half, rise);
     R.area(cx - step / 2, y, cx + step / 2, y + 30, (x, yy) => {
       const q = gap(x + 0.5, yy + 0.5);
       if (yy > y + 15 && q < 0) {
@@ -214,6 +214,24 @@ export function web(R, x, y, r, sx, sy, seed = 1) {
       thread(on(a, f), sag);
       thread(sag, on(b, f));
     }
+}
+
+/** Porta por onde se chegou: duas folhas de madeira e ferro, fechadas */
+export function shutDoor(R, cx, half, spring, rise, bottom, { seed = 1 } = {}) {
+  if (!R.touches(cx - half - 20, spring - rise - 24, cx + half + 20, bottom)) return;
+  const gap = arch(R, cx, spring, half, rise, bottom, { seed, band: 13, h0: 3 });
+  const tall = bottom - spring + rise;
+  R.area(cx - half - 1, spring - rise - 1, cx + half + 2, bottom, (x, y) => {
+    if (gap(x + 0.5, y + 0.5) <= 0) return;
+    const u = Math.abs(x + 0.5 - cx);
+    const strap = [0.3, 0.6, 0.9].some((k) => Math.abs(y - (bottom - tall + tall * k)) < 2.6);
+    const plank = u % 7;
+    const nail = strap && plank > 2 && plank < 4 && y % 2 === 0;
+    const ring = Math.abs(Math.hypot(u - 7, y - bottom + tall * 0.42) - 3.6) < 1;
+    if (u < 0.9) return R.set(x, y, -1, 'breu');
+    const h = 2 + (strap ? 1.8 : (noise(x * 1.4, y * 0.14, 2, seed) - 0.5) * 1.3) + (nail ? 1.2 : 0) + (ring ? 2.6 : 0) - (plank < 1 && !strap ? 1.6 : 0);
+    R.set(x, y, h, strap || ring ? 'ferro' : fbm(x, y * 0.3, 16, seed) > 0.6 ? 'madeira2' : 'madeira', -0.03);
+  });
 }
 
 /** Porta de saída: arco de pedra com um crânio na ponta, folha de madeira e ferro aberta e uma escada que desce no escuro */

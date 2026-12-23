@@ -1,6 +1,6 @@
 // Verificador de alcance dos mapas gerados (pnpm check:maps): simula a física do jogador (pulo, pulo duplo, jump
 // pads, descer de viga) e segue a progressão (chaves, alavancas, runas, paredes rachadas, armas, pulo duplo; na
-// campanha o que se pega numa fase vale nas seguintes). Acusa: saída inalcançável, itens/segredos/armas/checkpoints
+// campanha o que as fases anteriores dão já vem junto, então dá para verificar uma só). Acusa: saída inalcançável, itens/segredos/armas/checkpoints
 // fora de alcance, portão que nunca abre, lugar de onde não se chega à saída (preso) e queda para fora do mapa.
 // Uso: pnpm check:maps [mapa ...] [--pulo=0.97]   (--pulo: fração do pulo real, para achar saltos no limite)
 // A física vem de src/config.ts (PLAYER, GRAVITY, TILE_SIZE). Mapas do PvP rodam com pulo duplo e explosivos.
@@ -387,21 +387,28 @@ function check(map, carry) {
   return { out, st, log, nodes: res.nodes.size };
 }
 
+/** O que o jogador já tem ao chegar a uma fase: tudo o que as anteriores dão (no Ato 2 as armas recomeçam; as habilidades ficam) */
+function earned(key) {
+  if (!CAMPAIGN.includes(key)) return { dj: true, dash: false, weapons: ['pistol', 'mg', 'grenade', 'rocket'] };
+  const gear = { dj: false, dash: false, weapons: ['pistol'] };
+  for (const room of CAMPAIGN.slice(0, CAMPAIGN.indexOf(key) + 1)) {
+    if (room === ACT2[0]) gear.weapons = ['saw'];
+    if (room === key) break;
+    for (const { type, id } of load(room).objs) {
+      if (type === 'weapon' && !gear.weapons.includes(id)) gear.weapons.push(id);
+      if (type === 'powerup' && id === 'doubleJump') gear.dj = true;
+      if (type === 'powerup' && id === 'dash') gear.dash = true;
+    }
+  }
+  return gear;
+}
+
 const keys = ONLY.length ? ONLY : [...CAMPAIGN, ...ARENAS];
 let problems = 0;
 if (JUMP_SCALE !== 1) console.log(`pulo a ${Math.round(JUMP_SCALE * 100)}% do real`);
-let carry = { dj: false, weapons: ['pistol'] };
 for (const key of keys) {
   const map = load(key);
-  const isCampaign = CAMPAIGN.includes(key);
-  // entrada no Ato 2: perde as armas (as habilidades ficam)
-  if (ACT2[0] === key) carry = { ...carry, weapons: ['saw'] };
-  // fase do Ato 2 verificada sozinha: já tem o pulo duplo, a investida (do porto) e as Bolhas Abissais (dos canais)
-  if (ONLY.length && ACT2.indexOf(key) > 0 && !ONLY.includes(ACT2[ACT2.indexOf(key) - 1])) {
-    carry = { dj: true, dash: true, weapons: [...new Set([...carry.weapons, 'saw', ...(ACT2.indexOf(key) > 1 ? ['grenade'] : [])])] };
-  }
-  if (ONLY.length && ACT2[0] === key) carry = { ...carry, dj: true };
-  const c = isCampaign ? carry : { dj: true, weapons: ['pistol', 'mg', 'grenade', 'rocket'] };
+  const c = earned(key);
   const t0 = Date.now();
   const r = check(map, c);
   console.log(`\n== ${key} (${r.nodes} nós, ${Date.now() - t0} ms; pulo duplo ${c.dj ? "sim" : "não"}${c.dash ? ", investida" : ""}, armas ${[...c.weapons].join('/')})`);
@@ -409,7 +416,6 @@ for (const key of keys) {
   for (const l of r.out) console.log('  ! ' + l);
   if (!r.out.length) console.log('  ok');
   problems += r.out.length;
-  if (isCampaign) carry = { dj: r.st.dj, dash: r.st.dash, weapons: [...r.st.weapons] };
 }
 if (problems) {
   console.log(`\n${problems} problema(s)`);

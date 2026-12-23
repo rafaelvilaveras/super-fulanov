@@ -3,6 +3,11 @@
 import { develop } from '../develop.mjs';
 import { model, noise3, render, rotM } from '../sculpt.mjs';
 import { hash as H } from './noise.mjs';
+import { CAVE_PROPS } from './props-cave.mjs';
+import { CHURCH_PROPS } from './props-church.mjs';
+import { FLESH_PROPS } from './props-flesh.mjs';
+import { GRAVE_PROPS } from './props-grave.mjs';
+import { IRON_PROPS } from './props-iron.mjs';
 
 const FLAME = 0xffc860;
 /** Pavio aceso: três pontos de luz em cima da vela */
@@ -413,10 +418,12 @@ function plinth() {
   return { w: 52, h: 16, ox: cx, oy: y1 + 1, m };
 }
 
-const PROPS = { tomb, statue, candles, altar, chandelier, brazier, rubble, bones, urn, cage, torch, drum, pew, plinth };
+const PROPS = { tomb, statue, candles, altar, chandelier, brazier, rubble, bones, urn, cage, torch, drum, pew, plinth, ...IRON_PROPS, ...CAVE_PROPS, ...GRAVE_PROPS, ...CHURCH_PROPS, ...FLESH_PROPS };
+const BIG = 40000;
 /** Objeto pronto, com as cores dos materiais: { w, h, ox, oy, fire, color, normal, glow } */
 export function prop(name, args, mats) {
   const { m, ...frame } = PROPS[name](...args);
-  const buffer = render(m, frame.w, frame.h, { ss: 2, aoDist: 5, shadowLen: 26 });
+  const ss = frame.w * frame.h > BIG ? 1 : 2; // os muito grandes têm detalhe de sobra com uma amostra por pixel
+  const buffer = render(m, frame.w, frame.h, { ss, aoDist: 5, shadowLen: 26 });
   return { ...frame, ...develop(buffer, mats, { rim: null, outline: 'nenhum', amb: 0.44, key: 0.42, base: 0.1 }) };
 }

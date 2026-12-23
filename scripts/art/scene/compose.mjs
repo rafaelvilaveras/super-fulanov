@@ -1,8 +1,14 @@
 // Monta uma janela da fase, do fundo para a frente: parede, enfeites, objetos, andaimes, rocha e piso. A fase (ex.:
 // cripta.mjs) diz o que vai em cada lugar; aqui fica a ordem e a sombra que as coisas fazem na parede.
 import { PLANE } from '../normals.mjs';
+import { GID } from '../tileset.mjs';
 import { Canvas } from './canvas.mjs';
-import { rock, scaffold, slabs, weather } from './layers.mjs';
+import { scaffold } from './decks.mjs';
+import { BEAT, EYE_FRAMES, eyeball, heart } from './flesh.mjs';
+import { lattice } from './ironwork.mjs';
+import { rock, slabs, weather } from './layers.mjs';
+import { glowMask, PATCHES, patchBox } from './patches.mjs';
+import { TILE } from './plan.mjs';
 import { prop } from './props.mjs';
 import { Relief, reveal } from './relief.mjs';
 
@@ -15,7 +21,7 @@ const WOOD_SHADOW = [5, 5];
 const SHADOW_BLUR = 3;
 
 /** Até onde um objeto vai a partir do ponto de apoio */
-const PROP_REACH = 140;
+const PROP_REACH = 200;
 
 const ready = new Map();
 /** Objeto esculpido, guardado para as próximas vezes que aparecer */
@@ -65,7 +71,7 @@ export function paintWindow(scene, plan, win) {
   const near = ([, , x, y]) => x + PROP_REACH > win.x && x - PROP_REACH < win.x + win.w && y + PROP_REACH > win.y && y - PROP_REACH < win.y + win.h;
   const [back, front] = [scene.back.filter(near), scene.front.filter(near)];
   const [planks, frame] = [relief(), relief()];
-  scaffold(planks, frame, plan);
+  scaffold(planks, frame, plan, look);
 
   // Sombra na parede de tudo que fica na frente dela
   const shadow = new ShadowMask(win);
@@ -89,6 +95,7 @@ export function paintWindow(scene, plan, win) {
   canvas.paint(reveal(frame, mats.rock), PLANE.mid);
   paintRock(canvas, look, plan, fields);
   stamp(front, PLANE.ground);
+  layer((R) => lattice(R, plan, GID.GRATE, TILE), mats.rock, PLANE.ground);
   canvas.paint(reveal(planks, mats.rock), PLANE.ground);
   return canvas;
 }
@@ -98,6 +105,43 @@ function paintRock(canvas, look, plan, fields) {
   rock(R, look, fields);
   slabs(R, look, plan);
   canvas.paint(reveal(R, look.mats.rock, ROCK_TONE), PLANE.ground);
+}
+
+/** Folga em volta de um remendo: o alcance das sombras do relevo */
+const PATCH_PAD = 26;
+/** Parede que se quebra (Plan.patches), pronta: { x, y, w, h, color, normal, cells, glow (o brilho das fendas ou null) } */
+export function paintPatch({ look }, { kind, cells }) {
+  const { paint, glow } = PATCHES[kind];
+  const box = patchBox(cells);
+  const win = { x: box.x - PATCH_PAD, y: box.y - PATCH_PAD, w: box.w + PATCH_PAD * 2, h: box.h + PATCH_PAD * 2 };
+  const canvas = new Canvas(win);
+  const R = new Relief(win);
+  paint(R, look, cells);
+  canvas.paint(reveal(R, look.mats.rock, ROCK_TONE), PLANE.ground);
+  return { ...box, ...canvas.cut(box), cells, glow: glow ? glowMask(R, glow, box) : null };
+}
+
+/** Partes vivas do cenário: os quadros, o tamanho (meia largura e meia altura em raios) e como se pinta cada um */
+const LIVING = {
+  eye: { frames: EYE_FRAMES, reach: [1.1, 1.1], draw: (R, x, y, r, frame) => eyeball(R, x, y, r, { ...frame, seed: r }) },
+  heart: { frames: BEAT, reach: [1.2, 1.5], draw: (R, x, y, r, beat) => heart(R, x, y, r, beat, 2) },
+};
+/** Folha horizontal com todos os quadros: { w, h (da folha), kind, frame: [largura, altura], color, normal } */
+export function paintLiving({ look }, kind, r) {
+  const { frames, reach, draw } = LIVING[kind];
+  const [w, h] = reach.map((k) => Math.ceil(r * k + 2) * 2);
+  const sheet = { kind, frame: [w, h], w: w * frames.length, h, color: new Uint32Array(w * frames.length * h), normal: new Uint32Array(w * frames.length * h) };
+  frames.forEach((frame, i) => {
+    const win = { x: 0, y: 0, w: w + PATCH_PAD * 2, h: h + PATCH_PAD * 2 };
+    const canvas = new Canvas(win);
+    const R = new Relief(win);
+    draw(R, win.w / 2, win.h / 2, r, frame);
+    canvas.paint(reveal(R, look.mats.rock, ROCK_TONE), PLANE.mid);
+    const cut = canvas.cut({ x: PATCH_PAD, y: PATCH_PAD, w, h });
+    for (let y = 0; y < h; y++)
+      for (const part of ['color', 'normal']) sheet[part].set(cut[part].subarray(y * w, (y + 1) * w), y * sheet.w + i * w);
+  });
+  return sheet;
 }
 
 /** Até onde a rocha em volta de uma câmara muda de cor quando ela é tapada */

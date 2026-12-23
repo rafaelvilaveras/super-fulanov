@@ -1,7 +1,8 @@
-// Camadas que saem direto da planta: a rocha com o piso de lajes, os andaimes no lugar das vigas e os espinhos; e o
-// acabamento da parede do fundo (sombra de contato, água escorrida).
+// Camadas que saem direto da planta: a rocha com o piso de lajes; e o acabamento da parede do fundo (sombra de contato,
+// água escorrida).
+import { caveRock, earthFloor } from './cavern.mjs';
+import { fleshFloor, fleshRock } from './flesh.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
-import { chain } from './ornaments.mjs';
 import { masonry, stoneFace } from './relief.mjs';
 import { TILE as T } from './plan.mjs';
 
@@ -33,8 +34,17 @@ const SLAB = 11;
 const FLAT = 46;
 const DEEP = 92;
 
-/** Rocha: alvenaria grossa que some no breu, com um piso de lajes onde se pisa */
-export function rock(R, look, { w, inside, top, bottom }) {
+/**
+ * Rocha: alvenaria grossa que some no breu, com um piso de lajes onde se pisa (ou pedra bruta, nas cavernas); por cima, a
+ * carne que já tomou conta (`look.flesh`, de flesh.mjs)
+ */
+export function rock(R, look, fields) {
+  if (look.natural) caveRock(R, look, fields);
+  else stoneRock(R, look, fields);
+  if (look.flesh) fleshRock(R, look.flesh, fields, look.seed);
+}
+function stoneRock(R, look, fields) {
+  const { w, inside, top, bottom, pool } = fields;
   const { moss = 0, seed } = look;
   const stones = masonry(101 + seed, look.rockStones);
   const { win } = R;
@@ -44,7 +54,8 @@ export function rock(R, look, { w, inside, top, bottom }) {
     const under = top[y * w + x];
     // Borda gasta nos lados e no teto; o topo fica reto, porque é onde se pisa
     if (under > d + 0.5 && under > SLAB && d < (fbm(x, y, 7, 5) - 0.42) * 7) return;
-    if (under < SLAB) return R.set(x, y, 0, 'pedraClara');
+    const paved = under < SLAB + 8 && !pool(x, y - under - 1);
+    if (paved && under < SLAB) return R.set(x, y, 0, 'pedraClara');
     if (d > DEEP) return R.set(x, y, 0, 'pedra', -0.67);
     const b = stones(x, y, y + bottom[y * w + x]);
     let h = 3 + stoneFace(b, x, y, 101, 1.3 * (1 - 0.75 * smooth(14, 80, d))) * 1.15 - 3.2 * (1 - smooth(0, 5, d));
@@ -55,29 +66,56 @@ export function rock(R, look, { w, inside, top, bottom }) {
       h += 0.8;
     }
     const dark = -0.17 * smooth(9, 34, d) - 0.5 * smooth(20, DEEP, d);
-    const underSlab = under < SLAB + 8 ? -0.22 * (1 - (under - SLAB) / 8) : 0;
+    const underSlab = paved ? -0.22 * (1 - (under - SLAB) / 8) : 0;
     R.set(x, y, h * (1 - smooth(FLAT - 14, FLAT, d)), mat, dark + (hash(b.id, 10, 101) - 0.5) * 0.12 + underSlab);
   });
 }
 
-/** Lajes do piso: uma por uma, de larguras diferentes; passam 3 px da quina */
+/**
+ * Piso onde se pisa: lajes de larguras diferentes ou, com `paving.iron`, chapas de ferro. Nas cavernas e nos trechos
+ * `look.earth` ([coluna, linha, até a coluna, até a linha]) é terra com capim. Passa 3 px da quina.
+ */
 export function slabs(R, look, plan) {
-  const { moss = 0 } = look;
-  const floor = (tx, ty) => plan.rock(tx, ty) && !plan.rock(tx, ty - 1);
-  for (let ty = 1; ty < plan.th; ty++)
-    for (let tx = 0; tx < plan.tw; tx++) {
-      if (!floor(tx, ty) || floor(tx - 1, ty)) continue;
-      let last = tx;
-      while (floor(last + 1, ty)) last++;
-      const x0 = tx * T - (plan.rock(tx - 1, ty) ? 0 : 3);
-      const x1 = (last + 1) * T + (plan.rock(last + 1, ty) ? 0 : 3);
-      if (R.touches(x0, ty * T - 1, x1, ty * T + 30)) slabRow(R, x0, x1, ty * T, tx * 977 + ty * 31, moss, hash(tx, ty));
-    }
+  const earthy = (tx, ty) => Boolean(look.natural || look.earth?.some(([x0, y0, x1, y1]) => tx >= x0 && tx < x1 && ty >= y0 && ty < y1));
+  const paved = look.paving?.iron ? plateRow : slabRow;
+  for (const { x0, x1, y0, tx, ty, kind } of plan.floors(3, earthy)) {
+    if (!R.touches(x0, y0 - 9, x1, y0 + 30)) continue;
+    if (kind) earthFloor(R, x0, x1, y0, look);
+    else paved(R, x0, x1, y0, tx * 977 + ty * 31, look);
+    if (look.flesh) fleshFloor(R, x0, x1, y0, look.flesh, look.seed);
+  }
 }
-function slabRow(R, x0, x1, y0, seed, moss) {
+/** Chapas xadrez aparafusadas: o topo tem relevo contra escorregão; a face, cantoneira e parafusos */
+function plateRow(R, x0, x1, y0, seed, { paving: { min = 56, vary = 24 } }) {
   let [x, k] = [x0, 0];
   while (x < x1) {
-    let w = Math.round(26 + hash(seed, k, 3) * 40);
+    let w = Math.round(min + hash(seed, k, 3) * vary);
+    if (x1 - x - w < min * 0.6) w = x1 - x;
+    const id = seed + k * 7;
+    const from = x;
+    const loose = hash(id, 1) < 0.16 ? 1 : 0; // solta, um pouco afundada
+    const worn = 0.6 - hash(id, 2) * 0.12;
+    R.area(from, y0, from + w, y0 + SLAB + 3, (xx, yy) => {
+      const [u, v] = [xx - from, yy - y0 - loose];
+      const edge = Math.min(u, w - 1 - u);
+      if (v < 0) return;
+      const mat = fbm(xx, yy * 1.5, 13, id) > worn || (edge < 4 && fbm(xx, yy, 5, id + 1) > 0.5) ? 'ferrugem' : 'ferro';
+      if (v < 4) {
+        const tread = v > 0 && v < 3 && (u + (v - 1) * 3) % 6 < 2 ? 0.9 : 0;
+        return R.set(xx, yy, 5.8 + v * 0.3 + tread - (edge < 1 ? 2.6 : 0), mat, 0.2 - v * 0.05);
+      }
+      const bolt = v > 5 && v < 9 && Math.abs(edge - 5) < 1.6 ? 1.7 : 0;
+      const flange = v > 10 ? 1.6 : 0;
+      R.set(xx, yy, 4.2 + bolt + flange - (edge < 1 ? 2.4 : 0) - (v === SLAB + 2 ? 1.4 : 0) + (fbm(xx, yy, 8, id) - 0.5), mat, (v === 4 ? -0.18 : -0.05) + (hash(id, 4) - 0.5) * 0.1);
+    });
+    x += w;
+    k++;
+  }
+}
+function slabRow(R, x0, x1, y0, seed, { moss = 0, paving: { min = 26, vary = 40, strap = 0 } = {} }) {
+  let [x, k] = [x0, 0];
+  while (x < x1) {
+    let w = Math.round(min + hash(seed, k, 3) * vary);
     if (x1 - x - w < 18) w = x1 - x;
     const id = seed + k * 7;
     const sunk = hash(id, 1) < 0.2 ? 1 : 0;
@@ -99,6 +137,12 @@ function slabRow(R, x0, x1, y0, seed, moss) {
       const mossy = moss && fbm(xx, y, 24, 77) + moss * 0.9 > 0.78 && v >= (hash(xx, 3) < 0.4 ? 0 : 1);
       R.set(xx, yy, h + (xx - from) * tilt, mossy ? 'musgo' : 'pedraClara', tone + (v < 3 ? 0.13 : 0.02) - (v >= thick - 1 ? 0.16 : 0));
     });
+    if (strap && k % strap === 1)
+      R.area(from, y0 + 1, from + 7, y0 + thick, (xx, yy) => {
+        const [u, y] = [xx - from, yy - y0];
+        const rivet = Math.abs(u - 3) < 1 && (y === 3 || y === thick - 3) ? 1.5 : 0;
+        R.set(xx, yy, 7.4 + rivet - (u === 0 || u === 6 ? 1 : 0), fbm(xx, y, 6, id) > 0.52 ? 'ferrugem' : 'ferro', y < 3 ? 0.12 : 0);
+      });
     x += w;
     k++;
   }
@@ -109,79 +153,4 @@ function slabRow(R, x0, x1, y0, seed, moss) {
       const n = Math.floor(hash(xx, y0 / T, 79) ** 2 * 13);
       for (let j = 0; j < n; j++) R.max(xx, y0 + 9 + j, 9 - (j % 3) * 0.3, 'musgo', -j * 0.02);
     });
-}
-
-/**
- * Andaimes no lugar das vigas: tábuas (`planks`, na frente) e o que as segura (`frame`, atrás): pés com travessas até o
- * chão (ou a viga de baixo) ou, quando ele está longe, correntes do teto.
- */
-const LEGS_UP_TO = 7.5 * T;
-export function scaffold(planks, frame, plan) {
-  const board = (x0, y0, length, thick, id, h0, tone) =>
-    planks.area(x0, y0, x0 + length, y0 + thick, (X, Y) => {
-      const [x, y] = [X - x0, Y - y0];
-      if (Math.min(x, length - 1 - x) < 2 && hash(x + id * 7, y, id) < 0.45) return; // ponta lascada
-      const nail = (x === 4 || x === length - 5) && y === Math.floor(thick / 2);
-      const grain = (noise(x * 0.16, y * 1.5 + id * 9, 2, id) - 0.5) * 1.5;
-      const mat = nail ? 'ferro' : fbm(x + id * 40, y * 3, 18, id) > 0.62 ? 'madeira2' : 'madeira';
-      planks.max(
-        X,
-        Y,
-        h0 + Math.sin(((y + 0.5) / thick) * Math.PI) * 1.5 + grain + (nail ? 2 : 0),
-        mat,
-        tone + (hash(id, 3) - 0.5) * 0.14 + (y ? 0 : 0.1),
-      );
-    });
-  /** Fileira de tábuas entre x0 e x1 */
-  const boards = (x0, x1, min, y, thick, vary, id, h0, tone) => {
-    for (let x = x0, i = 0; x < x1; i++) {
-      const length = Math.min(x1 - x, Math.round(min + hash(id, i, vary) * (min + 4)));
-      board(x, y, length, thick, id * 10 + (vary - 1) * 100 + i, h0, tone);
-      x += length + 1;
-    }
-  };
-  const post = (cx, y0, y1, id) => {
-    const r = 3;
-    frame.area(cx - r, y0, cx + r + 1, y1, (x, y) => {
-      const u = (x - cx) / (r + 0.5);
-      frame.max(x, y, 1 + Math.sqrt(1 - u * u) * r + (noise((x - cx) * 1.4 + id, y * 0.14, 2, id) - 0.5) * 1.4, 'madeira2', -0.05);
-    });
-  };
-  const brace = (xa, ya, xb, yb, id, tone) => {
-    const r = 1.8;
-    const length = Math.hypot(xb - xa, yb - ya);
-    const [ux, uy] = [(xb - xa) / length, (yb - ya) / length];
-    frame.area(Math.min(xa, xb) - 3, Math.min(ya, yb) - 3, Math.max(xa, xb) + 4, Math.max(ya, yb) + 4, (x, y) => {
-      const p = (x - xa) * ux + (y - ya) * uy;
-      const q = (y - ya) * ux - (x - xa) * uy;
-      if (p < 0 || p > length || Math.abs(q) > r) return;
-      frame.max(
-        x,
-        y,
-        1.4 + Math.sqrt(Math.max(0, 1 - (q / (r + 0.4)) ** 2)) * r + (noise(p * 0.14, q * 1.4 + id, 2, id) - 0.5) * 1.3,
-        'madeira2',
-        tone,
-      );
-    });
-  };
-  plan.beams.forEach(([tx, ty, n], k) => {
-    const [x0, x1, y] = [tx * T, (tx + n) * T, ty * T];
-    const id = k * 13 + 5;
-    boards(x0 - 3, x1 + 3, 40, y, 6, 1, id, 6, 0.05);
-    boards(x0 + 2, x1 - 2, 50, y + 6, 5, 2, id, 3.4, -0.14);
-    const [left, right] = [plan.standBelow(x0 + 14, y + 40), plan.standBelow(x1 - 14, y + 40)];
-    // Entre duas paredes (poço, vão no piso): encaixada nelas, sem pés nem correntes
-    if (plan.rock(tx - 1, ty) && plan.rock(tx + n, ty)) return;
-    if (Math.max(left, right) - y > LEGS_UP_TO) {
-      for (const cx of [x0 + 10, x1 - 11]) chain(frame, cx, plan.ceilingAbove(cx, y - 4), y + 2);
-      return;
-    }
-    post(x0 + 12, y + 8, left, id);
-    post(x1 - 13, y + 8, right, id + 1);
-    for (let yy = y + 14; yy + 40 < Math.min(left, right); yy += 84) {
-      const foot = Math.min(yy + 74, Math.min(left, right) - 6);
-      brace(x0 + 12, yy, x1 - 13, foot, id + yy, -0.12);
-      brace(x1 - 13, yy, x0 + 12, foot, id + yy + 3, -0.16);
-    }
-  });
 }

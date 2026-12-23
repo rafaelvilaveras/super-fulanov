@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
-import { FITTINGS } from '../art/scenes';
+import { FITTINGS, LAVA } from '../art/scenes';
 import { weaponTexture } from '../art/sprites';
 import type { Hit, Target } from '../combat/types';
 import { TILE, tileFrame, tileSheet, torchAnim } from '../data/tiles';
 import type { WeaponId } from '../data/weapons';
 import { play } from '../systems/Audio';
+import type { Fx } from '../systems/Fx';
 import { GLOW_DEPTH, LIGHT_DEPTH, lightingOf } from '../systems/Lighting';
 import type { Area } from '../systems/Rooms';
 import { Floating } from './Floating';
@@ -21,8 +22,13 @@ export const KEY_COLORS: Record<string, { tint: number; name: string }> = {
 };
 
 /** Destaque de "atire/acione aqui" (alavancas, olhos rúnicos, paredes rachadas): vermelho que pulsa por cima da escuridão */
-export const TARGET_RED = 0xff2a2a;
+const TARGET_RED = 0xff2a2a;
 const TARGET_PULSE_MS = 450;
+/** Faz pulsar em vermelho, por cima da escuridão, entre as opacidades `high` e `low` */
+export function pulseRed(scene: Phaser.Scene, targets: Phaser.GameObjects.Image[], high: number, low: number) {
+  for (const t of targets) t.setTint(TARGET_RED).setAlpha(high).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets, alpha: low, duration: TARGET_PULSE_MS, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+}
 
 /** Brilho vermelho pulsante centrado em (x, y); `scale` = tamanho do brilho (textura 'glow' de 128 px) */
 export function addTargetGlow(scene: Phaser.Scene, x: number, y: number, scale: number) {
@@ -295,24 +301,30 @@ export function addSpikes(scene: Phaser.Scene, tile: Phaser.Tilemaps.Tile, act: 
   return spikes;
 }
 
-/** Lava: superfície que borbulha, brilho quente por cima da escuridão e luz ao longo dela */
-export function addLava(scene: Phaser.Scene, area: Area) {
-  const { x, y, w, h } = area;
-  scene.add.rectangle(x, y, w, h, 0xb22814).setOrigin(0).setDepth(-4);
-  const surface = scene.add.rectangle(x, y, w, 6, 0xffb13b).setOrigin(0).setDepth(-4);
-  scene.tweens.add({ targets: surface, alpha: 0.6, duration: 400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+/** Na frente dos personagens: quem cai afunda */
+const POOL_DEPTH = 6;
+/** Uma luz a cada tantos px de lava ou ácido, com este raio */
+const POOL_LIGHT = { every: 96, r: 105 };
+/** Líquidos que matam (textura e animação com o mesmo nome): a luz de cada um e o que sobe dele */
+const POOLS = {
+  lava: { light: [1.35, 0.52, 0.16], sparks: 'fire' },
+  acid: { light: [0.62, 1.1, 0.22], sparks: 'acid' },
+} as const;
+export type PoolKind = keyof typeof POOLS;
+export const isPool = (kind: string): kind is PoolKind => kind in POOLS;
+
+/** Lava ou ácido: a folha se repete na horizontal, com a luz e as faíscas (ou os vapores) que sobem dela */
+export function addPool(scene: Phaser.Scene, fx: Fx, kind: PoolKind, { x, y, w, h }: Area) {
+  const { light: color, sparks } = POOLS[kind];
   const light = lightingOf(scene);
-  for (let lx = x + 32; lx < x + w; lx += 64) {
-    const glow = scene.add
-      .image(lx, y, 'glow')
-      .setTint(0xff6a20)
-      .setAlpha(0.3)
-      .setScale(1.2, 0.6)
-      .setDepth(GLOW_DEPTH)
-      .setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: glow, alpha: 0.18, duration: 300 + Math.random() * 300, yoyo: true, repeat: -1 });
-    light?.add(lx, y, 90);
+  for (let at = 0; at < w; at += LAVA.w) {
+    const slab = scene.add.sprite(x + at, y - LAVA.surface, kind).setOrigin(0).setDepth(POOL_DEPTH).play(`${kind}-flow`);
+    slab.setCrop(0, 0, Math.min(LAVA.w, w - at), Math.min(LAVA.h, h + LAVA.surface));
+    light?.shine?.(slab);
   }
+  const n = Math.max(1, Math.round(w / POOL_LIGHT.every));
+  for (let i = 0; i < n; i++) light?.add(x + ((i + 0.5) * w) / n, y - 6, POOL_LIGHT.r, [...color]);
+  fx.embers({ x, y, w }, sparks);
 }
 
 /** Plataforma de salto: base com setas e um brilho que pulsa */

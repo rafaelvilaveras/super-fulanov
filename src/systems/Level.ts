@@ -6,7 +6,7 @@ import { weaponPhase, WEAPON_PHASE } from '../data/campaign';
 import { actOf } from '../data/rooms';
 import { weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { applyWeaponLevels } from './State';
-import { addCrackedGlow, addLava, addSecretVeil, addSpikes, addTorch, FAKE_WALL_DEPTH, Gate, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
+import { addCrackedGlow, addPool, addSecretVeil, addSpikes, addTorch, FAKE_WALL_DEPTH, Gate, isPool, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
 import { TOAST } from '../scenes/UIScene';
 import { play } from './Audio';
@@ -23,13 +23,20 @@ export interface LevelHooks {
   bossStart(arena: Area): void;
   /** Alavanca/olho rúnico abriu algo em (x, y): mostrar o lugar e chamar `open` quando a câmera chegar */
   reveal(x: number, y: number, open: () => void): void;
-  /** Fase com cenário desenhado: a rocha que tapa os segredos é dele */
+  /** Fase com cenário desenhado: são dele a rocha que tapa os segredos, as paredes falsas e as que se quebram */
   scenery?: {
     /** Segredo em `at` ("x,y") achado agora (ou antes: `instant`) */
     unveil(at: string, instant?: boolean): void;
-    /** Uma parede caiu */
-    rockChanged(): void;
+    /** Paredes que caíram (agora ou num save): blocos "x,y" em tiles */
+    crumble(cells: string[]): void;
   };
+}
+
+/** Tiles cobertos por uma área em px */
+function tilesIn({ x, y, w, h }: Area) {
+  const tiles: [number, number][] = [];
+  for (let ty = Math.floor(y / TS); ty < Math.ceil((y + h) / TS); ty++) for (let tx = Math.floor(x / TS); tx < Math.ceil((x + w) / TS); tx++) tiles.push([tx, ty]);
+  return tiles;
 }
 
 /** Espinhos: o dano cresce a cada golpe seguido (10, 20, 30...); sair deles por um tempo zera a conta */
@@ -92,8 +99,8 @@ export class Level {
   markTaken(id: string) {
     if (!this.isTaken(id)) this.state.taken.push(id);
   }
-  /** Paredes de coral de pé: área, tiles e desenhos (a investida quebra) */
-  private corals: { area: Area; images: Phaser.GameObjects.Image[] }[] = [];
+  /** Paredes de coral de pé (a investida quebra): área, blocos e, sem cenário desenhado, o desenho deles */
+  private corals: { area: Area; tiles: [number, number][]; images: Phaser.GameObjects.Image[] }[] = [];
   private water!: Water;
   /** Desenho dos espinhos: na luz por pixel, entram por último (na frente dos personagens) */
   readonly spikes: Phaser.GameObjects.Image[] = [];
@@ -116,15 +123,20 @@ export class Level {
 
     for (const t of level.torches) addTorch(scene, t.x, t.y);
 
-    // Paredes rachadas já quebradas continuam quebradas
-    for (const cell of st.broken) {
+    // Paredes já quebradas continuam quebradas (menos as que não existem mais: a planta mudou desde o save)
+    const { scenery } = hooks;
+    const coral = new Set(level.corals.flatMap((area) => tilesIn(area).map(String)));
+    st.broken = st.broken.filter((cell) => {
       const [tx, ty] = cell.split(',').map(Number);
-      ground.removeTileAt(tx, ty);
-    }
+      const there = coral.has(cell) || ground.getTileAt(tx, ty)?.index === TILE.CRACKED;
+      if (there) ground.removeTileAt(tx, ty);
+      return there;
+    });
+    if (st.broken.length) scenery?.crumble(st.broken);
     const act = actOf(roomKey);
     ground.forEachTile((t) => {
-      // As que ainda estão de pé pulsam em vermelho (quebram com explosão)
-      if (t.index === TILE.CRACKED) this.crackedGlows.set(`${t.x},${t.y}`, addCrackedGlow(scene, t.getCenterX(), t.getCenterY(), t.width));
+      // As que ainda estão de pé pulsam em vermelho (quebram com explosão); no cenário desenhado, quem brilha são as fendas
+      if (t.index === TILE.CRACKED && !scenery) this.crackedGlows.set(`${t.x},${t.y}`, addCrackedGlow(scene, t.getCenterX(), t.getCenterY(), t.width));
       if (t.index === TILE.SPIKES) this.spikes.push(addSpikes(scene, t, act));
     });
 
@@ -212,9 +224,9 @@ export class Level {
       });
     }
 
-    // Perigos: abismo e lava matam na hora
+    // Perigos: abismo, lava e ácido matam na hora
     for (const h of level.hazards) {
-      if (h.kind === 'lava') addLava(scene, h);
+      if (isPool(h.kind)) addPool(scene, fx, h.kind, h);
       const zone = scene.add.zone(h.x + h.w / 2, h.y + h.h / 2, h.w, h.h);
       physics.add.existing(zone, true);
       physics.add.overlap(player, zone, () => player.fallDeath());
@@ -248,29 +260,23 @@ export class Level {
       });
     }
 
-    // Paredes falsas: o tile sai da camada (sem colisão) e é redesenhado na frente dos personagens
+    // Paredes falsas: o tile sai da camada (sem colisão) e é redesenhado na frente dos personagens (no cenário desenhado,
+    // quem as cobre é a rocha que tapa o segredo)
     const fakes: { image: Phaser.GameObjects.Image; tx: number; ty: number }[] = [];
-    for (const f of level.fakeWalls)
-      for (let ty = Math.floor(f.y / TS); ty < Math.ceil((f.y + f.h) / TS); ty++)
-        for (let tx = Math.floor(f.x / TS); tx < Math.ceil((f.x + f.w) / TS); tx++) {
-          const t = ground.getTileAt(tx, ty);
-          if (!t) continue;
-          const image = scene.add.image(t.getCenterX(), t.getCenterY(), tileSheet(), tileFrame(t.index)).setDepth(FAKE_WALL_DEPTH);
-          fakes.push({ image, tx, ty });
-          ground.removeTileAt(tx, ty);
-        }
+    for (const [tx, ty] of level.fakeWalls.flatMap(tilesIn)) {
+      const t = ground.getTileAt(tx, ty);
+      if (!t) continue;
+      if (!scenery) fakes.push({ image: scene.add.image(t.getCenterX(), t.getCenterY(), tileSheet(), tileFrame(t.index)).setDepth(FAKE_WALL_DEPTH), tx, ty });
+      ground.removeTileAt(tx, ty);
+    }
 
     // Ato 2: paredes de coral (sólidas até a investida quebrar; quebradas ficam em st.broken como as rachadas)
     for (const area of level.corals) {
-      const images: Phaser.GameObjects.Image[] = [];
-      for (let ty = Math.floor(area.y / TS); ty < Math.ceil((area.y + area.h) / TS); ty++)
-        for (let tx = Math.floor(area.x / TS); tx < Math.ceil((area.x + area.w) / TS); tx++) {
-          const t = ground.getTileAt(tx, ty);
-          if (!t) continue;
-          t.setVisible(false);
-          images.push(scene.add.image(t.getCenterX(), t.getCenterY(), 'coral-wall').setDepth(-9).setFlipX((tx + ty) % 2 === 1));
-        }
-      if (images.length) this.corals.push({ area, images });
+      const tiles = tilesIn(area).filter(([tx, ty]) => ground.getTileAt(tx, ty));
+      if (!tiles.length) continue;
+      const images = scenery ? [] : tiles.map(([tx, ty]) => scene.add.image((tx + 0.5) * TS, (ty + 0.5) * TS, 'coral-wall').setDepth(-9).setFlipX((tx + ty) % 2 === 1));
+      for (const [tx, ty] of tiles) ground.getTileAt(tx, ty).setVisible(false);
+      this.corals.push({ area, tiles, images });
     }
     // Água: corpos com superfície móvel, fôlego e respiradouros (systems/Water.ts)
     this.water = new Water(scene, player, level.waters, level.vents, level.triggers, st.opened);
@@ -280,7 +286,6 @@ export class Level {
     // Segredos: câmaras no breu, com só um fio de poeira na entrada; contam na tela de fim de fase
     const known = level.secrets.map((sec) => `${sec.x},${sec.y}`);
     st.secrets = st.secrets.filter((id) => known.includes(id)); // a planta mudou desde o save
-    const { scenery } = hooks;
     for (const sec of level.secrets) {
       const id = `${sec.x},${sec.y}`;
       const x0 = Math.floor(sec.x / TS), y0 = Math.floor(sec.y / TS);
@@ -449,16 +454,14 @@ export class Level {
     // Investida encostando no coral: quebra a parede inteira
     const reach = 8;
     for (let i = this.corals.length - 1; i >= 0; i--) {
-      const { area, images } = this.corals[i];
+      const { area, tiles, images } = this.corals[i];
       if (b.right + reach < area.x || b.left - reach > area.x + area.w || b.bottom < area.y || b.top > area.y + area.h) continue;
-      const ground = this.room.ground;
-      for (let ty = Math.floor(area.y / TS); ty < Math.ceil((area.y + area.h) / TS); ty++)
-        for (let tx = Math.floor(area.x / TS); tx < Math.ceil((area.x + area.w) / TS); tx++) {
-          if (!ground.getTileAt(tx, ty)) continue;
-          ground.removeTileAt(tx, ty);
-          this.state.broken.push(`${tx},${ty}`);
-          this.fx.burst(tx * TS + TS / 2, ty * TS + TS / 2, CORAL_COLOR);
-        }
+      for (const [tx, ty] of tiles) {
+        this.room.ground.removeTileAt(tx, ty);
+        this.fx.burst((tx + 0.5) * TS, (ty + 0.5) * TS, CORAL_COLOR);
+      }
+      this.state.broken.push(...tiles.map(String));
+      this.hooks.scenery?.crumble(tiles.map(String));
       images.forEach((im) => im.destroy());
       this.corals.splice(i, 1);
       const at = { x: area.x + area.w / 2, y: area.y + area.h / 2 };
@@ -478,7 +481,7 @@ export class Level {
       this.crackedGlows.get(`${t.x},${t.y}`)?.destroy();
       this.fx.burst(t.getCenterX(), t.getCenterY(), CRACKED_COLOR);
     }
-    this.hooks.scenery?.rockChanged();
+    this.hooks.scenery?.crumble(tiles.map((t) => `${t.x},${t.y}`));
     play('collapse', { x: tiles[0].getCenterX(), y: tiles[0].getCenterY() });
     this.scene.cameras.main.shake(250, 0.006);
   }

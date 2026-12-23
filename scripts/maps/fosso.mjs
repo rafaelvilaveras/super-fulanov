@@ -1,72 +1,66 @@
 // Fase 4 — Fosso do Abismo. Armas: Escopeta Dupla, Lança-foguetes.
-// Caverna larga com fossos (saem-se com pulo duplo) e pilares. O portão de sangue (Z) fecha o fundo do fosso.
-// Jump pads em dois estágios sobem até a ponte alta (X); a chave de sangue fica no fim dela (Y),
-// e de lá se despenca direto ao lado do portão.
-import { dress } from './dress.mjs';
+// Caverna natural embaixo da catedral. Da boca (acima, à esquerda) cai-se no abismo; no fundo, a gruta dos cogumelos leva
+// ao salão do gigante, fechado pelo portão de sangue (Z). Jump pads em dois estágios sobem até a ponte alta (X); a chave
+// fica no fim dela (Y), e de lá se despenca ao lado do portão.
 import { createMap } from './lib.mjs';
 
-/** Fosso: buraco no piso; raso o bastante para sair com pulo duplo (onde não dá, espinhos no fundo) */
-function pit(m, x, w) {
-  m.carve(x, 30, w, 5);
-}
-
 export default function fosso() {
-  const m = createMap('fosso', 160, 36, { carved: true });
-  // Caverna: teto mais baixo no começo, alto a partir da ponte (piso na linha 30)
-  m.carve(1, 8, 73, 22).carve(74, 3, 85, 27);
+  const m = createMap('fosso', 154, 48, { carved: true });
+  m.cavern([
+    [1, 13, 20], [9, 11, 20], [16, 8, 20], // boca da caverna
+    [22, 5, 42], [34, 3, 42], [48, 5, 42], [57, 9, 42], [58, 35, 42], // abismo
+    [62, 34, 40], [71, 35, 41], // gruta dos cogumelos
+    [75, 9, 41], [81, 5, 45], [88, 4, 40], [98, 4, 45], [105, 5, 40], [116, 8, 40], [118, 33, 40], // salão do gigante
+    [121, 31, 40], [129, 25, 38], [135, 21, 42], [140, 19, 35], [147, 21, 32], [153, 22, 32], // subida até a fundição
+  ]);
 
-  // Começo
-  m.spawn('start', 3, 29);
-  m.torch(5, 26).checkpoint(10, 29);
-  m.enemy('gunner', 24, 29).enemy('carcass', 22, 20, { air: true });
-  pit(m, 18, 6);
-  m.beam(20, 27, 2);
-  m.enemy('brute', 34, 29);
-  m.item('health25', 28, 29);
-  // Segredo: viga no piso (agachar + pulo) leva a uma câmara embaixo
-  m.beam(36, 30, 1).carve(32, 31, 8, 2).secret(32, 31, 8, 2).powerup('mk-dshotgun', 34, 32).powerup('hpUp3', 38, 32);
+  // ---------- boca da caverna e abismo ----------
+  m.spawn('start', 3, 19);
+  m.item('health25', 17, 19);
+  // Pilar de pedra no meio, com um túnel no pé; à direita, a saliência do tanque de vida
+  m.solid(32, 23, 7, 2).solid(33, 25, 5, 14).solid(43, 3, 4, 8).solid(45, 38, 4, 4);
+  m.solid(50, 19, 8, 2).solid(52, 21, 6, 2).solid(55, 23, 3, 3);
+  // O que sobrou da ponte: a travessia por cima exige pulo duplo; quem cai volta pelas tábuas da parede
+  m.beam(22, 20, 4, { high: true }).beam(42, 21, 3, { high: true });
+  m.beam(27, 37, 3, { high: true }).beam(22, 32, 3, { high: true }).beam(27, 27, 3, { high: true });
+  m.powerup('hpUp3', 55, 18);
+  m.enemy('gunner', 36, 22);
+  m.enemy('carcass', 29, 12, { air: true }).enemy('carcass', 40, 11, { air: true }).enemy('carcass', 48, 13, { air: true });
+  m.enemy('carcass', 40, 28, { air: true }).enemy('carcass', 30, 32, { air: true });
+  m.weapon('dshotgun', 29, 41); // Escopeta Dupla: 1ª arma da fase
+  m.item('a-dshotgun', 42, 41).item('health25', 55, 41);
+  m.enemy('brute', 51, 41);
+  // Segredo: a parede do fundo, à esquerda de onde se cai, é falsa
+  m.fakewall(20, 39, 2, 3).carve(11, 39, 9, 3).secret(11, 39, 9, 3).powerup('mk-dshotgun', 13, 41);
 
-  // Abismo largo com dois pilares
-  pit(m, 42, 14);
-  m.solid(46, 26, 3, 9).solid(51, 24, 3, 11);
-  m.spikes(49, 34, 2); // vão entre os pilares: fundo sem saída, os espinhos impedem de ficar preso
-  // Enxame sobre o abismo
-  m.enemy('carcass', 49, 18, { air: true }).enemy('carcass', 54, 16, { air: true }).enemy('carcass', 45, 14, { air: true }).enemy('carcass', 52, 12, { air: true });
-  m.checkpoint(60, 29);
-  m.weapon('dshotgun', 58, 29); // Escopeta Dupla: 1ª arma da fase
-  dress(m, 1, 41, 30, 8, 1);
+  // ---------- gruta dos cogumelos ----------
+  m.checkpoint(66, 39);
 
-  // Fundo do fosso: Lança-foguetes entre dois abismos
-  // Pad de baixo: sobe ~12 tiles, passando da viga; o de cima lança para a direita, até a ponte alta (antes do teto baixo)
-  m.jumppad(64, 29, 2, { vy: -1200 });
-  m.beam(66, 19, 6, { high: true }).jumppad(70, 18, 2, { vx: 250, vy: -1000 }); // só pelo jump pad de baixo
-  pit(m, 76, 8);
-  m.weapon('rocket', 88, 29);
-  m.item('a-rocket', 91, 29);
-  m.enemy('spitter', 86, 29).enemy('brute', 106, 29).enemy('fallen', 94, 29);
-  pit(m, 96, 8);
-  m.beam(99, 27, 2, { high: true }); // pedra no meio do abismo: pulo de lado
-  m.item('a-rocket', 112, 29).item('a-dshotgun', 110, 29);
+  // ---------- salão do gigante ----------
+  // Pad de baixo: sobe ~12 tiles, passando da viga; o de cima lança para a direita, até a ponte alta
+  m.jumppad(76, 40, 2, { vy: -1200 });
+  m.beam(79, 30, 5, { high: true }).jumppad(82, 29, 2, { vx: 245, vy: -1250 });
+  m.weapon('rocket', 91, 39);
+  m.item('a-rocket', 94, 39);
+  m.enemy('spitter', 96, 39).enemy('fallen', 106, 39).enemy('brute', 111, 39);
+  m.solid(100, 43, 3, 2);
+  m.item('a-rocket', 115, 39).item('a-dshotgun', 114, 39);
+  // Ponte alta: pedra nas pontas e tábuas no meio
+  m.solid(88, 18, 8, 2).solid(89, 20, 5, 1).beam(96, 18, 8, { high: true }).solid(104, 18, 10, 1);
+  m.enemy('ghoul', 93, 17).enemy('herald', 105, 17).enemy('carcass', 100, 9, { air: true }).enemy('carcass', 109, 10, { air: true });
+  m.item('health25', 90, 17);
+  // Segredo: câmara pendurada na ponta da ponte, com viga no piso (agachar + pulo)
+  m.solid(104, 19, 8, 3).carve(105, 19, 6, 2).beam(107, 18, 2).secret(105, 19, 6, 2).powerup('mk-rocket', 109, 20);
+  m.key('sangue', 112, 17);
+  // Portão de sangue (Z), numa passagem de pedra
+  m.solid(118, 4, 3, 33).gate('fosso', 119, 37, 3, { key: 'sangue' });
 
-  // Ponte alta (piso na linha 12): chave de sangue no fim, de onde se cai ao lado do portão
-  m.solid(74, 12, 40, 1);
-  m.enemy('ghoul', 82, 11).enemy('herald', 96, 11).enemy('carcass', 104, 7, { air: true }).enemy('carcass', 92, 6, { air: true });
-  m.item('health25', 90, 11);
-  // Câmara pendurada sob a ponte: viga no piso da ponte (agachar + pulo)
-  m.solid(96, 13, 8, 3).carve(97, 13, 6, 2).beam(99, 12, 2).secret(97, 13, 6, 2).powerup('mk-rocket', 100, 14);
-  m.key('sangue', 112, 11);
-  m.torch(108, 8).chain(86, 3, 3).chain(102, 3, 3);
-
-  // Portão de sangue (Z): parede do teto até ele
-  m.solid(119, 3, 1, 24).gate('fosso', 119, 27, 3, { key: 'sangue' }).torch(117, 26);
-
-  // Depois do portão
-  m.checkpoint(123, 29);
-  m.enemy('brute', 143, 29).enemy('carcass', 140, 22, { air: true }).enemy('carcass', 144, 18, { air: true }).enemy('herald', 148, 29);
-  pit(m, 138, 5);
-  m.beam(139, 27, 3);
-  m.item('a-rocket', 128, 29).item('health25', 152, 29);
-  dress(m, 120, 158, 30, 3, 2);
-  m.torch(156, 26).exit(158, 27, 1, 3, { to: 'fundicao' });
+  // ---------- subida até a fundição ----------
+  m.checkpoint(126, 39);
+  m.item('a-rocket', 131, 37).item('health25', 141, 34);
+  m.beam(136, 37, 3);
+  m.enemy('carcass', 138, 27, { air: true }).enemy('carcass', 144, 24, { air: true });
+  m.enemy('brute', 144, 34).enemy('herald', 149, 31);
+  m.exit(152, 29, 1, 3, { to: 'fundicao' });
   return m.write();
 }

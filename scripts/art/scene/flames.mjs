@@ -1,16 +1,5 @@
 // Chamas dos cenários: pixel art animada que se repete sem emenda (o ruído dá uma volta inteira por ciclo).
-import { hash } from './noise.mjs';
-
-/** Ruído suave em 2D que se repete a cada `period` no segundo eixo */
-function looped(x, y, period, seed) {
-  const [x0, y0] = [Math.floor(x), Math.floor(y)];
-  let [fx, fy] = [x - x0, y - y0];
-  fx = fx * fx * (3 - 2 * fx);
-  fy = fy * fy * (3 - 2 * fy);
-  const wrap = (v) => ((v % period) + period) % period;
-  const at = (i, j) => hash(x0 + i, wrap(y0 + j), seed);
-  return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
-}
+import { looped } from './noise.mjs';
 
 const FIRE = [
   [0.72, 0xfff7c7],

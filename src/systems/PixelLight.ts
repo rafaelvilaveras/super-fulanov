@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import type { Rgb, SceneData } from '../art/scenes';
 import { GLOW_FRAGMENT, LIGHT_FRAGMENT, MAX_LIGHTS, MAX_SHAFTS, MIRROR_TINT, PLANE } from '../art/lightShaders';
 import type { Backdrop } from './Backdrop';
+import { blendMode } from './blend';
+import type { LivingPart } from './LivingWalls';
 import { DARKNESS, GLOW_DEPTH, LIGHT_DEPTH, Lighting, shownView, useLights, type Follow, type Lights } from './Lighting';
 import { rockField } from './rockField';
 import { getSetting } from './Settings';
@@ -45,21 +47,11 @@ interface Spot {
 
 /** Fogo treme: quanto da força a luz em `x` tem no instante `t` (s) */
 const flicker = (t: number, x: number) => 0.88 + 0.12 * Math.sin(t * 9 + x) * Math.sin(t * 5.3 + x * 0.7) + 0.05 * Math.sin(t * 23 + x);
+/** A luz de uma parte viva do cenário (olho, coração) segue o que ela faz */
+const strength = (part: LivingPart | undefined, t: number, x: number) => (part ? part.glow : flicker(t, x));
 
 type SetUniform = (name: string, value: unknown) => void;
 type Drawable = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
-
-/** Mistura "multiplica por 2": o mundo × textura × 2 (o Phaser não tem pronta) */
-let doubleMultiply = -1;
-function multiplyMode(renderer: Phaser.Renderer.WebGL.WebGLRenderer) {
-  if (doubleMultiply < 0) {
-    const { gl } = renderer;
-    renderer.addBlendMode([gl.DST_COLOR, gl.SRC_COLOR], gl.FUNC_ADD);
-    doubleMultiply = renderer.blendModes.length - 1; // o índice devolvido pelo addBlendMode vem errado
-    renderer.updateBlendMode(doubleMultiply, [gl.DST_COLOR, gl.SRC_COLOR, gl.ZERO, gl.ONE], gl.FUNC_ADD);
-  }
-  return doubleMultiply;
-}
 
 /**
  * Luz por pixel de uma fase com cenário pronto. A cada quadro: junta num mapa as normais do cenário e dos personagens,
@@ -69,9 +61,9 @@ function multiplyMode(renderer: Phaser.Renderer.WebGL.WebGLRenderer) {
 export class PixelLight implements Lights {
   private simple: Lighting;
   private cam: Phaser.Cameras.Scene2D.Camera;
-  private fixed: Spot[] = [];
+  private fixed: (Spot & { part?: LivingPart })[] = [];
   /** Brilho das luzes do cenário na luz simples */
-  private warm: Phaser.GameObjects.Image[] = [];
+  private warm: { image: Phaser.GameObjects.Image; part?: LivingPart }[] = [];
   /** Grupos já acesos */
   private kindled = new Set<string>();
   private followers: Follow[] = [];
@@ -121,9 +113,11 @@ export class PixelLight implements Lights {
   // ---------- cenário ----------
   private light([x, y, r, kind, force]: SceneData['lights'][0]) {
     this.simple.add(x, y, r * 0.7);
-    const glass = kind === 'glass';
+    const glass = kind === 'glass' || kind === 'moon';
     const color = this.backdrop.data.look.tints[kind].map((v) => v * force) as Rgb;
+    const part = this.backdrop.living.at(x, y);
     this.fixed.push({
+      part,
       x,
       y,
       r,
@@ -131,10 +125,13 @@ export class PixelLight implements Lights {
       shadow: !glass,
       z: glass ? GLASS_Z : FIRE_Z,
       rank: r,
-      halo: glass ? HALO.glass : r < 120 ? HALO.candle : HALO.torch,
+      halo: kind === 'moon' ? 0 : glass ? HALO.glass : r < 120 ? HALO.candle : HALO.torch,
     });
+    this.warmUp(x, y, r, color, part);
+  }
+  private warmUp(x: number, y: number, r: number, color: Rgb, part?: LivingPart) {
     const glow = this.scene.add.image(x, y, 'glow').setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
-    this.warm.push(glow.setScale((r * WARM_REACH) / GLOW_TEX_R).setTint(rgbTint(color)));
+    this.warm.push({ image: glow.setScale((r * WARM_REACH) / GLOW_TEX_R).setTint(rgbTint(color)), part });
   }
 
   /** Acende o que estava apagado: as velas do altar onde se salvou ou de um segredo achado (grupo de SceneData.lights) */
@@ -146,9 +143,10 @@ export class PixelLight implements Lights {
   }
 
   // ---------- luzes (mesma interface da Lighting) ----------
-  add(x: number, y: number, r: number, color?: Rgb) {
+  add(x: number, y: number, r: number, color = this.backdrop.data.look.tints.torch) {
     this.simple.add(x, y, r);
-    this.fixed.push({ x, y, r: r * 1.4, color: color ?? this.backdrop.data.look.tints.torch, shadow: true, z: FIRE_Z, halo: HALO.torch, rank: r });
+    this.fixed.push({ x, y, r: r * 1.4, color, shadow: true, z: FIRE_Z, halo: HALO.torch, rank: r });
+    this.warmUp(x, y, r * 1.4, color);
   }
 
   follow(target: { x: number; y: number }, r: number | (() => number), dy = 0, color?: number | (() => number)) {
@@ -176,6 +174,9 @@ export class PixelLight implements Lights {
   shade(...images: Drawable[]) {
     for (const image of images) this.actors.push({ image, kind: 'actor' });
   }
+  shine(...images: Drawable[]) {
+    for (const image of images) this.actors.push({ image, kind: 'glow' });
+  }
 
   /** A rocha mudou (parede quebrada, segredo achado): refaz as sombras */
   refreshRock() {
@@ -197,7 +198,7 @@ export class PixelLight implements Lights {
     if (full && !this.normals) this.build(w + 2, h + 2);
     this.backdrop.place(x, y, w, h);
     this.simple.setVisible(!full);
-    for (const g of this.warm) g.setVisible(!full).setAlpha(WARM_ALPHA * flicker(scene.time.now / 1000, g.x));
+    for (const { image, part } of this.warm) image.setVisible(!full).setAlpha(WARM_ALPHA * strength(part, scene.time.now / 1000, image.x));
     for (const s of this.screens) s.setVisible(full).setPosition(x, y);
     if (!full) return;
     this.gather();
@@ -251,11 +252,7 @@ export class PixelLight implements Lights {
       set('uDust', look.dust);
     });
     this.screens = [
-      scene.add
-        .image(0, 0, 'light-screen')
-        .setOrigin(0)
-        .setDepth(LIGHT_DEPTH)
-        .setBlendMode(multiplyMode(scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer)),
+      scene.add.image(0, 0, 'light-screen').setOrigin(0).setDepth(LIGHT_DEPTH).setBlendMode(blendMode(scene, 'doubleMultiply')),
       scene.add.image(0, 0, 'light-glow').setOrigin(0).setDepth(GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD),
     ];
   }
@@ -271,7 +268,7 @@ export class PixelLight implements Lights {
     };
     for (const s of this.fixed) {
       // Fogo treme; vitral não
-      const k = s.shadow ? flicker(t, s.x) : 1;
+      const k = s.shadow ? strength(s.part, t, s.x) : 1;
       put({ ...s, color: s.color.map((c) => c * k) as Rgb });
     }
     if (this.player) {
@@ -337,15 +334,17 @@ export class PixelLight implements Lights {
     const { x, y, w, h } = this.view;
     map.clear();
     map.fill(flat(PLANE.far));
-    this.backdrop.stampNormals(map, x, y, w, h);
-    this.actors = this.actors.filter((a) => a.image.scene);
     let used = 0;
-    for (const { image, kind } of this.actors) {
-      if (!image.visible || image.alpha < 0.5) continue;
-      if (Math.abs(image.x - x - w / 2) > w / 2 + image.displayWidth || Math.abs(image.y - y - h / 2) > h / 2 + image.displayHeight) continue;
+    const put = (image: Drawable, kind: 'actor' | 'glow') => {
+      if (!image.visible || image.alpha < 0.5) return;
+      if (Math.abs(image.x - x - w / 2) > w / 2 + image.displayWidth || Math.abs(image.y - y - h / 2) > h / 2 + image.displayHeight) return;
       map.draw(this.twin(used++, image, kind).setPosition(Math.round(image.x) - x, Math.round(image.y) - y));
-    }
-    this.backdrop.stampFront(map, x, y);
+    };
+    for (const image of this.backdrop.molten) put(image, 'glow'); // fica atrás do cenário: só aparece pelos vãos
+    this.backdrop.stampBehind(map, x, y, w, h);
+    this.actors = this.actors.filter((a) => a.image.scene);
+    for (const { image, kind } of this.actors) put(image, kind);
+    this.backdrop.stampOver(map, x, y, w, h);
     map.render();
   }
 

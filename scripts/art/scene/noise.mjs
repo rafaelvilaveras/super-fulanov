@@ -36,3 +36,13 @@ export function fbm(x, y, cell, seed, octaves = 3) {
   }
   return v / total;
 }
+/** Ruído suave (célula de 1) que se repete a cada `period` no segundo eixo: animações em ciclo */
+export function looped(x, y, period, seed) {
+  const [x0, y0] = [Math.floor(x), Math.floor(y)];
+  let [fx, fy] = [x - x0, y - y0];
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  const wrap = (v) => ((v % period) + period) % period;
+  const at = (i, j) => hash(x0 + i, wrap(y0 + j), seed);
+  return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
+}

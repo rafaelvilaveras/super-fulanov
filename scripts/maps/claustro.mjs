@@ -1,58 +1,63 @@
 // Fase 6 — Claustro dos Lamentos. Arma: Desintegrador (um tiro só, sem caixas de munição).
-// O salão de cima leva ao portão de osso (Z). Uma laje rachada no meio do salão só quebra com explosão
-// (granada ou foguete) e derruba no claustro de baixo (X): a oeste a chave e a alavanca (Y), a leste a
-// sala do Desintegrador, guardada por brutamontes. A alavanca abre a grade do poço que sobe ao lado do portão.
-import { dress } from './dress.mjs';
+// Duas galerias com um jardim a céu aberto no meio; no fim da galeria leste, o portão de osso (Z). Uma laje rachada no
+// jardim só quebra com explosão (granada ou foguete) e derruba nas criptas (X): a oeste a chave e a alavanca (Y), a leste
+// o cofre do Desintegrador, guardado por brutamontes. A alavanca abre a grade do poço que sobe ao lado do portão.
 import { createMap } from './lib.mjs';
 
+/** Túmulos do jardim: blocos baixos [coluna, linha, largura] (o cenário os desenha como objeto) */
+export const TOMBS = [[35, 15, 3], [70, 15, 3], [80, 15, 3]];
+
 export default function claustro() {
-  const m = createMap('claustro', 140, 38, { carved: true });
+  const m = createMap('claustro', 146, 42, { carved: true });
 
-  // Salão de cima (piso na linha 13)
-  m.carve(1, 4, 118, 9);
-  m.spawn('start', 3, 12);
-  m.torch(5, 9).checkpoint(8, 12);
-  m.enemy('gunner', 22, 12).enemy('sentry', 28, 12).enemy('wraith', 34, 7, { air: true });
-  m.item('a-grenade', 24, 12).item('a-rocket', 26, 12);
-  // Laje rachada sobre o claustro
-  m.cracked(40, 13, 3, 1).carve(40, 14, 3, 6);
-  m.skull(39, 12).blood(44, 12);
-  m.checkpoint(50, 12);
-  m.enemy('brute', 64, 12).enemy('fallen', 78, 12).enemy('herald', 92, 12).enemy('wraith', 100, 7, { air: true }).enemy('fallen', 108, 12);
-  m.item('health25', 70, 12);
-  // Segredo no teto: escada de vigas até um vão escondido
-  m.beam(55, 10, 3).beam(58, 8, 2).beam(61, 6, 3).beam(63, 3, 3).carve(62, 1, 6, 2).secret(62, 1, 6, 2).powerup('mk-disintegrator', 65, 2);
+  // ---------- em cima: galeria oeste, jardim, galeria leste (piso na linha 16) ----------
+  m.carve(1, 7, 29, 9).carve(30, 1, 60, 15).carve(90, 6, 30, 10);
+  m.solid(51, 14, 17, 2).solid(55, 13, 9, 1); // terraço do meio, com degraus
+  for (const [x, y, w] of TOMBS) m.solid(x, y, w, 1);
+  m.spawn('start', 3, 15);
+  m.item('health25', 12, 15);
+  m.enemy('gunner', 21, 15).enemy('sentry', 28, 15).enemy('wraith', 38, 7, { air: true });
+  // Laje rachada sobre as criptas, com explosivos por perto
+  m.item('a-grenade', 40, 15).item('a-rocket', 47, 15);
+  m.cracked(42, 16, 3, 1).carve(42, 17, 3, 8);
+  m.checkpoint(59, 12);
+  m.enemy('brute', 76, 15).enemy('fallen', 86, 15).enemy('wraith', 95, 9, { air: true }).enemy('herald', 101, 15).enemy('fallen', 111, 15);
+  m.item('health25', 74, 15).item('a-grenade', 93, 15);
+  // Segredo: vigas até o sótão da galeria leste
+  m.beam(96, 13, 3).beam(99, 10, 2).beam(102, 8, 2).carve(101, 3, 7, 2).beam(103, 5, 2).secret(101, 3, 7, 2).powerup('mk-disintegrator', 106, 4);
   // Portão de osso (Z)
-  m.solid(119, 4, 1, 6).gate('claustro', 119, 10, 3, { key: 'osso' }).torch(117, 9);
-  dress(m, 1, 118, 13, 4, 4);
+  m.carve(120, 13, 3, 3).gate('claustro', 121, 13, 3, { key: 'osso' });
 
-  // Claustro de baixo (piso na linha 29)
-  m.carve(1, 20, 110, 9);
-  m.checkpoint(46, 28);
-  m.enemy('fallen', 29, 28).enemy('spitter', 20, 28).enemy('sentry', 12, 28).enemy('wraith', 24, 23, { air: true });
-  m.key('osso', 4, 28).lever('subida', 7, 28);
-  m.item('health25', 36, 28).item('a-dshotgun', 38, 28);
-  m.enemy('brute', 70, 28).enemy('fallen', 80, 28).enemy('herald', 88, 28);
-  m.spikes(60, 28, 4).beam(59, 26, 6);
-  m.item('a-rocket', 66, 28);
-  // Sala do Desintegrador
-  m.enemy('brute', 96, 28).enemy('brute', 102, 28);
-  m.weapon('disintegrator', 107, 28);
-  m.torch(105, 25);
-  dress(m, 1, 94, 29, 20, 2);
+  // ---------- criptas ----------
+  // Capela onde se cai
+  m.carve(40, 25, 16, 9);
+  m.checkpoint(51, 33);
+  m.item('health25', 41, 33);
+  // Ala oeste, três degraus abaixo: a chave de osso e a alavanca
+  m.carve(38, 25, 2, 10).carve(36, 26, 2, 10).carve(34, 26, 2, 11).carve(1, 27, 33, 11);
+  m.enemy('fallen', 28, 37).enemy('spitter', 20, 37).enemy('wraith', 23, 31, { air: true }).enemy('sentry', 13, 34);
+  m.beam(10, 35, 7).item('a-dshotgun', 15, 34);
+  m.key('osso', 3, 37).lever('subida', 7, 37);
   // Segredo: fresta no piso
-  m.beam(30, 29, 1).carve(26, 30, 10, 2).secret(26, 30, 10, 2).powerup('hpUp5', 28, 31);
+  m.beam(24, 38, 1).carve(20, 39, 10, 2).secret(20, 39, 10, 2).powerup('hpUp5', 22, 40);
+  // Ala leste: fosso de espinhos, refeitório e o cofre
+  m.carve(56, 27, 4, 7).carve(60, 26, 8, 10).carve(68, 25, 28, 9).carve(96, 24, 16, 12);
+  m.spikes(60, 35, 8).beam(62, 32, 4);
+  m.item('a-rocket', 69, 33);
+  m.enemy('brute', 75, 33).enemy('fallen', 83, 33).enemy('herald', 91, 33);
+  m.item('health25', 94, 33);
+  m.enemy('brute', 101, 35).enemy('brute', 106, 35);
+  m.weapon('disintegrator', 110, 35);
+  // Poço até o portão: grade na base (alavanca), viga no topo (piso da galeria)
+  m.carve(112, 33, 2, 3).gate('subida', 113, 33, 3);
+  m.carve(114, 17, 4, 19);
+  m.shaft(114, 4, 16, 35);
+  m.beam(114, 16, 4);
 
-  // Poço até o portão: grade na base (alavanca), viga no topo (piso do salão)
-  m.solid(111, 20, 1, 6).gate('subida', 111, 26, 3);
-  m.carve(112, 14, 4, 15);
-  m.shaft(112, 4, 13, 28);
-  m.beam(112, 13, 4);
-
-  // Depois do portão
-  m.carve(120, 4, 18, 9);
-  m.checkpoint(122, 12);
-  m.item('health25', 126, 12).item('a-rocket', 128, 12);
-  m.torch(134, 9).exit(137, 10, 1, 3, { to: 'covil' });
+  // ---------- depois do portão ----------
+  m.carve(123, 7, 22, 9);
+  m.checkpoint(126, 15);
+  m.item('health25', 131, 15).item('a-rocket', 133, 15);
+  m.exit(144, 13, 1, 3, { to: 'covil' });
   return m.write();
 }

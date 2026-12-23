@@ -7,7 +7,7 @@ import { ITEMS } from '../data/items';
 import { POWERUPS } from '../data/powerups';
 import { actOf, START } from '../data/rooms';
 import { TILE } from '../data/tiles';
-import { Abomination, createEnemy, HUD_BOSS, TideMother, Enemy, type EnemyContext } from '../entities/enemies';
+import { Abomination, createEnemy, FORM, HUD_BOSS, TideMother, Enemy, type EnemyContext } from '../entities/enemies';
 import { applyItem, itemName, itemSound, Pickup } from '../entities/Pickup';
 import { Player } from '../entities/Player';
 import { PowerUp } from '../entities/PowerUp';
@@ -112,10 +112,10 @@ export class GameScene extends Phaser.Scene {
     const backdrop = scenery ? new Backdrop(this, target.room, scenery) : null;
     const { tileWidth: tile } = map;
     // O que faz sombra: a rocha (túmulos não) e os segredos ainda tapados
-    const inVeiled = (x: number, y: number) =>
-      room.level.secrets.some((s) => backdrop?.veiled(`${s.x},${s.y}`) && x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
-    const solid = (x: number, y: number) =>
-      inVeiled(x * tile, y * tile) || (STONE.includes(ground.getTileAt(x, y)?.index ?? 0) && !scenery?.open.includes(`${x},${y}`));
+    const solid = (x: number, y: number) => {
+      const cell = `${x},${y}`;
+      return !!backdrop?.veiled(cell) || (STONE.includes(ground.getTileAt(x, y)?.index ?? 0) && !scenery?.open.includes(cell));
+    };
     this.pixelLight = backdrop && new PixelLight(this, backdrop, { tilesW: map.width, tilesH: map.height, tile, solid });
     this.lookUp = scenery ? SCENE_CAMERA_UP : 0;
     const lighting: Lights = this.pixelLight ?? new Lighting(this, DARKNESS.campaign);
@@ -229,7 +229,10 @@ export class GameScene extends Phaser.Scene {
               this.pixelLight?.kindle(at);
               this.pixelLight?.refreshRock();
             },
-            rockChanged: () => this.pixelLight?.refreshRock(),
+            crumble: (cells) => {
+              backdrop.crumble(cells);
+              this.pixelLight?.refreshRock();
+            },
           }
         : undefined,
     });
@@ -239,6 +242,9 @@ export class GameScene extends Phaser.Scene {
       const id = `pack@${i.x},${i.y}`;
       if (ITEMS[i.id]?.kind === 'ammoAll' && !this.level.isTaken(id)) this.addPickup(i.id, i.x, i.y, () => this.level.markTaken(id));
     }
+
+    backdrop?.living.watch(this.player);
+    if (this.level.bossDone) backdrop?.living.calm(true);
 
     // Inimigos (o chefe já vencido nesta fase não volta)
     const enemies = this.physics.add.group();
@@ -267,7 +273,11 @@ export class GameScene extends Phaser.Scene {
       enemy?.once('died', () => this.level.addKill(enemyId(e)));
       if (enemy instanceof Abomination || enemy instanceof TideMother) {
         boss = enemy;
-        enemy.once('died', () => this.level.bossDefeated());
+        enemy.once('died', () => {
+          this.level.bossDefeated();
+          backdrop?.living.calm();
+        });
+        enemy.on(FORM, (form: number) => backdrop?.living.quicken(form));
       }
     }
     this.level.blockWith(enemies);

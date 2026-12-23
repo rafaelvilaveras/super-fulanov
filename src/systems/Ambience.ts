@@ -1,5 +1,5 @@
 // O ar de cada mapa: um leito que nunca para, sons soltos que vêm de fora da tela e o que faz barulho onde está (tochas,
-// lava, correntes, respiradouros). Também diz à mesa de som o eco do lugar e o que é parede.
+// lava, ácido, correntes, respiradouros). Também diz à mesa de som o eco do lugar e o que é parede.
 
 import Phaser from 'phaser';
 import type { Bed, Emitter, Omen } from '../audio/sounds/ambience';
@@ -19,7 +19,7 @@ const AIRS: Record<string, Air> = {
   fosso: { place: 'pit', omens: ['drip', 'settle', 'moan', 'chain', 'whisper'] },
   fundicao: { place: 'forge', omens: ['anvil', 'steam', 'clang', 'chain'] },
   claustro: { place: 'cloister', omens: ['crow', 'bell', 'whisper', 'settle'] },
-  covil: { place: 'lair', omens: ['pulse', 'slither', 'moan', 'belch'] },
+  covil: { place: 'lair', omens: ['slither', 'moan', 'belch'] },
   porto: { place: 'harbor', omens: ['creak', 'buoy', 'gull', 'foghorn'] },
   canais: { place: 'canal', omens: ['drip', 'belch', 'rats', 'creak'] },
   mercado: { place: 'market', omens: ['creak', 'buoy', 'belch', 'drip', 'bell'] },
@@ -39,7 +39,7 @@ const OMEN_FAR = [360, 640] as const;
 /** De quanto em quanto (ms) se escolhe quais fontes estão mais perto */
 const SCAN_MS = 80;
 /** Quantas fontes de cada tipo soam ao mesmo tempo */
-const MOST: Record<Emitter, number> = { torch: 3, lava: 2, current: 2, ventColumn: 2 };
+const MOST: Record<Emitter, number> = { torch: 3, lava: 2, acid: 2, current: 2, ventColumn: 2 };
 /** O impacto na parede acontece dentro dela: a conta da parede para este tanto (px) antes do ponto */
 const SKIN = 16;
 
@@ -72,7 +72,7 @@ export class Ambience {
     const spot = ({ x, y }: Spot): Area => ({ x, y: y - 20, w: 0, h: 0 });
     this.sources = [
       ['torch', [...level.torches, ...flames].map(spot)],
-      ['lava', level.hazards.filter((h) => h.kind === 'lava')],
+      ...(['lava', 'acid'] as const).map((kind): [Emitter, Area[]] => [kind, level.hazards.filter((h) => h.kind === kind)]),
       ['current', level.currents],
       ['ventColumn', level.vents.map((v) => ({ x: v.x - RESP.w / 2, y: v.y - RESP.h, ...RESP }))],
     ];

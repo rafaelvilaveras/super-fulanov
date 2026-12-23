@@ -4,7 +4,10 @@ import { mat } from '../develop.mjs';
 import { boneStack, skull } from './architecture.mjs';
 import { PLANE } from '../normals.mjs';
 import { Canvas } from './canvas.mjs';
+import { deadTree } from './greenery.mjs';
+import { bars, gear, girder, pipe, valve } from './ironwork.mjs';
 import { fbm, hash, smooth } from './noise.mjs';
+import { bezier, taper } from './organic.mjs';
 import { chain, root } from './ornaments.mjs';
 import { Relief, reveal } from './relief.mjs';
 
@@ -30,6 +33,34 @@ function weeds(R, w, h, n) {
       x += lean * (j / tall) * 1.6;
     }
   }
+}
+/** Pedra bruta presa à borda, com pontas: `spikes` = [x, comprimento, raio na base]; `up` = cresce do chão */
+function teeth(R, w, h, spikes, seed, up) {
+  R.area(0, 0, w, h, (x, y) => {
+    const v = up ? h - 1 - y : y;
+    const shore = 13 + fbm(x, 2, 34, seed) * 20 - (Math.abs(x - w / 2) / (w / 2)) ** 4 * 26;
+    let top = v < shore ? 4 + Math.min(4, (shore - v) * 0.6) : -1;
+    for (const [cx, long, r] of spikes) {
+      const reach = r * Math.max(0, 1 - v / long) ** 0.8;
+      const u = (x + 0.5 - cx - (fbm(v, cx, 18, seed) - 0.5) * 5) / reach;
+      if (v < long && Math.abs(u) < 1) top = Math.max(top, 5 + Math.sqrt(1 - u * u) * reach * 0.8 + Math.sin(v * 0.7) * 0.4);
+    }
+    if (top >= 0) R.max(x, y, top + (fbm(x, y, 8, seed + 3) - 0.5) * 2, 'pedra');
+  });
+}
+/** Cogumelo de perfil: pé torto e chapéu com lamelas acesas por baixo */
+function shroom(R, x, h, tall, r, seed) {
+  for (let j = 0; j < tall; j++) {
+    const cx = x + Math.sin(j * 0.05 + seed) * 3;
+    for (let q = -2; q <= 2; q++) R.max(Math.round(cx) + q, h - 1 - j, 6 - Math.abs(q) * 0.6, 'caule');
+  }
+  const cx = Math.round(x + Math.sin(tall * 0.05 + seed) * 3);
+  R.area(cx - r, h - tall - r, cx + r + 1, h - tall + 5, (px, py) => {
+    const u = (px - cx) / r;
+    const v = (h - tall - py) / (r * 0.8);
+    if (v >= 0 && u * u + v * v < 1) R.max(px, py, 8 + Math.sqrt(1 - u * u - v * v) * r * 0.5, 'chapeu');
+    else if (v < 0 && v > -0.24 * Math.sqrt(1 - u * u)) R.max(px, py, 7, 'esporo');
+  });
 }
 /** Monte de crânios */
 function skullPile(R, w, h) {
@@ -90,6 +121,161 @@ const FRAMES = {
       ])
         chain(R, x, 6, y1);
     },
+  },
+  // ---------- cemitério ----------
+  branches: {
+    w: 230,
+    h: 104,
+    edge: 'top',
+    draw(R) {
+      deadTree(R, -18, 26, 150, 5, { lean: 4.6, r: 8, h0: 6 });
+      deadTree(R, 250, -14, 130, 9, { lean: -5.4, r: 7, h0: 6 });
+    },
+  },
+  graves: {
+    w: 210,
+    h: 64,
+    edge: 'bottom',
+    draw(R) {
+      for (const [x, half, tall, cross] of [[34, 15, 44, false], [82, 4, 52, true], [128, 17, 38, false], [176, 4, 46, true]]) {
+        R.area(x - 18, 64 - tall, x + 19, 64, (px, py) => {
+          const [u, up] = [Math.abs(px + 0.5 - x), 64 - py];
+          const arm = cross && Math.abs(up - tall * 0.68) < 4 && u < 14;
+          const inside = cross ? u < half || arm : u < half * (up > tall - half ? Math.sqrt(Math.max(0, 1 - ((up - tall + half) / half) ** 2)) : 1);
+          if (inside) R.max(px, py, 6 + Math.min(2.5, (half - u) * 0.8) + (fbm(px, py, 8, x) - 0.5) * 2, 'pedra');
+        });
+      }
+      weeds(R, 210, 64, 70);
+    },
+  },
+  // ---------- catedral ----------
+  drapes: {
+    w: 150,
+    h: 128,
+    edge: 'top',
+    draw(R) {
+      for (const [x0, w, long, seed] of [[4, 46, 112, 3], [58, 40, 80, 7], [106, 40, 100, 11]])
+        R.area(x0, 0, x0 + w, long, (x, y) => {
+          const u = (x - x0) / w;
+          if (y > long * (0.82 + 0.18 * hash(Math.floor(u * 7), seed)) - fbm(x, 2, 6, seed) * 12) return;
+          R.max(x, y, 6 + Math.sin(u * 14 + y * 0.01) * 2.4, u < 0.09 || u > 0.91 ? 'ouro' : 'pano', -y * 0.0006);
+        });
+    },
+  },
+  spears: {
+    w: 200,
+    h: 66,
+    edge: 'bottom',
+    draw(R) {
+      for (let k = 0; k < 13; k++) {
+        const x = Math.round(8 + k * 15.4);
+        R.area(x - 3, 6, x + 4, 66, (px, y) => {
+          const half = y < 20 ? (y - 6) * 0.22 : 1.7;
+          if (Math.abs(px - x) <= half) R.max(px, y, 8 - Math.abs(px - x) * 0.8, 'ferro');
+        });
+      }
+      for (const y0 of [25, 56]) R.area(0, y0, 200, y0 + 5, (x, y) => R.max(x, y, 9 - Math.abs(y - y0 - 2), 'ferro'));
+    },
+  },
+  // ---------- carne ----------
+  tendons: {
+    w: 190,
+    h: 118,
+    edge: 'top',
+    draw(R) {
+      R.area(0, 0, 190, 40, (x, y) => {
+        const shore = 12 + fbm(x, 2, 34, 51) * 22 - (Math.abs(x - 95) / 95) ** 4 * 24;
+        if (y < shore) R.max(x, y, 6 + Math.min(6, (shore - y) * 0.7) + (fbm(x, y, 11, 52) - 0.5) * 5, fbm(x, y, 16, 53) > 0.6 ? 'tendao' : 'carne');
+      });
+      for (const [x, long, r, bow] of [[22, 62, 4, 9], [50, 104, 6, -12], [84, 48, 3.4, 6], [112, 88, 5, 12], [142, 112, 4.4, -8], [170, 56, 3.6, 5]])
+        taper(R, bezier([x, 4], [x + bow, long * 0.4], [x - bow * 0.6, long * 0.7], [x + bow * 0.3, long]), 0, 0, { h0: 7, seed: x, mat: (t, u) => (Math.abs(u) < 0.4 ? 'tendao' : 'gengiva'), radius: (t) => r * (1.5 * Math.exp(-t * 7) + 0.5 - 0.2 * t) + (t > 0.94 ? 1.4 : 0) });
+    },
+  },
+  tusks: {
+    w: 196,
+    h: 64,
+    edge: 'bottom',
+    draw(R) {
+      R.area(0, 30, 196, 64, (x, y) => {
+        const shore = 9 + fbm(x, 2, 30, 55) * 20 - (Math.abs(x - 98) / 98) ** 4 * 22;
+        if (63 - y < shore) R.max(x, y, 8 + Math.min(6, (shore - 63 + y) * 0.7) + (fbm(x, y, 11, 56) - 0.5) * 5, 'gengiva');
+      });
+      for (const [x, tall, r, bow] of [[26, 38, 7, 10], [58, 58, 9, 16], [96, 34, 7, -8], [130, 54, 8.6, -16], [166, 40, 7, -10]])
+        taper(R, bezier([x, 62], [x + bow * 0.7, 62 - tall * 0.35], [x + bow, 62 - tall * 0.7], [x + bow * 0.2, 62 - tall]), 0, 0, { h0: 6, seed: x, mat: (t) => (t < 0.3 ? 'dentina' : 'osso'), radius: (t) => r * (1 - t ** 1.8) + 0.4 });
+    },
+  },
+  // ---------- cavernas ----------
+  stalactites: {
+    w: 196,
+    h: 92,
+    edge: 'top',
+    draw: (R) => teeth(R, 196, 92, [[26, 46, 9], [58, 84, 13], [84, 40, 8], [112, 66, 11], [140, 90, 12], [170, 48, 9]], 31, false),
+  },
+  stalagmites: {
+    w: 190,
+    h: 60,
+    edge: 'bottom',
+    draw: (R) => teeth(R, 190, 60, [[30, 40, 10], [62, 58, 12], [92, 34, 9], [128, 52, 12], [160, 38, 9]], 37, true),
+  },
+  shrooms: {
+    w: 150,
+    h: 66,
+    edge: 'bottom',
+    draw(R) {
+      teeth(R, 150, 66, [], 41, true);
+      for (const [x, tall, r, seed] of [[28, 34, 13, 1], [56, 48, 17, 4], [88, 28, 11, 2], [118, 42, 15, 5]]) shroom(R, x, 66, tall, r, seed);
+    },
+  },
+  // ---------- Fortaleza enferrujada ----------
+  hooks: {
+    w: 150,
+    h: 126,
+    edge: 'top',
+    draw(R) {
+      girder(R, 0, 150, 6, 20, { seed: 3, drip: false });
+      for (const [x, y1, hook] of [
+        [30, 92, true],
+        [76, 70, false],
+        [118, 104, true],
+      ]) {
+        chain(R, x, 24, y1);
+        if (!hook) continue;
+        for (let i = 0; i < 30; i++) {
+          const a = (i / 30) * Math.PI * 1.4;
+          const [cx, cy] = [x + 7 - Math.cos(a) * 7, y1 + 6 + Math.sin(a) * 8];
+          R.area(cx - 2, cy - 2, cx + 3, cy + 3, (px, py) => {
+            const d = Math.hypot(px + 0.5 - cx, py + 0.5 - cy);
+            if (d < 2.4 - i * 0.04) R.max(px, py, 6 - d, 'ferro');
+          });
+        }
+      }
+    },
+  },
+  pipes: {
+    w: 210,
+    h: 62,
+    edge: 'bottom',
+    draw(R) {
+      // Sobem e descem pela borda da tela: nenhuma ponta fica cortada no ar
+      pipe(R, [[14, 90], [14, 22], [196, 22], [196, 90]], 8, { seed: 5 });
+      pipe(R, [[46, 90], [46, 44], [150, 44], [150, 90]], 6, { seed: 9, h0: 6 });
+      valve(R, 104, 20, 13, { seed: 2, h0: 14 });
+    },
+  },
+  cogs: {
+    w: 190,
+    h: 66,
+    edge: 'bottom',
+    draw(R) {
+      gear(R, 66, 74, 60, 18, { seed: 0.1, spokes: 6 });
+      gear(R, 142, 58, 34, 11, { seed: 0.3, h0: 6, spokes: 4 });
+    },
+  },
+  grille: {
+    w: 200,
+    h: 60,
+    edge: 'bottom',
+    draw: (R) => bars(R, [0, 6, 200, 60], (x, y) => (y > 10 + fbm(x, 1, 30, 3) * 26 ? 1 : 0), { step: 14, cross: [0.62], seed: 4 }),
   },
 };
 

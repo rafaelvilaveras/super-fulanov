@@ -10,23 +10,23 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 
 | Direção | Fases | Situação |
 | --- | --- | --- |
-| B, Cripta de calcário | Cripta, Fosso, Claustro | Cripta pronta, aguardando teste |
-| A, Fortaleza enferrujada | Masmorras, Fundição | falta |
-| C, Catedral carmesim | Catedral, Covil | falta |
+| B, Cripta de calcário | Cripta, Fosso, Claustro | prontas (2026-12-22), aguardando teste |
+| A, Fortaleza enferrujada | Masmorras, Fundição | prontas (2026-12-22), aguardando teste |
+| C, Catedral carmesim | Catedral, Covil | prontas (2026-12-22), aguardando teste |
 
 1. Roupas, armas e inimigos do Ato 1: prontos no jogo inteiro (etapa 1), aguardando teste.
 2. Luz por pixel, cenário e planta nova na Cripta (etapa 2): prontos, aguardando teste.
 3. Projéteis e efeitos de tiro, explosão e impacto; espinhos com contraste; save como lugar seguro: prontos (2026-12-22), aguardando teste.
 4. Efeitos sonoros (SFX): prontos no jogo inteiro (2026-12-22), aguardando o ouvido do usuário. Volumes em `src/audio/bank.ts`.
 5. Itens, power-ups, olho rúnico e estação de salvar: prontos (2026-12-22), aguardando teste.
-6. As outras fases do Ato 1: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes`, `pnpm check:maps`.
-   Cuidado com save antigo: `LevelSave.broken` guarda paredes rachadas por posição; se a planta mudar, ignorar as posições que não são mais parede rachada (senão abre buraco na rocha). A Cripta não tem nenhuma.
+6. Planta, cenário e luz das outras 6 fases do Ato 1: prontos (2026-12-22), aguardando teste. Fase nova: planta (`scripts/maps/<fase>.mjs`), cenário (`scripts/art/scene/rooms/<fase>.mjs`), `pnpm gen:assets`, `pnpm gen:scenes <fase>`, `pnpm check:maps <fase>` (vale sozinho: já conta com o que as fases anteriores dão).
 7. Chefes (3 formas cada) e os 7 monstros do Ato 2.
 8. Cenários do Ato 2, arenas, treino e título.
+9. **Revisitar a IA dos chefes** (pedido do usuário em 2026-12-22, para o fim): Abominação e Mãe das Marés, nas 3 formas. Hoje ficam em `entities/enemies/FormBoss.ts`, `Abomination.ts` e `TideMother.ts`.
 
 Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.
 
-O que conferir no teste da Cripta: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos na nave, os dois segredos (alçapão no ossuário e câmara no teto, acima da escadaria da saída), altares, portão com chave, alavanca do atalho, tiros e explosões, e LUZ: SIMPLES.
+O que conferir no teste das 7 fases: leitura do que é chão e do que é fundo, escuridão, tamanho dos saltos, segredos, altares, portões, tiros e explosões, e LUZ: SIMPLES. Na Cripta, os segredos são o alçapão no ossuário e a câmara no teto, acima da escadaria da saída; no Covil, a luta com o chefe na arena nova (33 x 17 tiles, 6 vigas).
 
 Ainda no traço antigo: chefes, monstros e cenário do Ato 2, arenas.
 

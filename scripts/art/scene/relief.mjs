@@ -69,7 +69,7 @@ export class Relief {
 
 // ---------- pedra ----------
 /** Até onde a alvenaria é montada (px): a fase inteira, para os pedaços combinarem */
-const EXTENT = { w: 5000, h: 1500 };
+const EXTENT = { w: 5300, h: 2500 };
 /**
  * Alvenaria de pedras irregulares: fiadas de alturas variadas, pedras de larguras variadas, juntas tortas.
  * Devolve (x, y, end) => a pedra naquele ponto: d = distância até a junta, id, u/v = posição nela (0 a 1), w/h = tamanho.
@@ -179,11 +179,14 @@ const SHADOW_REACH = 26;
 const PAD = 24;
 
 /** Caixa pintada do relevo com folga, em coordenadas da janela (null = vazio) */
-function paintedBox({ win: { w, h }, mat }) {
+function paintedBox({ win, height, mat, names }) {
+  const { w, h } = win;
   let [x0, y0, x1, y1] = [w, h, -1, -1];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
       if (mat[y * w + x]) {
+        // Uma altura inválida se espalharia pelas médias e mancharia o pedaço todo
+        if (Number.isNaN(height[y * w + x])) throw new Error(`altura inválida em (${win.x + x}, ${win.y + y}), material ${names[mat[y * w + x]]}`);
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
         if (y < y0) y0 = y;

@@ -13,6 +13,8 @@ const { FloatBetween: between } = Phaser.Math;
 
 /** HUD do chefe (registry): nome e vida; null quando não há luta */
 export const HUD_BOSS = 'hudBoss';
+/** Evento do chefe ao mudar de forma (2 ou 3) */
+export const FORM = 'form';
 export interface HudBoss {
   name: string;
   hp: number;
@@ -236,6 +238,7 @@ export abstract class FormBoss extends Enemy {
       if (!this.active) return;
       this.form = next;
       this.setForm();
+      this.emit(FORM, next);
       if (next === 2) {
         // Sobe de dentro dos restos, de transparente a visível
         this.setPosition(startX, startY + 30).setAlpha(0);

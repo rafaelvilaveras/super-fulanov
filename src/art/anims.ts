@@ -6,6 +6,7 @@ import { bodySound } from '../systems/BodySounds';
 import { createEffectFrames, loadEffects } from './effects';
 import { createItemAnims, loadItems } from './items';
 import { createRigFrames, loadRig } from './rig';
+import { FALL, FALL_KINDS, LAVA, SPLASH } from './scenes';
 import {
   BOSS_FORM_FRAMES, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, MONSTER_FRAMES, monsterTexture, suitTexture, WEAPON_IDS, weaponTexture,
 } from './sprites';
@@ -39,6 +40,13 @@ export function loadSprites(scene: Phaser.Scene) {
   // Chamas dos cenários prontos (scripts/art/scene/flames.mjs)
   scene.load.spritesheet('flame', 'assets/scenes/flame.png', { frameWidth: 16, frameHeight: 26 });
   scene.load.spritesheet('candle', 'assets/scenes/candle.png', { frameWidth: 3, frameHeight: 5 });
+  // Líquidos (scripts/art/scene/liquids.mjs)
+  const liquid = (key: string, { w, h }: { w: number; h: number }) => scene.load.spritesheet(key, `assets/scenes/${key}.png`, { frameWidth: w, frameHeight: h });
+  for (const key of ['lava', 'acid']) liquid(key, LAVA);
+  for (const kind of FALL_KINDS) {
+    liquid(`fall-${kind}`, FALL);
+    liquid(`splash-${kind}`, SPLASH);
+  }
 }
 
 /** Quadros de `a` até `b` */
@@ -133,6 +141,11 @@ export function createAnims(scene: Phaser.Scene) {
   M('tidemother', 'slam', [4], 1, 0);
   anim('flame-burn', 'flame', seq(0, 11), 13);
   anim('candle-burn', 'candle', seq(0, 5), 8);
+  for (const key of ['lava', 'acid']) anim(`${key}-flow`, key, seq(0, LAVA.frames - 1), 7);
+  for (const kind of FALL_KINDS) {
+    anim(`fall-${kind}-run`, `fall-${kind}`, seq(0, FALL.frames - 1), 18);
+    anim(`splash-${kind}-run`, `splash-${kind}`, seq(0, SPLASH.frames - 1), 14);
+  }
   // Tocha: os dois quadros de chama do tileset (TORCH, TORCH_2)
   anim('torch-burn', 'tiles', [tileFrame(TILE.TORCH), tileFrame(TILE.TORCH_2)], 7);
   anim('torch-burn-ato2', 'tiles-ato2', [tileFrame(TILE.TORCH), tileFrame(TILE.TORCH_2)], 7);

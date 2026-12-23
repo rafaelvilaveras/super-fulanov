@@ -6,7 +6,14 @@ import Phaser from 'phaser';
 
 export type Rgb = [number, number, number];
 /** Tipo de luz do cenário (a cor de cada um vem em `look.tints`) */
-export type LightKind = 'torch' | 'candle' | 'ember' | 'glass';
+export type LightKind = 'torch' | 'candle' | 'ember' | 'spore' | 'glass' | 'moon' | 'heart';
+
+/** Folhas animadas de líquido (scripts/art/scene/liquids.mjs): lava (e ácido) e quedas, que se empilham e acabam num respingo */
+export const LAVA = { w: 128, h: 74, frames: 16, surface: 10 };
+export const FALL = { w: 28, h: 64, frames: 8 };
+export const SPLASH = { w: 56, h: 26, frames: 8 };
+export const FALL_KINDS = ['metal', 'water', 'blood'] as const;
+export type FallKind = (typeof FALL_KINDS)[number];
 
 export interface SceneLook {
   /** Cor de cada tipo de luz */
@@ -36,6 +43,8 @@ export interface SceneData {
    */
   lights: [number, number, number, LightKind, number, string?][];
   flames: [number, number, number, string?][];
+  /** Quedas de líquido: x do meio, topo, base e o que cai; atrás dos vãos ou, com 1 no fim, na frente da parede */
+  falls: [number, number, number, FallKind, 1?][];
   /** Fachos de luz: x, y, largura, altura, inclinação (px até embaixo), força */
   shafts: [number, number, number, number, number, number][];
   /** Silhuetas na frente de tudo: quadro, x no mundo, y da vista em que encostam na borda da tela */
@@ -44,12 +53,23 @@ export interface SceneData {
   frontFrames: Record<string, { box: [number, number, number, number]; edge: 'top' | 'bottom' }>;
   /** Blocos sólidos que não fazem sombra (túmulos): "x,y" em tiles */
   open: string[];
-  /** Rocha que tapa cada segredo: canto do desenho; texturas <fase>/v<i> e <fase>/vn<i>; `at` = "x,y" do segredo */
-  veils: { at: string; x: number; y: number }[];
+  /**
+   * Rocha que tapa cada segredo: canto do desenho; texturas <fase>/v<i> e <fase>/vn<i>; `at` = "x,y" do segredo; `cells` =
+   * blocos cobertos ("x,y" em tiles), com as paredes falsas da entrada.
+   */
+  veils: { at: string; x: number; y: number; cells: string[] }[];
+  /**
+   * Paredes que se quebram (rachada, coral), por cima do vão já aberto: texturas <fase>/k<i> e <fase>/kn<i>; com `glow`,
+   * <fase>/kg<i> é o brilho das fendas.
+   */
+  patches: { x: number; y: number; cells: string[]; glow: boolean }[];
+  /** Partes vivas (systems/LivingWalls.ts): x, y do centro e a folha de quadros, <fase>/l<i> e <fase>/ln<i> (normais) */
+  living: [number, number, number][];
+  livingSheets: { kind: 'eye' | 'heart'; frame: [number, number] }[];
 }
 
 /** Fases que já têm cenário pronto (as outras seguem com os tiles) */
-const SCENE_ROOMS = ['cripta'];
+const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil'];
 export const hasScene = (room: string) => SCENE_ROOMS.includes(room);
 
 const jsonKey = (room: string) => `cena-${room}`;
@@ -74,12 +94,19 @@ export function loadScene(scene: Phaser.Scene, room: string) {
   for (const other of SCENE_ROOMS) if (other !== room) dropScene(scene, other);
   const data = sceneData(scene, room);
   if (!data) return;
-  const pieces = data.chunks.flatMap((_, i) => [`c${i}`, `n${i}`]);
-  const veils = data.veils.flatMap((_, i) => [`v${i}`, `vn${i}`]);
-  for (const name of ['far', 'mid', 'front', 'front-n', ...pieces, ...veils]) {
+  const pairs = (list: unknown[], color: string, normals: string) => list.flatMap((_, i) => [`${color}${i}`, `${normals}${i}`]);
+  const pieces = [...pairs(data.chunks, 'c', 'n'), ...pairs(data.veils, 'v', 'vn'), ...pairs(data.patches, 'k', 'kn')];
+  data.patches.forEach((p, i) => p.glow && pieces.push(`kg${i}`));
+  for (const name of ['far', 'mid', 'front', 'front-n', ...pieces]) {
     const key = sceneTexture(room, name);
     if (!scene.textures.exists(key)) scene.load.image(key, `assets/scenes/${room}/${name}.png`);
   }
+  data.livingSheets.forEach(({ frame: [frameWidth, frameHeight] }, i) => {
+    for (const name of [`l${i}`, `ln${i}`]) {
+      const key = sceneTexture(room, name);
+      if (!scene.textures.exists(key)) scene.load.spritesheet(key, `assets/scenes/${room}/${name}.png`, { frameWidth, frameHeight });
+    }
+  });
 }
 
 function dropScene(scene: Phaser.Scene, room: string) {

@@ -1,66 +1,69 @@
 // Fase 5 — Fundição Rubra. Arma: Plasma.
-// Galeria comprida cortada por fossos de lava (cair = morrer), com jump pads que lançam por cima dos largos.
-// O portão da forja (Z) só abre com o olho rúnico, preso numa cela atrás da parede: ele só aparece pela
-// janela de grade no alto. Um jump pad leva à plataforma suspensa (X), de onde se vê e se acerta o olho (Y).
-import { dress } from './dress.mjs';
+// Da portaria baixa se cai na galeria dos cadinhos e num rio de metal derretido (cair = morrer), cruzado por passarelas.
+// Depois da câmara do Plasma vem a nave da forja: o portão (Z) só abre com o olho rúnico, preso numa cela por cima da
+// passagem, e só se vê o olho pela janela de grade, da passarela alta (X), aonde um jump pad leva. Por baixo dela corre a
+// lava mais larga, vencida por outro jump pad. O portão dá no forno velho e na escada para fora.
+//
+// O cenário desta fase é desenhado em cima desta planta (scripts/art/scene/rooms/fundicao.mjs): mudou a planta, rode
+// também `pnpm gen:scenes fundicao`. As luzes ficam lá, junto com o resto da arte.
 import { createMap } from './lib.mjs';
 
-/** Fosso de lava no piso (linhas 26..28) */
-function lava(m, x, w) {
-  m.carve(x, 26, w, 3).hazard('lava', x, 27, w, 2);
+/** Fosso de lava num piso na linha `floor`: a superfície fica 1 tile abaixo dele */
+function lava(m, x, w, floor) {
+  m.carve(x, floor, w, 3).hazard('lava', x, floor + 1, w, 2);
 }
 
 export default function fundicao() {
   const m = createMap('fundicao', 150, 34, { carved: true });
-  m.carve(1, 10, 148, 16); // galeria (piso na linha 26)
 
-  m.spawn('start', 3, 25);
-  m.torch(5, 22).checkpoint(9, 25);
-  m.enemy('ghoul', 26, 25).enemy('sentry', 32, 25);
-  lava(m, 20, 6);
-  m.beam(22, 23, 2);
-  m.item('health25', 30, 25).item('a-dshotgun', 28, 25);
-  // Lava com ilhas de viga
-  lava(m, 40, 12);
-  // Ilhas sobre a lava: alcançadas pulando da borda, de lado
-  m.beam(43, 23, 2, { high: true }).beam(48, 21, 2, { high: true });
-  m.enemy('wraith', 46, 15, { air: true }).enemy('carcass', 52, 13, { air: true });
-  m.weapon('plasma', 58, 25);
-  m.item('a-plasma', 61, 25);
-  m.checkpoint(64, 25);
+  // 1. Portaria: teto baixo
+  m.carve(1, 17, 13, 7).spawn('start', 3, 23);
 
-  // Jump pad para a plataforma suspensa (X), que vai até perto da parede do portão
-  m.jumppad(66, 25, 2, { vy: -1250 });
-  m.solid(70, 14, 48, 1); // vai até perto da grade: o olho rúnico fica bem à vista
-  m.enemy('gunner', 80, 13).enemy('herald', 96, 13).enemy('fallen', 108, 13);
-  m.item('a-plasma', 90, 13).item('health25', 112, 13);
-  // Câmara no teto da galeria: viga no teto, alcançada com pulo duplo da plataforma
-  m.carve(100, 7, 6, 2).beam(102, 9, 2, { high: true }).secret(100, 7, 6, 2).powerup('mk-plasma', 103, 8);
+  // 2. Galeria dos cadinhos: dois degraus abaixo, com passarelas
+  m.carve(14, 8, 32, 18);
+  lava(m, 22, 6, 26);
+  m.beam(18, 23, 6).beam(25, 20, 7).item('a-dshotgun', 28, 19);
+  m.beam(35, 23, 6).item('health25', 38, 22);
+  m.enemy('ghoul', 32, 25).enemy('sentry', 39, 25);
 
-  // Embaixo da plataforma: lava larga, atravessada por um jump pad que lança para a frente
-  m.jumppad(74, 25, 2, { vx: 520, vy: -900 });
-  lava(m, 78, 13);
-  m.enemy('brute', 100, 25).enemy('wraith', 86, 18, { air: true });
-  m.item('a-plasma', 104, 25);
-  // Armadura II: câmara sob o piso, embaixo da plataforma (viga no piso: agachar + pulo)
-  m.beam(107, 26, 1).carve(104, 27, 8, 2).secret(104, 27, 8, 2).powerup('armor2', 109, 28);
+  // 3. Rio de metal: passarelas penduradas, alcançadas pulando da borda, de lado
+  m.carve(46, 5, 18, 21);
+  lava(m, 47, 14, 26);
+  m.beam(50, 23, 3, { high: true }).beam(55, 21, 3, { high: true });
+  m.enemy('wraith', 53, 14, { air: true }).enemy('carcass', 59, 10, { air: true });
 
-  // Parede do portão com a janela de grade no alto; o olho rúnico fica na cela atrás dela
-  m.solid(120, 10, 1, 13).grate(120, 13, 2).gate('forja', 120, 23, 3);
-  // Cela fechada (linhas 12..14); embaixo dela passa o caminho depois do portão
-  m.solid(121, 10, 3, 2).solid(121, 15, 3, 8).solid(124, 10, 1, 13).rune('forja', 122, 13);
-  m.torch(117, 20);
-  // Quem veio por baixo antes de acertar o olho volta à plataforma por aqui (senão ficaria preso diante do portão)
-  m.jumppad(118, 25, 2, { vy: -1250 });
-  dress(m, 1, 119, 26, 10, 3);
+  // 4. Câmara do Plasma: degrau acima, ponto de salvar
+  m.carve(64, 17, 13, 8).weapon('plasma', 67, 24).item('a-plasma', 70, 24).checkpoint(74, 24);
 
-  // Depois do portão
-  m.carve(125, 10, 24, 16);
-  m.checkpoint(127, 25);
-  m.enemy('brute', 148, 25).enemy('spitter', 144, 25).enemy('wraith', 140, 16, { air: true });
-  lava(m, 131, 3);
-  m.item('health25', 140, 25);
-  m.carve(136, 29, 8, 2).beam(141, 26, 1, { high: true }).carve(141, 27, 1, 2).secret(136, 29, 8, 2).powerup('hpUp4', 138, 30);
-  m.torch(146, 22).exit(148, 23, 1, 3, { to: 'claustro' });
+  // 5. Nave da forja: embaixo, a lava larga; em cima, a passarela (X) até perto da grade
+  m.carve(77, 4, 22, 23).carve(99, 11, 21, 16);
+  m.solid(84, 15, 34, 1);
+  m.jumppad(78, 26, 2, { vy: -1250 });
+  m.enemy('gunner', 93, 14).enemy('herald', 103, 14).enemy('fallen', 112, 14);
+  m.item('a-plasma', 98, 14).item('health25', 115, 14);
+  // Câmara no teto: viga alcançada com pulo duplo da passarela
+  m.carve(103, 8, 6, 2).beam(105, 10, 2, { high: true }).secret(103, 8, 6, 2).powerup('mk-plasma', 107, 9);
+  // Por baixo: o jump pad lança para a frente, por cima da lava
+  m.jumppad(83, 26, 2, { vx: 520, vy: -900 });
+  lava(m, 87, 12, 27);
+  m.enemy('wraith', 94, 20, { air: true }).enemy('brute', 107, 26).item('a-plasma', 104, 26);
+  // Armadura II: câmara sob o piso (viga no piso: agachar + pulo)
+  m.beam(113, 27, 1).carve(109, 28, 8, 2).secret(109, 28, 8, 2).powerup('armor2', 110, 29);
+
+  // 6. Parede do portão (Z): a janela de grade no alto e, atrás dela, a cela do olho rúnico; a passagem fica embaixo
+  m.grate(120, 14, 2).carve(121, 13, 3, 3).rune('forja', 122, 14);
+  m.gate('forja', 120, 24, 3).carve(121, 24, 4, 3);
+  // Quem veio por baixo antes de acertar o olho volta à passarela por aqui (senão ficaria preso diante do portão)
+  m.jumppad(118, 26, 2, { vy: -1250 });
+
+  // 7. Forno velho: ponto de salvar, uma última língua de lava e a escada para fora
+  m.carve(125, 12, 24, 15).checkpoint(128, 26);
+  lava(m, 132, 3, 27);
+  m.item('health25', 137, 26);
+  m.solid(140, 24, 9, 3).solid(145, 21, 4, 3);
+  m.enemy('brute', 143, 23).enemy('spitter', 147, 20).enemy('wraith', 142, 16, { air: true });
+  // Tanque de vida: câmara dentro da escada, atrás de uma parede falsa
+  m.fakewall(140, 25, 1, 2).carve(141, 25, 7, 2).secret(141, 25, 7, 2).powerup('hpUp4', 146, 26);
+  m.exit(148, 18, 1, 3, { to: 'claustro' });
   return m.write();
 }

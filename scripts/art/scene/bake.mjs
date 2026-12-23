@@ -1,23 +1,37 @@
 // Tarefas do gerador de cenários (scripts/gen-scenes.mjs), rodadas em paralelo: cada função desenha uma parte de uma fase.
 import { limitColors } from '../../lib/palette.mjs';
-import { mat } from '../develop.mjs';
-import { groupAt, paintVeil, paintWindow, propFlames } from './compose.mjs';
-import cripta from './cripta.mjs';
-import { moonlitNave, ruinedArcade } from './distance.mjs';
+import { pngSmall } from '../../lib/png.mjs';
+import { groupAt, paintLiving, paintPatch, paintVeil, paintWindow, propFlames } from './compose.mjs';
 import { silhouette } from './front.mjs';
 import { Plan } from './plan.mjs';
-import { prop } from './props.mjs';
+import catedral from './rooms/catedral.mjs';
+import claustro from './rooms/claustro.mjs';
+import covil from './rooms/covil.mjs';
+import cripta from './rooms/cripta.mjs';
+import fosso from './rooms/fosso.mjs';
+import fundicao from './rooms/fundicao.mjs';
+import masmorras from './rooms/masmorras.mjs';
 
 /** Fases que já têm cenário (as mesmas de SCENE_ROOMS em src/art/scenes.ts) */
-export const SCENES = { cripta };
-const planOf = (room) => new Plan(room, SCENES[room]);
+export const SCENES = { cripta, masmorras, catedral, fosso, fundicao, claustro, covil };
+/** Planta da última fase pedida: os pedaços dela aproveitam as distâncias já medidas */
+let last = null;
+const planOf = (room) => {
+  if (last?.room !== room) last = { room, plan: new Plan(room, SCENES[room]) };
+  return last.plan;
+};
 
 /** Quanto cada pedaço enxerga dos vizinhos: o alcance das médias e sombras do relevo */
 const PAD = 48;
-/** Imagem com paleta: as normais só se juntam com outras do mesmo tipo de pixel (azul) */
-const small = ({ color, normal, ...rest }) => ({ ...rest, color: limitColors(color), normal: limitColors(normal, 256, (c) => c & 255) });
+/** Desenho pronto como arquivos PNG com paleta: as normais só se juntam com outras do mesmo tipo de pixel (azul) */
+const small = ({ color, normal, w, h, ...rest }) => ({
+  ...rest,
+  color: pngSmall(w, h, limitColors(color)),
+  normal: pngSmall(w, h, limitColors(normal, 256, (c) => c & 255)),
+});
+const picture = ({ w, h, px }) => pngSmall(w, h, px);
 
-/** Pedaço `i` da fase, linha por linha: { x, y, w, h, color, normal } */
+/** Pedaço `i` da fase, linha por linha: { x, y, color, normal } */
 export function chunk(room, i) {
   const scene = SCENES[room];
   const plan = planOf(room);
@@ -33,20 +47,20 @@ export function chunk(room, i) {
 export function veil(room, i) {
   const plan = planOf(room);
   const secret = plan.secrets[i];
-  return { at: `${secret.x},${secret.y}`, ...small(paintVeil(SCENES[room], plan, secret)) };
+  return { at: `${secret.x},${secret.y}`, cells: secret.cells, ...small(paintVeil(SCENES[room], plan, secret)) };
 }
 
-export function far(room) {
-  const { far: size, look } = SCENES[room];
-  return moonlitNave(size.w, size.h, ...look.far);
+/** Parede `i` que se quebra, com `cells` = "x,y" dos blocos dela */
+export function patch(room, i) {
+  const { glow, ...piece } = paintPatch(SCENES[room], planOf(room).patches[i]);
+  return { ...small(piece), glow: glow && picture(glow) };
 }
-export function mid(room) {
-  const { mid: size, look } = SCENES[room];
-  const stone = mat(0x808080, { cool: 0, warm: 0 });
-  const s = prop('statue', [4], { pedraClara: stone, pedraUmida: stone, musgo: stone, breu: mat(0x202020) });
-  const statue = { ox: s.ox, oy: s.oy, v: (x, y) => (s.color[y]?.[x] == null ? -1 : (s.color[y][x] & 255) / 255) };
-  return ruinedArcade(size.w, size.h, ...look.mid, statue);
-}
+
+/** Folha com os quadros de uma parte viva (o que é e o raio, de Stage.living): { kind, frame, color, normal } */
+export const living = (room, kind, r) => small(paintLiving(SCENES[room], kind, r));
+
+export const far = (room) => picture(SCENES[room].far());
+export const mid = (room) => picture(SCENES[room].mid());
 export const front = (room, name) => silhouette(name, SCENES[room].look.front);
 
 /** O que o jogo precisa saber além das imagens (formato em src/art/scenes.ts) */
@@ -68,6 +82,7 @@ export function facts(room) {
       ...propFlames(scene, plan).map(([x, y, kind, group]) => (group ? [x, y, kind, group] : [x, y, kind])),
     ],
     shafts: scene.shafts,
+    falls: scene.falls ?? [],
     front: scene.silhouettes,
     open: [...plan.open],
   };

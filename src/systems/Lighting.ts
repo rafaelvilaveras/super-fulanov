@@ -28,8 +28,8 @@ export interface Follow {
 
 /** O que o jogo pede à iluminação (a cor só aparece na luz por pixel: systems/PixelLight.ts) */
 export interface Lights {
-  /** Luz fixa que tremula (tocha) */
-  add(x: number, y: number, r: number): void;
+  /** Luz fixa que tremula (tocha, lava); a cor só vale na luz por pixel */
+  add(x: number, y: number, r: number, color?: [number, number, number]): void;
   /** Luz que acompanha um objeto (projéteis); `r` 0 = apagada; `dy` sobe o centro */
   follow(target: { x: number; y: number }, r: number | (() => number), dy?: number, color?: number | (() => number)): void;
   /** Halo do jogador (origem nos pés) */
@@ -38,6 +38,8 @@ export interface Lights {
   flash(x: number, y: number, r: number, life: number, color?: number): void;
   /** Só na luz por pixel: estas imagens passam a receber luz como quem está na frente do cenário */
   shade?(...images: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]): void;
+  /** Só na luz por pixel: estas brilham por conta própria (lava), nunca escurecem */
+  shine?(...images: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]): void;
 }
 
 /** O que aparece mesmo na tela: a vista da câmera mais o tremor, que o worldView não conta */

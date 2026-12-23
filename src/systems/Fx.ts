@@ -272,6 +272,19 @@ export class Fx {
     });
   }
 
+  /** Brasas que se soltam de uma superfície quente (o topo da área) e sobem balançando */
+  embers({ x, y, w }: { x: number; y: number; w: number }, heat: 'fire' | 'acid') {
+    const RISE = heat === 'fire' ? 150 : 70;
+    const sparks = Array.from({ length: Math.ceil(w / 26) }, () => ({ at: between(4, w - 4), phase: Math.random(), rise: between(0.4, 1) * RISE, period: between(2200, 4200), sway: between(0, TAU) }));
+    this.pixels.paint('glow', Infinity, (pen, _k, ms) => {
+      if (!pen.sees({ x, y: y - RISE, w, h: RISE })) return;
+      for (const s of sparks) {
+        const t = (ms / s.period + s.phase) % 1;
+        pen.dot(x + s.at + Math.sin(t * 9 + s.sway) * (3 + t * 9), y - t * s.rise, (1 - t) * (0.75 + 0.25 * Math.sin(ms / 60 + s.sway)), heat);
+      }
+    });
+  }
+
   /** Texto curto subindo e sumindo (item pego, dano) */
   popText(x: number, y: number, text: string, color = '#f4f4f4') {
     const t = this.scene.add

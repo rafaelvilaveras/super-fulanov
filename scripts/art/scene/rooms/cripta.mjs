@@ -1,12 +1,13 @@
 // Fase 1, Cripta dos Esquecidos: o cenário desenhado em cima da planta de scripts/maps/cripta.mjs (1 tile = 32 px; as
 // medidas aqui são em px do mundo). Mudou a planta, confira aqui o que ficou no lugar errado e rode `pnpm gen:scenes`.
-import { arch, column, cornice, crack, loculi, wall as stoneWall } from './architecture.mjs';
-import { wallVisible } from './layers.mjs';
-import { LIMESTONE } from './looks.mjs';
-import { arcade, banner, chain, doorway, niche, opening, root, skullFrieze, stainedGlass, web } from './ornaments.mjs';
-import { boneRose, boneWall } from './ossuary.mjs';
-import { hash } from './noise.mjs';
-import { masonry } from './relief.mjs';
+import { arch, column, cornice, crack, loculi, wall as stoneWall } from '../architecture.mjs';
+import { moonlitNave, ruinedArcade } from '../distance.mjs';
+import { wallVisible } from '../layers.mjs';
+import { LIMESTONE } from '../looks.mjs';
+import { hash } from '../noise.mjs';
+import { arcade, banner, chain, doorway, niche, opening, root, skullFrieze, stainedGlass, web } from '../ornaments.mjs';
+import { boneRose, boneWall } from '../ossuary.mjs';
+import { masonry } from '../relief.mjs';
 
 const look = LIMESTONE;
 const wallStones = masonry(look.seed, look.wallStones);
@@ -293,7 +294,7 @@ export default {
   chunks: [6, 2],
   /** Túmulos: blocos sólidos do jogo desenhados como objeto [x, y, largura] (tiles) */
   tombs: [[14, 18, 3], [26, 18, 3], [41, 18, 3]],
-  far: { w: 1680, h: 496 },
-  mid: { w: 2720, h: 640 },
+  far: () => moonlitNave(1680, 496, look.far),
+  mid: () => ruinedArcade(2720, 640, look.mid),
   wall, hung, back, front, torches, lights, shafts, silhouettes,
 };

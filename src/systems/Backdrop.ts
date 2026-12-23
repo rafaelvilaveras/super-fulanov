@@ -1,10 +1,26 @@
 import Phaser from 'phaser';
-import { sceneTexture, type SceneData } from '../art/scenes';
+import { FALL, sceneTexture, type SceneData } from '../art/scenes';
+import { TILE_SIZE as TS } from '../config';
+import { pulseRed } from '../entities/LevelProps';
+import { blendMode } from './blend';
+import { LivingWalls } from './LivingWalls';
 
 /** Profundidades: paisagem, arcos ao longe e o cenário (atrás das manchas de sangue e dos personagens) */
 const FAR_DEPTH = -40;
 const SCENE_DEPTH = -30;
+/** Líquido que cai lá atrás (só aparece pelos vãos abertos do cenário) ou escorrendo na frente da parede */
+const FALL_DEPTH = [-31, -29] as const;
 const FLAME_DEPTH = -29;
+/** Paredes que se quebram: por cima do vão que já está pintado no cenário */
+const BLOCK_DEPTH = -28;
+/** Quanto o desenho delas passa da borda do bloco (PATCH_MARGIN em scripts/art/scene/patches.mjs) */
+const BLOCK_MARGIN = 5;
+/** Pulso vermelho das fendas e do halo em volta da parede: opacidade no forte e no fraco */
+const CRACK_PULSE = [1, 0.4] as const;
+const HALO_PULSE = [0.3, 0.12] as const;
+/** Raio da textura `glow`, e quanto o halo passa da parede (px) */
+const GLOW_TEX_R = 64;
+const HALO_SPILL = 44;
 /** Silhuetas do primeiro plano: na frente dos personagens, embaixo da luz */
 const FRONT_DEPTH = 28;
 /** Quanto cada camada anda em relação à câmera */
@@ -21,41 +37,87 @@ export function addFlame(scene: Phaser.Scene, x: number, y: number, kind: 'candl
   return flame.play({ key: `${kind}-burn`, startFrame: Phaser.Math.Between(0, 5) });
 }
 
-/** Pedaço do cenário com normais: textura de cor na tela e a de normais, que entra no mapa da vista */
+/** Pedaço do cenário com normais: a imagem na tela e a textura de normais (mesmo quadro), que entra no mapa da vista */
 interface Slab {
   image: Phaser.GameObjects.Image;
   normals: string;
 }
+type Box = [x: number, y: number, w: number, h: number];
+
+const byScene = new WeakMap<Phaser.Scene, Backdrop>();
+/** Cenário desenhado da cena (se a fase tiver) */
+export const backdropOf = (scene: Phaser.Scene) => byScene.get(scene);
 
 /**
- * Cenário desenhado da fase (art/scenes.ts): paisagem em duas distâncias, a fase em pedaços, chamas, a rocha que tapa
- * os segredos e as silhuetas da frente. Quem acompanha a câmera é posicionado em px inteiros a cada quadro.
+ * Cenário desenhado da fase (art/scenes.ts): paisagem em duas distâncias, a fase em pedaços, chamas, as paredes que se
+ * quebram, a rocha que tapa os segredos e as silhuetas da frente. Quem acompanha a câmera é posicionado em px inteiros a
+ * cada quadro.
  */
 export class Backdrop {
   private far: Phaser.GameObjects.Image;
   private mid: Phaser.GameObjects.Image;
   private slabs: Slab[];
-  private veils = new Map<string, Slab>();
+  /** Paredes que se quebram, bloco por bloco ("x,y" em tiles), com o brilho que some junto */
+  private blocks = new Map<string, Slab & { glow?: Phaser.GameObjects.Image }>();
+  private veils = new Map<string, Slab & { cells: string[] }>();
+  /** Blocos ainda tapados por algum véu */
+  private covered: Set<string>;
   private front: { image: Phaser.GameObjects.Image; normals: Phaser.GameObjects.Image; x: number; y: number; top: boolean }[];
   /** Chamas: brilham sozinhas no mapa de normais */
   readonly flames: Phaser.GameObjects.Sprite[];
+  /** Metal derretido que cai atrás dos vãos: também brilha */
+  readonly molten: Phaser.GameObjects.Sprite[] = [];
+  /** Olhos e coração (Covil) */
+  readonly living: LivingWalls;
 
   constructor(
     private scene: Phaser.Scene,
     room: string,
     readonly data: SceneData,
   ) {
+    byScene.set(scene, this);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => byScene.delete(scene));
     const tex = (name: string) => sceneTexture(room, name);
     const add = (x: number, y: number, name: string, depth: number) => scene.add.image(x, y, tex(name)).setOrigin(0).setDepth(depth);
+    /** Marca o quadro `name` nessas texturas */
+    const cut = (textures: string[], name: string, box: Box) => {
+      for (const texture of textures.map((key) => scene.textures.get(tex(key)))) if (!texture.has(name)) texture.add(name, 0, ...box);
+    };
     this.far = add(0, 0, 'far', FAR_DEPTH);
     this.mid = add(0, 0, 'mid', FAR_DEPTH + 1);
     this.slabs = data.chunks.map(([x, y], i) => ({ image: add(x, y, `c${i}`, SCENE_DEPTH), normals: tex(`n${i}`) }));
-    data.veils.forEach((v, i) => this.veils.set(v.at, { image: add(v.x, v.y, `v${i}`, VEIL_DEPTH), normals: tex(`vn${i}`) }));
+    data.patches.forEach(({ x, y, cells, glow }, i) => {
+      for (const [cell, [bx, by, w, h]] of blockBoxes(cells)) {
+        cut([`k${i}`, `kn${i}`, ...(glow ? [`kg${i}`] : [])], cell, [bx - x, by - y, w, h]);
+        const piece = (name: string) => add(bx, by, name, BLOCK_DEPTH).setFrame(cell);
+        this.blocks.set(cell, { image: piece(`k${i}`), normals: tex(`kn${i}`), glow: glow ? piece(`kg${i}`) : undefined });
+      }
+      if (glow) this.highlight(cells);
+    });
+    data.veils.forEach(({ at, x, y, cells }, i) => this.veils.set(at, { image: add(x, y, `v${i}`, VEIL_DEPTH), normals: tex(`vn${i}`), cells }));
+    this.covered = new Set(data.veils.flatMap((v) => v.cells));
     this.flames = data.flames.map(([x, y, kind, group]) =>
-      addFlame(scene, x, y, kind ? 'flame' : 'candle').setDepth(FLAME_DEPTH).setVisible(!group),
+      addFlame(scene, x, y, kind ? 'flame' : 'candle')
+        .setDepth(FLAME_DEPTH)
+        .setVisible(!group),
     );
-    for (const [name, { box }] of Object.entries(data.frontFrames))
-      for (const key of ['front', 'front-n']) if (!scene.textures.get(tex(key)).has(name)) scene.textures.get(tex(key)).add(name, 0, ...box);
+    this.living = new LivingWalls(scene, room, data);
+    for (const [x, y0, y1, kind, front = 0] of data.falls) {
+      const pieces: Phaser.GameObjects.Sprite[] = [];
+      for (let y = y0; y < y1; y += FALL.h) {
+        const piece = scene.add.sprite(x, y, `fall-${kind}`).setOrigin(0.5, 0).play(`fall-${kind}-run`);
+        pieces.push(piece.setCrop(0, 0, FALL.w, Math.min(FALL.h, y1 - y)));
+      }
+      pieces.push(
+        scene.add
+          .sprite(x, y1 + 2, `splash-${kind}`)
+          .setOrigin(0.5, 1)
+          .play(`splash-${kind}-run`),
+      );
+      for (const p of pieces) p.setDepth(FALL_DEPTH[front]);
+      if (kind === 'metal') this.molten.push(...pieces);
+    }
+    for (const [name, { box }] of Object.entries(data.frontFrames)) cut(['front', 'front-n'], name, box);
     this.front = data.front.map(([name, x, y]) => {
       const top = data.frontFrames[name].edge === 'top';
       const image = scene.add
@@ -67,9 +129,27 @@ export class Backdrop {
     });
   }
 
-  /** O segredo em "x,y" ainda está tapado? */
-  veiled(at: string) {
-    return this.veils.has(at);
+  /** Parede à espera de uma explosão: as fendas pulsam em vermelho, com um halo que some quando o último bloco cai */
+  private highlight(cells: string[]) {
+    const { scene } = this;
+    const blocks = cells.map((c) => this.blocks.get(c)!);
+    const [left, top] = [Math.min(...blocks.map((b) => b.image.x)), Math.min(...blocks.map((b) => b.image.y))];
+    const [right, bottom] = [Math.max(...blocks.map((b) => b.image.x + b.image.width)), Math.max(...blocks.map((b) => b.image.y + b.image.height))];
+    const halo = scene.add.image((left + right) / 2, (top + bottom) / 2, 'glow');
+    halo.setScale(((right - left) / 2 + HALO_SPILL) / GLOW_TEX_R, ((bottom - top) / 2 + HALO_SPILL) / GLOW_TEX_R);
+    pulseRed(
+      scene,
+      blocks.map((b) => b.glow!),
+      ...CRACK_PULSE,
+    );
+    pulseRed(scene, [halo], ...HALO_PULSE);
+    let standing = blocks.length;
+    for (const { image } of blocks) image.once(Phaser.GameObjects.Events.DESTROY, () => --standing || halo.destroy());
+  }
+
+  /** O bloco "x,y" (em tiles) ainda está tapado por um segredo fechado? */
+  veiled(cell: string) {
+    return this.covered.has(cell);
   }
 
   /** Segredo achado: a rocha some aos poucos (ou de uma vez, se já tinha sido achado antes) */
@@ -77,8 +157,19 @@ export class Backdrop {
     const veil = this.veils.get(at);
     if (!veil) return;
     this.veils.delete(at);
+    for (const cell of veil.cells) this.covered.delete(cell);
     if (instant) veil.image.destroy();
     else this.scene.tweens.add({ targets: veil.image, alpha: 0, duration: VEIL_FADE_MS, ease: 'Sine.out', onComplete: () => veil.image.destroy() });
+  }
+
+  /** Parede quebrada: some o desenho desses blocos ("x,y" em tiles) */
+  crumble(cells: string[]) {
+    for (const cell of cells) {
+      const block = this.blocks.get(cell);
+      block?.image.destroy();
+      block?.glow?.destroy();
+      this.blocks.delete(cell);
+    }
   }
 
   /** Acende as chamas de um grupo (SceneData.flames) */
@@ -100,16 +191,48 @@ export class Backdrop {
     }
   }
 
-  /** Desenha as normais do cenário no mapa da vista (o canto do mapa fica em (x, y)) */
-  stampNormals(map: Phaser.Textures.DynamicTexture, x: number, y: number, w: number, h: number) {
-    for (const { image, normals } of [...this.slabs, ...this.veils.values()]) {
-      if (image.x > x + w || image.y > y + h || image.x + image.width < x || image.y + image.height < y) continue;
-      map.stamp(normals, undefined, image.x - x, image.y - y, { originX: 0, originY: 0 });
-    }
+  /** Desenha no mapa de normais da vista (canto em (x, y)) o que fica atrás dos personagens */
+  stampBehind(map: Phaser.Textures.DynamicTexture, x: number, y: number, w: number, h: number) {
+    for (const slab of [...this.slabs, ...this.living.parts, ...this.blocks.values()])
+      if (touches(slab, x, y, w, h)) stampAt(map, slab.normals, slab.image, x, y);
   }
 
-  /** Silhuetas por cima de tudo, também no mapa de normais */
-  stampFront(map: Phaser.Textures.DynamicTexture, x: number, y: number) {
+  /** E o que fica na frente deles: a rocha dos segredos (que não deixa adivinhar o que há dentro) e as silhuetas */
+  stampOver(map: Phaser.Textures.DynamicTexture, x: number, y: number, w: number, h: number) {
+    for (const slab of this.veils.values()) if (touches(slab, x, y, w, h)) stampAt(map, slab.normals, slab.image, x, y);
     for (const f of this.front) if (f.image.visible) map.draw(f.normals.setPosition(f.image.x - x, f.image.y - y));
   }
+
+  /** Apaga de uma textura do mundo (canto em (x, y)) o que ficaria solto no ar, nos vãos abertos do cenário */
+  trim(map: Phaser.GameObjects.RenderTexture, x: number, y: number, w: number, h: number) {
+    if (this.scene.renderer.type !== Phaser.WEBGL) return;
+    const mode = blendMode(this.scene, 'keepCovered');
+    for (const slab of this.slabs) if (touches(slab, x, y, w, h)) stampAt(map, slab.image.texture.key, slab.image, x, y, mode);
+  }
+}
+
+const touches = ({ image }: Slab, x: number, y: number, w: number, h: number) =>
+  image.x < x + w && image.y < y + h && image.x + image.width > x && image.y + image.height > y;
+
+/** Carimba `key` no lugar de `image`, numa textura do mundo com o canto em (x, y) */
+function stampAt(
+  map: Phaser.Textures.DynamicTexture | Phaser.GameObjects.RenderTexture,
+  key: string,
+  image: Phaser.GameObjects.Image,
+  x: number,
+  y: number,
+  blend = Phaser.BlendModes.NORMAL as number,
+) {
+  map.stamp(key, image.frame.name, image.x - x, image.y - y, { originX: 0, originY: 0, blendMode: blend });
+}
+
+/** Retângulo (px do mundo) de cada bloco de uma parede: a sobra do desenho fica com o bloco da beirada */
+function blockBoxes(cells: string[]) {
+  const wall = new Set(cells);
+  return cells.map((cell): [string, Box] => {
+    const [cx, cy] = cell.split(',').map(Number);
+    const spare = (dx: number, dy: number) => (wall.has(`${cx + dx},${cy + dy}`) ? 0 : BLOCK_MARGIN);
+    const [left, top] = [spare(-1, 0), spare(0, -1)];
+    return [cell, [cx * TS - left, cy * TS - top, TS + left + spare(1, 0), TS + top + spare(0, 1)]];
+  });
 }
