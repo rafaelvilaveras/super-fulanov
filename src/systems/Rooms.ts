@@ -47,7 +47,8 @@ export interface LevelObjects {
   triggers: (Area & { target: string })[];
   /** Respiradouros: colunas de bolhas que enchem o fôlego */
   vents: { x: number; y: number }[];
-  currents: (Area & { vx: number; vy: number })[];
+  /** `until`: id da água cuja comporta faz a corrente parar ('' = nunca para) */
+  currents: (Area & { vx: number; vy: number; until: string })[];
 }
 
 /**
@@ -173,7 +174,7 @@ export function buildRoom(scene: Phaser.Scene, key: string, painted = false): Ro
         level.vents.push({ x, y });
         break;
       case 'current':
-        level.currents.push({ ...area, vx: numProp(obj, 'vx'), vy: numProp(obj, 'vy') });
+        level.currents.push({ ...area, vx: numProp(obj, 'vx'), vy: numProp(obj, 'vy'), until: prop(obj, 'until') });
         break;
       case 'fakewall':
         level.fakeWalls.push(area);

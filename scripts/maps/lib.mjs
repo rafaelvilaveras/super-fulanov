@@ -204,8 +204,14 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
     trigger(target, x, y, cw, ch) { rect('trigger', target, x, y, cw, ch, [str('target', target)]); return m; },
     /** Respiradouro: coluna de bolhas que enche o fôlego de quem passa nela */
     vent(x, y) { needs('respiradouro', x, y); point('vent', 'vent', x, y); return m; },
-    /** Corrente forte (px/s): empurra o jogador; só a investida atravessa contra ela */
-    current(x, y, cw, ch, { vx = 0, vy = 0 } = {}) { rect('current', 'current', x, y, cw, ch, [num('vx', vx), num('vy', vy)]); return m; },
+    /**
+     * Corrente forte (px/s): empurra o jogador; só a investida atravessa contra ela. Com `until` (id de uma água), ela é
+     * comprida demais até para a investida e para quando a comporta dessa água abre.
+     */
+    current(x, y, cw, ch, { vx = 0, vy = 0, until = '' } = {}) {
+      rect('current', 'current', x, y, cw, ch, [num('vx', vx), num('vy', vy), ...(until ? [str('until', until)] : [])]);
+      return m;
+    },
     /** Chave: abre portões que pedem esta cor */
     key(color, x, y) { needs(`chave ${color}`, x, y, false); point('key', color, x, y, [str('color', color)]); return m; },
     /**
@@ -275,6 +281,8 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
         const target = prop(o, 'target');
         if (!has('water', (g) => prop(g, 'id') === target && prop(g, 'rise') > 0)) throw new Error(`${key}: gatilho aponta para a maré ${target}, que não existe`);
       }
+      for (const o of objects.filter((o) => o.type === 'current' && prop(o, 'until')))
+        if (!has('water', (g) => prop(g, 'id') === prop(o, 'until'))) throw new Error(`${key}: corrente espera a água ${prop(o, 'until')}, que não existe`);
       if (!objects.some((o) => o.type === 'spawn')) throw new Error(`${key}: sem spawn`);
       const bossGates = objects.some((o) => o.type === 'gate' && prop(o, 'boss'));
       const bossArena = objects.some((o) => o.type === 'boss');

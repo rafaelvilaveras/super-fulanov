@@ -1,6 +1,7 @@
 // O que se vê no lugar das vigas do jogo (plataformas que se atravessam por baixo): o piso delas (`planks`, na frente) e o
 // que as segura (`frame`, atrás): pés com travessas até o chão (ou a viga de baixo) ou, quando ele está longe, algo que
 // desce do teto. Cada direção de arte escolhe o seu tipo em `look.deck`.
+import { enamel, ironBeam } from './arcade.mjs';
 import { column } from './architecture.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { bezier, taper } from './organic.mjs';
@@ -264,7 +265,81 @@ const pier = {
   hang: rope.hang,
 };
 
-const DECKS = { wood, iron, gantry, stone, rope, bone, pier };
+/** Sacada do mercado: tábuas sobre uma viga de ferro com rosetas e renda pendente; quem a segura são as colunas da fase */
+const gallery = {
+  legs: Infinity,
+  top(R, x0, x1, y, id) {
+    const skin = enamel(id);
+    for (let x = x0 - 3, k = 0; x < x1 + 3; k++) {
+      const wide = Math.min(x1 + 3 - x, 12 + Math.floor(hash(k, id, 1) * 6));
+      const from = x;
+      R.area(from, y, from + wide, y + 5, (X, Y) => {
+        const [u, v] = [X - from, Y - y];
+        R.max(X, Y, 9 + (u ? 0 : -2.4) + (noise(X * 1.2, Y * 0.4 + k, 2, id) - 0.5) * 1.1, u ? 'madeira' : 'breu', (hash(k, id, 4) - 0.5) * 0.18 + (v < 1 ? 0.2 : v < 3 ? 0.06 : -0.1));
+      });
+      x += wide;
+    }
+    ironBeam(R, x0 - 1, x1 + 1, y + 5, { h0: 4, seed: id, tall: 12 });
+    R.area(x0, y + 17, x1, y + 25, (x, yy) => {
+      const [u, v] = [Math.abs(((x - x0) % 12) - 5.5), yy - y - 17];
+      if (v < 1 || Math.abs(Math.hypot(u, v - 1) - 4) < 1 || (u < 1 && v > 3)) R.max(x, yy, 5, skin(x, yy), -0.06);
+    });
+  },
+  /** Guarda-corpo atrás de quem anda: balaústres com argolas e corrimão de madeira */
+  rail(R, x0, x1, y, id) {
+    const skin = enamel(id + 2);
+    R.area(x0, y - 31, x1, y, (x, yy) => {
+      const up = y - yy;
+      const u = (x - x0) % 48;
+      const post = Math.min(u, 47 - u);
+      if (up > 27) return R.max(x, yy, 7 - Math.abs(up - 29.5) * 0.6, 'madeira', up > 30 ? 0.12 : 0);
+      if (post < 2) return R.max(x, yy, 5.6 - post * 0.5, skin(x, yy), 0.02);
+      if (up < 5 && up > 2) return R.max(x, yy, 4.4, skin(x, yy), -0.03);
+      const w = ((x - x0) % 12) - 5.5;
+      const ring = Math.abs(Math.hypot(w, up - 21) - 4) < 0.9 || Math.abs(Math.hypot(w, up - 10) - 4) < 0.9;
+      if (Math.abs(w) < 0.8 || ring) R.max(x, yy, ring ? 3.6 : 3, skin(x, yy), -0.05);
+    });
+  },
+  posts: () => [],
+  brace: null,
+};
+
+/** Toldo listrado esticado na vara em que se pisa, com a barra recortada; a cor muda de um para outro */
+const CLOTH = ['lona', 'lonaOcre', 'lonaAzul'];
+const awning = {
+  legs: 6.5 * T,
+  top(R, x0, x1, y, id) {
+    const cloth = CLOTH[id % 3];
+    const [drop, step] = [25, 13];
+    R.area(x0 - 2, y + 1, x1 + 2, y + drop + 9, (x, yy) => {
+      const u = x - x0 + 2;
+      const v = yy - y - 1;
+      const k = Math.floor(u / step);
+      const q = (u % step) / step;
+      // Barriga entre as varas, e a barra em meias-luas
+      const sag = Math.sin(((u % 66) / 66) * Math.PI) * 2.6;
+      const hem = drop + 1 + Math.sqrt(Math.max(0, 1 - (q * 2 - 1) ** 2)) * 6;
+      if (v > hem) return;
+      const seam = Math.abs(v - drop + 1) < 1;
+      const torn = fbm(x, yy, 9, id) > 0.76 && v > 12;
+      if (torn) return;
+      const fold = Math.cos(((u % 66) / 66) * Math.PI * 2) * 1.2 + (noise(x * 0.4, yy * 0.14, 3, id) - 0.5) * 1.8;
+      const slope = v < drop ? 8 - v * 0.12 + sag : 5.4;
+      R.max(x, yy, slope + fold + (seam ? 0.8 : 0), k % 2 ? 'vela' : cloth, (v < drop ? 0.12 - v * 0.007 : -0.12) - (seam ? 0.1 : 0) + (fbm(x, yy, 16, id + 3) > 0.62 ? -0.07 : 0));
+    });
+    rod(R, x0 - 5, y + 1.6, x1 + 4, y + 1.6, 2, { h0: 9, mat: 'madeira', id, tone: 0.1, grain: 1 });
+    // O topo é reto, porque é onde se pisa
+    R.area(x0 - 5, y, x1 + 5, y + 1, (x) => R.max(x, y, 11, 'madeira', 0.16));
+  },
+  post: (R, cx, y0, y1, id) => rod(R, cx, y0 - 6, cx, y1, 2.2, { h0: 1.4, id, tone: -0.02, grain: 1.2 }),
+  posts: (x0, x1) => [x0 + 5, x1 - 6],
+  brace: null,
+  hang: rope.hang,
+};
+/** Só o pano, para o que já tem armação própria (o quiosque) */
+const canopy = { ...awning, legs: Infinity, posts: () => [] };
+
+const DECKS = { wood, iron, gantry, stone, rope, bone, pier, gallery, awning, canopy };
 
 export function scaffold(planks, frame, plan, look) {
   plan.beams.forEach(([tx, ty, n], k) => {

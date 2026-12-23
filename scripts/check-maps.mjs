@@ -66,8 +66,8 @@ function world(map, st) {
   if (st.dash) for (const f of map.objs.filter((o) => o.type === 'coral'))
     for (let cy = Math.floor(f.y / T); cy < Math.ceil((f.y + f.h) / T); cy++)
       for (let cx = Math.floor(f.x / T); cx < Math.ceil((f.x + f.w) / T); cx++) grid[cy * W + cx] = 0;
-  // correntes fortes: barreira sem a investida (com ela, atravessa-se)
-  if (!st.dash) for (const f of map.objs.filter((o) => o.type === 'current'))
+  // correntes fortes: barreira sem a investida (com ela, atravessa-se); as que esperam uma comporta (`until`), até ela abrir
+  for (const f of map.objs.filter((o) => o.type === 'current' && (o.until ? !st.open.has(o.until) : !st.dash)))
     for (let cy = Math.floor(f.y / T); cy < Math.ceil((f.y + f.h) / T); cy++)
       for (let cx = Math.floor(f.x / T); cx < Math.ceil((f.x + f.w) / T); cx++) if (!grid[cy * W + cx]) grid[cy * W + cx] = 1;
   // paredes falsas se atravessam

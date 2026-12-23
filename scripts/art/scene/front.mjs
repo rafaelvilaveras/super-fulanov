@@ -5,6 +5,7 @@ import { boneStack, skull } from './architecture.mjs';
 import { PLANE } from '../normals.mjs';
 import { Canvas } from './canvas.mjs';
 import { deadTree } from './greenery.mjs';
+import { paperLantern, strung } from './arcade.mjs';
 import { bars, gear, girder, pipe, valve } from './ironwork.mjs';
 import { fbm, hash, smooth } from './noise.mjs';
 import { bezier, taper } from './organic.mjs';
@@ -293,6 +294,49 @@ const FRAMES = {
     },
   },
   // ---------- Fortaleza enferrujada ----------
+  lanterns: {
+    w: 260,
+    h: 82,
+    edge: 'top',
+    draw(R) {
+      const [a, b] = [[0, 6], [259, 14]];
+      rope(R, a, b, 34, { r: 1.2, h0: 4 });
+      strung(a, b, 34, 5).forEach(([x, y], i) => paperLantern(R, x, y, ['Rubro', 'Ambar', 'Rubro', 'Jade', 'Ambar'][i], { r: 11, h0: 7 }));
+    },
+  },
+  awnings: {
+    w: 220,
+    h: 48,
+    edge: 'top',
+    draw(R) {
+      R.area(0, 0, 220, 48, (x, y) => {
+        const k = Math.floor(x / 22);
+        const hem = 30 + Math.sqrt(Math.max(0, 1 - ((x % 22) / 11 - 1) ** 2)) * 10;
+        if (y < hem) R.max(x, y, 8 + Math.sin((x / 73) * Math.PI) * 1.4 - (Math.abs(y - 28) < 1 ? 1 : 0), k % 2 ? 'vela' : 'lona', -y * 0.004);
+      });
+    },
+  },
+  baskets: {
+    w: 176,
+    h: 46,
+    edge: 'bottom',
+    draw(R) {
+      for (const [cx, r, tall, seed] of [[34, 27, 24, 1], [96, 34, 30, 2], [148, 24, 21, 3]]) {
+        R.area(cx - r, 46 - tall, cx + r, 46, (x, y) => {
+          const v = (46 - y) / tall;
+          const u = (x + 0.5 - cx) / (r * (0.72 + 0.28 * v));
+          if (Math.abs(u) < 1) R.max(x, y, 6 + Math.sqrt(1 - u * u) * 9 + ((Math.floor(y / 3) + Math.floor(u * 7)) % 2 ? 1 : 0), 'corda');
+        });
+        for (let k = 0; k < 9; k++) {
+          const [bx, by, q] = [cx + (hash(k, 1, seed) - 0.5) * r * 1.5, 46 - tall - hash(k, 2, seed) * 5, 6];
+          R.area(bx - q, by - q, bx + q, by + q, (x, y) => {
+            const d = Math.hypot(x + 0.5 - bx, y + 0.5 - by) / q;
+            if (d < 1) R.max(x, y, 5 + Math.sqrt(1 - d * d) * 6, 'pedra');
+          });
+        }
+      }
+    },
+  },
   hooks: {
     w: 150,
     h: 126,

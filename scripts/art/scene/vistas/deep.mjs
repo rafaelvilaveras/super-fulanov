@@ -55,7 +55,7 @@ function house(ink, x, base, w, tall, seed, tone) {
   for (let wy = top + 9; wy < base - 8; wy += 20) for (let wx = x + 7; wx < x + w - 8; wx += 15) ink.rect(wx, wy, wx + 5, wy + 9, tone - 0.09);
 }
 /** Alga comprida ao longe */
-function strand(ink, x, base, tall, seed, tone) {
+export function strand(ink, x, base, tall, seed, tone) {
   for (let k = 0; k < tall; k++) {
     const cx = x + Math.sin(k * 0.04 + seed) * 7 * (k / tall) + Math.sin(k * 0.013 + seed * 3) * 9 * (k / tall);
     for (let q = -1; q <= 1; q++) ink.dot(cx + q, base - k, tone);
@@ -76,7 +76,7 @@ function whale(ink, x, y, long, dir, tone) {
   ink.poly([at(0.94, -0.03), at(1.02, -0.06), at(1.15, -0.17), at(1.13, -0.05), at(1.17, 0.07), at(1.03, 0.0)], tone - 0.01); // cauda
 }
 /** Cardume: peixinhos que viram juntos */
-function shoal(ink, x, y, n, seed, tone) {
+export function shoal(ink, x, y, n, seed, tone) {
   for (let i = 0; i < n; i++) {
     const a = hash(i, 1, seed) * Math.PI * 2;
     const r = hash(i, 2, seed) ** 0.6;
@@ -87,7 +87,7 @@ function shoal(ink, x, y, n, seed, tone) {
   }
 }
 /** Encadeável: `dot` da prancheta não devolve nada */
-const chainable = (ink) => {
+export const chainable = (ink) => {
   const dot = ink.dot.bind(ink);
   ink.dot = (...args) => (dot(...args), ink);
   return ink;

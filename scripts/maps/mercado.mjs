@@ -1,55 +1,61 @@
 // Fase 10 — Mercado Submerso. Magias: Enguia (Raio) e Arpão de Corrente (Trilho).
-// O salão do mercado está meio alagado; o caminho para leste é um túnel inundado comprido demais para o fôlego.
-// Sobe-se pelas barracas até a galeria do alto, onde a alavanca abre o ralo: a água do salão e do túnel baixa
-// e o túnel vira passagem a pé até o cais do Arpão.
+// A galeria dos mercadores está alagada até a calçada, e a única passagem para leste é a rua dos peixeiros, um túnel
+// inundado comprido demais para o fôlego. Sobe-se pelos toldos e pelas sacadas até o passadiço de cima e volta-se por ele
+// à sala do relógio, em cima da entrada, onde a alavanca abre o ralo: a galeria e a rua ficam a pé seco (quase) até o
+// salão dos arpoadores, de onde se sai pelo alto.
 import { createMap } from './lib.mjs';
 
 export default function mercado() {
-  const m = createMap('mercado', 124, 34, { carved: true });
+  const m = createMap('mercado', 132, 38, { carved: true });
 
-  // Salão (piso na linha 28), alagado até a linha 18; o ralo baixa a água até a linha 26
-  m.carve(4, 5, 48, 23);
-  m.water(4, 18, 48, 10, { id: 'ralo', to: 26 });
-  m.solid(4, 17, 8, 11); // calçada da entrada
-  m.spawn('start', 6, 16);
-  m.checkpoint(9, 16);
-  m.torch(5, 13);
-  // Barracas (vigas) até a galeria
-  m.beam(12, 16, 5).beam(18, 13, 5).beam(12, 10, 5).beam(17, 7, 5);
-  m.beam(30, 16, 6).beam(38, 16, 6).beam(33, 13, 5);
-  m.weapon('lightning', 20, 12);
-  m.item('a-lightning', 32, 15).item('health25', 40, 15);
-  m.enemy('drowned', 30, 15).enemy('barnacle', 19, 6).enemy('jelly', 28, 22, { air: true }).enemy('eel', 24, 27).enemy('crab', 44, 27).enemy('banshee', 38, 8, { air: true });
-  m.chain(26, 5, 4).chain(46, 5, 5);
-  // Buraco no piso, sempre alagado: Mk II da Enguia
-  m.carve(30, 28, 6, 2).beam(32, 28, 2).water(30, 28, 6, 2).secret(30, 28, 6, 2).powerup('mkm-lightning', 34, 29);
+  // Vestíbulo (piso na linha 18), debaixo da sala do relógio
+  m.carve(1, 12, 13, 6);
+  m.spawn('start', 3, 17);
+  m.checkpoint(7, 17);
 
-  // Galeria do alto (piso na linha 4) com a alavanca do ralo
-  m.carve(10, 1, 38, 3);
-  m.beam(17, 4, 4);
-  m.enemy('barnacle', 30, 3).enemy('drowned', 38, 3);
-  m.item('a-lightning', 26, 3);
-  m.lever('ralo', 45, 3);
-  m.torch(42, 1);
-  // Parede falsa no fim da galeria (tanque de vida)
-  m.fakewall(9, 2, 1, 2).carve(6, 2, 3, 2).secret(6, 2, 3, 2).powerup('hpUp7', 7, 3);
+  // Galeria dos mercadores: patamares que descem até o piso (linha 30), alagada até a linha 19; o ralo baixa até a 28
+  m.carve(14, 1, 46, 29);
+  m.solid(14, 21, 6, 9).solid(20, 24, 6, 6).solid(26, 27, 6, 3);
+  m.water(14, 19, 46, 11, { id: 'ralo', to: 28 });
+  m.vent(41, 29);
+  // Primeiro andar: toldo da entrada, sacada do oeste, teto do quiosque (com a Enguia), sacada do meio e a subida a leste
+  m.beam(15, 16, 4).beam(21, 14, 7).beam(31, 17, 8).beam(41, 14, 7).beam(48, 12, 6).beam(54, 9, 6);
+  m.weapon('lightning', 35, 16);
+  m.item('a-lightning', 26, 13).item('health25', 51, 11);
+  m.enemy('barnacle', 24, 13).enemy('drowned', 44, 13).enemy('banshee', 37, 9, { air: true });
+  m.enemy('jelly', 34, 23, { air: true }).enemy('jelly', 52, 22, { air: true }).enemy('eel', 45, 29).enemy('crab', 55, 29);
+  // Passadiço de cima, de volta para oeste
+  m.beam(47, 6, 7).beam(34, 6, 9, { high: true }).beam(18, 6, 12, { high: true }); // chega-se de lado, de vão em vão
+  m.enemy('drowned', 38, 5).enemy('barnacle', 22, 5);
+  m.item('a-lightning', 48, 5);
+  // Debaixo do piso, por um alçapão, sempre alagada: Mk II da Enguia
+  m.carve(47, 30, 2, 1).carve(43, 31, 8, 2).beam(47, 30, 2).water(43, 31, 8, 2).secret(43, 31, 8, 2).powerup('mkm-lightning', 44, 32);
 
-  // Túnel inundado (48 tiles: longo demais para o fôlego até o ralo abrir)
-  m.carve(52, 20, 48, 8);
-  m.water(52, 20, 48, 8, { id: 'ralo', to: 26 });
-  m.enemy('eel', 62, 27).enemy('jelly', 72, 23, { air: true }).enemy('eel', 84, 27).enemy('crab', 88, 27);
-  m.item('health25', 76, 27);
+  // Sala do relógio (piso na linha 6), com a alavanca do ralo; parede falsa no fundo (tanque de vida)
+  m.carve(5, 1, 9, 5);
+  m.lever('ralo', 7, 5);
+  m.fakewall(4, 4, 1, 2).carve(1, 4, 3, 2).secret(1, 4, 3, 2).powerup('hpUp7', 2, 5);
 
-  // Cais leste (piso na linha 28)
-  m.carve(100, 8, 22, 20);
-  m.checkpoint(102, 27);
-  m.weapon('rail', 106, 27);
-  m.item('a-rail', 109, 27).item('health25', 116, 27);
-  m.enemy('angler', 119, 27).enemy('banshee', 114, 12, { air: true });
-  m.beam(104, 25, 5).beam(110, 22, 5).beam(116, 19, 5);
-  m.torch(101, 23).torch(120, 23);
+  // Rua dos peixeiros: 48 tiles debaixo d'água, longe demais para o fôlego até o ralo abrir; o largo no meio é mais alto
+  m.carve(60, 21, 48, 8).carve(80, 19, 10, 2);
+  m.water(60, 21, 20, 8, { id: 'ralo', to: 28 }).water(80, 19, 10, 10, { id: 'ralo', to: 28 }).water(90, 21, 18, 8, { id: 'ralo', to: 28 });
+  // A água entra por ela com força e só sossega com o ralo aberto
+  m.current(60, 21, 5, 8, { vx: -560, until: 'ralo' }).current(65, 21, 42, 8, { vx: -1000, until: 'ralo' }).current(80, 19, 10, 2, { vx: -1000, until: 'ralo' });
+  m.enemy('eel', 68, 28).enemy('jelly', 75, 24, { air: true }).enemy('crab', 83, 28).enemy('drowned', 90, 28).enemy('eel', 95, 28);
+  m.item('health25', 86, 28);
+
+  // Salão dos arpoadores (piso na linha 28)
+  m.carve(108, 6, 22, 22);
+  m.checkpoint(110, 27);
+  m.weapon('rail', 115, 27);
+  m.item('a-rail', 117, 27).item('health25', 127, 27);
+  m.enemy('angler', 125, 27).enemy('banshee', 120, 13, { air: true });
+  // Andaimes até a porta do alto
+  m.beam(118, 25, 5).beam(111, 22, 5).beam(118, 19, 5).beam(110, 16, 6).beam(118, 14, 4);
+  m.solid(123, 12, 7, 2);
+  m.enemy('barnacle', 124, 11);
+  m.exit(129, 9, 1, 3, { to: 'farol' });
   // Câmara sob o piso: Mk II do Arpão de Corrente
-  m.carve(110, 29, 8, 2).beam(116, 28, 2).secret(110, 29, 8, 2).powerup('mkm-rail', 111, 30);
-  m.exit(121, 25, 1, 3, { to: 'farol' });
+  m.carve(116, 29, 8, 2).beam(122, 28, 2).secret(116, 29, 8, 2).powerup('mkm-rail', 117, 30);
   return m.write();
 }

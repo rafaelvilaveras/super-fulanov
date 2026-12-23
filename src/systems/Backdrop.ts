@@ -31,6 +31,8 @@ export const FAR_SPEED = 0.25;
 const MID_SPEED = 0.5;
 const DEEP_SPEED = 0.3;
 const FRONT_SPEED = 1.3;
+/** Quanto a câmera pode se afastar do andar de uma silhueta, para o lado de dentro, antes de ela sair (px já com a velocidade) */
+const FRONT_SLACK = 40;
 /** Rocha que tapa um segredo: por cima dos personagens */
 const VEIL_DEPTH = 16;
 const VEIL_FADE_MS = 700;
@@ -198,9 +200,9 @@ export class Backdrop {
     if (pools.length) this.flood(pools);
     for (const f of this.front) {
       const sx = Math.round(w / 2 + (f.x - x - w / 2) * FRONT_SPEED);
-      // Preso à borda da tela; quando a câmera sobe ou desce, desliza para fora
-      const dy = Math.round((f.y - y) * (FRONT_SPEED - 1));
-      const away = Math.max(0, f.top ? -dy : dy);
+      // Preso à borda da tela; quando a câmera sobe ou desce, desliza para fora (mais tarde do lado em que ainda caberia)
+      const dy = Math.round((f.y - y) * (FRONT_SPEED - 1)) * (f.top ? -1 : 1);
+      const away = Math.max(0, dy, -dy - FRONT_SLACK);
       const visible = away < 60 && sx > -140 && sx < w + 140;
       f.image.setVisible(visible).setPosition(x + sx, y + (f.top ? -26 - away : h + 14 + away));
     }

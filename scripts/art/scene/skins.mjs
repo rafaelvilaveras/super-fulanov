@@ -150,6 +150,54 @@ function house(R, look, fields, [x0, y0, x1, y1]) {
   });
 }
 
+/** Tijolo aparente com faixas e cunhais de pedra clara, e cornija onde a parede acaba em cima de um vão */
+const BRICK = { h: 8, w: 17, band: 88 };
+function brick(R, look, { w, inside, top, bottom }, [x0, y0, x1, y1]) {
+  const seed = look.seed + 501;
+  R.area(x0, y0, x1, y1, (x, y) => {
+    const i = y * w + x;
+    const d = inside[i];
+    if (!d || worn(x, y, d, top[i])) return;
+    if (d > DEEP) return R.set(x, y, 0, 'tijoloEscuro', -0.6);
+    const [floor, gap] = [top[i], bottom[i]];
+    const flat = 1 - smooth(40, 60, d);
+    const edge = -2.6 * (1 - smooth(0, 4, d));
+    // Cornija na beirada de baixo
+    if (gap <= 11 && gap === Math.round(d)) {
+      const step = gap < 5 ? 2.4 : gap < 9 ? 4.4 : 3;
+      return R.set(x, y, 3 + step - ((x + 900) % 46 < 1 ? 1.4 : 0) + (fbm(x, y, 8, seed) - 0.5) * 1.2, 'pedraClara', gap < 3 ? -0.14 : -0.02);
+    }
+    const row = Math.floor(y / BRICK.h);
+    const side = floor > d + 1.5 && gap > d + 1.5; // a borda mais próxima fica de lado
+    const course = Math.floor(y / (BRICK.h * 3));
+    const quoin = side && d < (course % 2 ? 21 : 13);
+    const belt = y % BRICK.band < BRICK.h + 3;
+    if (quoin || (belt && d < 64)) {
+      const joint = quoin ? y % (BRICK.h * 3) < 1 : y % BRICK.band < 1 || (x + 700) % 41 < 1;
+      const id = quoin ? course : Math.floor((x + 700) / 41);
+      return R.set(
+        x,
+        y,
+        (4.6 + (hash(id, 6, seed) - 0.5) - (joint ? 2.2 : 0) + (fbm(x, y, 7, seed) - 0.5) * 1.6 + edge) * flat,
+        fbm(x, y * 0.6, 30, seed + 1) > 0.63 ? 'pedraUmida' : 'pedraClara',
+        depthTone(d) + (hash(id, 7, seed) - 0.5) * 0.1 - 0.02,
+      );
+    }
+    const s = x + (row % 2) * (BRICK.w / 2) + 900;
+    const k = Math.floor(s / BRICK.w);
+    const joint = y % BRICK.h < 1 || s % BRICK.w < 1;
+    const id = row * 97 + k;
+    const salt = fbm(x, y, 34, seed + 2) > 0.67;
+    R.set(
+      x,
+      y,
+      (3 + (hash(id, 1, seed) - 0.5) * 1.5 + (noise(x, y, 3, seed) - 0.5) * 0.9 - (joint ? 1.8 : 0) + edge) * flat,
+      joint ? 'junta' : hash(id, 2, seed) < 0.22 ? 'tijoloEscuro' : 'tijolo',
+      depthTone(d) + (hash(id, 3, seed) - 0.5) * 0.16 + (salt ? 0.1 : 0),
+    );
+  });
+}
+
 /** Pedra bruta no meio da alvenaria (recife, fundo do mar) */
 const cave = (R, look, fields) => caveRock(R, { ...look, seed: look.seed + 7 }, fields);
 
@@ -157,6 +205,9 @@ export const SKINS = {
   hull: { rock: hull, floor: 'planks' },
   house: { rock: house, floor: null },
   cave: { rock: cave, floor: 'sand' },
+  brick: { rock: brick, floor: 'tiles' },
+  /** O mesmo tijolo com assoalho de tábuas */
+  loft: { rock: brick, floor: 'planks' },
 };
 
 // ---------- pisos ----------
@@ -203,7 +254,30 @@ function sand(R, x0, x1, y0, seed) {
     );
   });
 }
-export const FLOORS = { planks, sand };
+/** Ladrilhos em xadrez vistos de quina sobre uma soleira de pedra */
+function tiles(R, x0, x1, y0, seed) {
+  const step = 14;
+  R.area(x0, y0, x1, y0 + 13, (x, y) => {
+    const v = y - y0;
+    const k = Math.floor(x / step);
+    if (v < 5) {
+      const joint = x % step < 1;
+      const chip = hash(k, 5, seed) < 0.12 && v < 2 && x % step < 6;
+      if (chip && v < 1) return;
+      const dark = (k + Math.floor((v + 1) / 3)) % 2 === 0;
+      return R.set(
+        x,
+        y,
+        7 - (joint ? 1.6 : 0) - (chip ? 1 : 0) + (fbm(x, y, 5, seed) - 0.5) * 0.6,
+        joint ? 'junta' : dark ? 'lojaVinho' : 'azulejo',
+        (v < 1 ? 0.14 : 0) + (hash(k, 6, seed) - 0.5) * 0.12,
+      );
+    }
+    const lip = v < 7 ? 5.4 : v < 11 ? 4.2 : 2.6;
+    R.set(x, y, lip - ((x + 300) % 58 < 1 ? 1.8 : 0) + (fbm(x, y, 7, seed) - 0.5) * 1.4, 'pedraClara', v === 5 ? -0.12 : v > 10 ? -0.14 : 0);
+  });
+}
+export const FLOORS = { planks, sand, tiles };
 
 /** O trecho (look.regions) em que a coluna e a linha (tiles) caem, ou undefined; vale o último da lista */
 export const regionAt = (look, tx, ty) => look.regions?.findLast((r) => tx >= r.x0 && tx < r.x1 && ty >= r.y0 && ty < r.y1);

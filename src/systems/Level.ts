@@ -56,6 +56,8 @@ const CRACKED_COLOR = 0x6e3a28;
 const CORAL_COLOR = 0xc8604e;
 /** Quão rápido a corrente puxa a velocidade do jogador para a dela (por segundo) */
 const CURRENT_PULL = 5;
+/** Nas correntes que esperam uma comporta (`until`) a investida também é segurada: sobra esta fração dela */
+const DASH_DRAG = 0.35;
 
 /**
  * O que já mudou em cada fase (registry 'levels', gravado no save do checkpoint): portões, paredes,
@@ -102,6 +104,8 @@ export class Level {
   }
   /** Paredes de coral de pé (a investida quebra): área, blocos e, sem cenário desenhado, o desenho deles */
   private corals: { area: Area; tiles: [number, number][]; images: Phaser.GameObjects.Image[] }[] = [];
+  /** Correntes que ainda correm; `calm` apaga os riscos */
+  private currents: (Area & { vx: number; vy: number; until: string; calm: () => void })[] = [];
   private water!: Water;
   /** Desenho dos espinhos: na luz por pixel, entram por último (na frente dos personagens) */
   readonly spikes: Phaser.GameObjects.Image[] = [];
@@ -168,7 +172,13 @@ export class Level {
           if (this.water.has(target)) {
             const at = this.water.centerOf(target);
             if (!this.state.opened.includes(target)) this.state.opened.push(target);
-            scene.time.delayedCall(250, () => this.hooks.reveal(at.x, at.y, () => this.water.sluice(target)));
+            scene.time.delayedCall(250, () =>
+              this.hooks.reveal(at.x, at.y, () => {
+                this.water.sluice(target);
+                this.currents.filter((c) => c.until === target).forEach((c) => c.calm());
+                this.currents = this.currents.filter((c) => c.until !== target);
+              }),
+            );
             return;
           }
           const gate = this.gates.get(target);
@@ -282,7 +292,7 @@ export class Level {
     // Água: corpos com superfície móvel, fôlego e respiradouros (systems/Water.ts)
     this.water = new Water(scene, player, combat, fx, ground, level.waters, level.vents, level.triggers, st.opened, scenery?.water);
     // Correntes: riscos claros correndo no sentido da corrente
-    for (const c of level.currents) fx.stream(c, 'tide');
+    this.currents = level.currents.filter((c) => !st.opened.includes(c.until)).map((c) => ({ ...c, calm: fx.stream(c, 'tide') }));
 
     // Segredos: câmaras no breu, com só um fio de poeira na entrada; contam na tela de fim de fase
     const known = level.secrets.map((sec) => `${sec.x},${sec.y}`);
@@ -439,19 +449,21 @@ export class Level {
   private updateWater(delta: number) {
     const p = this.player;
     const b = p.body;
-    const { currents } = this.room.level;
+    const { currents } = this;
     this.water.update(delta);
     if (!currents.length && !this.corals.length) return;
     const inside = (a: Area, x: number, y: number) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h;
-    if (!p.dashing) {
-      const k = Math.min(1, (CURRENT_PULL * delta) / 1000);
-      for (const c of currents) {
-        if (!inside(c, b.center.x, b.center.y)) continue;
-        if (c.vx) b.velocity.x += (c.vx - b.velocity.x) * k;
-        if (c.vy) b.velocity.y += (c.vy - b.velocity.y) * k;
+    const k = Math.min(1, (CURRENT_PULL * delta) / 1000);
+    for (const c of currents) {
+      if (!inside(c, b.center.x, b.center.y)) continue;
+      if (p.dashing) {
+        if (c.until) b.velocity.x *= DASH_DRAG;
+        continue;
       }
-      return;
+      if (c.vx) b.velocity.x += (c.vx - b.velocity.x) * k;
+      if (c.vy) b.velocity.y += (c.vy - b.velocity.y) * k;
     }
+    if (!p.dashing) return;
     // Investida encostando no coral: quebra a parede inteira
     const reach = 8;
     for (let i = this.corals.length - 1; i >= 0; i--) {

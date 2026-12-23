@@ -98,7 +98,7 @@ export interface SceneData {
 }
 
 /** Fases que já têm cenário pronto (as outras seguem com os tiles) */
-const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais'];
+const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado'];
 export const hasScene = (room: string) => SCENE_ROOMS.includes(room);
 
 const jsonKey = (room: string) => `cena-${room}`;

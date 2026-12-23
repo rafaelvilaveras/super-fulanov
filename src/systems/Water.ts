@@ -100,12 +100,11 @@ export class Water {
 
   /** Comporta: leva a superfície da água `id` ao nível novo (devagar) */
   sluice(id: string) {
-    for (const b of this.bodies) {
-      if (b.area.id !== id || b.area.rise) continue;
-      this.scene.tweens.add({ targets: b, y: b.area.to, duration: SLUICE_MS, ease: 'Sine.inOut' });
-      play('sluice', this.centerOf(id));
-      this.scene.cameras.main.shake(SLUICE_MS, 0.002);
-    }
+    const moved = this.bodies.filter((b) => b.area.id === id && !b.area.rise);
+    if (!moved.length) return;
+    for (const b of moved) this.scene.tweens.add({ targets: b, y: b.area.to, duration: SLUICE_MS, ease: 'Sine.inOut' });
+    play('sluice', this.centerOf(id));
+    this.scene.cameras.main.shake(SLUICE_MS, 0.002);
   }
 
   /** O jogador está com o corpo na água (física de nado) */
