@@ -40,6 +40,13 @@ export interface Lights {
   shade?(...images: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]): void;
   /** Só na luz por pixel: estas brilham por conta própria (lava), nunca escurecem */
   shine?(...images: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]): void;
+  /** Só na luz por pixel: corpos d'água (a superfície `y` anda); ali a cor se perde com a profundidade e a luz dança */
+  flood?(pools: { x: number; w: number; y: number; bottom: number }[]): void;
+  /** A luz por pixel está cuidando da água agora? */
+  flooded?(): boolean;
+  /** Relâmpago (systems/Weather.ts): dispara os clarões, e a força deles agora (0 = nenhum) */
+  lightning?(): void;
+  bolt?(): number;
 }
 
 /** O que aparece mesmo na tela: a vista da câmera mais o tremor, que o worldView não conta */

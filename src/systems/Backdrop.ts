@@ -4,9 +4,11 @@ import { TILE_SIZE as TS } from '../config';
 import { pulseRed } from '../entities/LevelProps';
 import { blendMode } from './blend';
 import { LivingWalls } from './LivingWalls';
+import type { Pool } from './WaterLook';
 
-/** Profundidades: paisagem, arcos ao longe e o cenário (atrás das manchas de sangue e dos personagens) */
-const FAR_DEPTH = -40;
+/** Profundidades: paisagem, arcos ao longe, o fundo do mar e o cenário (atrás das manchas de sangue e dos personagens) */
+export const FAR_DEPTH = -40;
+const DEEP_DEPTH = -38;
 const SCENE_DEPTH = -30;
 /** Líquido que cai lá atrás (só aparece pelos vãos abertos do cenário) ou escorrendo na frente da parede */
 const FALL_DEPTH = [-31, -29] as const;
@@ -24,8 +26,9 @@ const HALO_SPILL = 44;
 /** Silhuetas do primeiro plano: na frente dos personagens, embaixo da luz */
 const FRONT_DEPTH = 28;
 /** Quanto cada camada anda em relação à câmera */
-const FAR_SPEED = 0.25;
+export const FAR_SPEED = 0.25;
 const MID_SPEED = 0.5;
+const DEEP_SPEED = 0.3;
 const FRONT_SPEED = 1.3;
 /** Rocha que tapa um segredo: por cima dos personagens */
 const VEIL_DEPTH = 16;
@@ -56,6 +59,8 @@ export const backdropOf = (scene: Phaser.Scene) => byScene.get(scene);
 export class Backdrop {
   private far: Phaser.GameObjects.Image;
   private mid: Phaser.GameObjects.Image;
+  /** Paisagem de baixo d'água: uma imagem para cada corpo d'água, cortada no contorno dele */
+  private deep: Phaser.GameObjects.Image[] = [];
   private slabs: Slab[];
   /** Paredes que se quebram, bloco por bloco ("x,y" em tiles), com o brilho que some junto */
   private blocks = new Map<string, Slab & { glow?: Phaser.GameObjects.Image }>();
@@ -72,7 +77,7 @@ export class Backdrop {
 
   constructor(
     private scene: Phaser.Scene,
-    room: string,
+    private room: string,
     readonly data: SceneData,
   ) {
     byScene.set(scene, this);
@@ -177,10 +182,11 @@ export class Backdrop {
     this.data.flames.forEach((f, i) => f[3] === group && this.flames[i].setVisible(true));
   }
 
-  /** Acompanha a câmera: (x, y) = canto da vista em px inteiros */
-  place(x: number, y: number, w: number, h: number) {
+  /** Acompanha a câmera: (x, y) = canto da vista em px inteiros; `pools` = os corpos d'água (a superfície anda) */
+  place(x: number, y: number, w: number, h: number, pools: readonly Pool[] = []) {
     this.far.setPosition(x - Math.floor(x * FAR_SPEED), y - Math.floor(y * FAR_SPEED));
     this.mid.setPosition(x - Math.floor(x * MID_SPEED), y - Math.floor(y * MID_SPEED));
+    if (this.data.deep) this.sink(x, y, w, h, pools);
     for (const f of this.front) {
       const sx = Math.round(w / 2 + (f.x - x - w / 2) * FRONT_SPEED);
       // Preso à borda da tela; quando a câmera sobe ou desce, desliza para fora
@@ -189,6 +195,19 @@ export class Backdrop {
       const visible = away < 60 && sx > -140 && sx < w + 140;
       f.image.setVisible(visible).setPosition(x + sx, y + (f.top ? -26 - away : h + 14 + away));
     }
+  }
+
+  /** O fundo do mar: anda pouco para os lados e sobe e desce junto com a superfície */
+  private sink(x: number, y: number, w: number, h: number, pools: readonly Pool[]) {
+    const left = x - Math.floor(x * DEEP_SPEED);
+    pools.forEach((p, i) => {
+      const image = (this.deep[i] ??= this.scene.add.image(0, 0, sceneTexture(this.room, 'deep')).setOrigin(0).setDepth(DEEP_DEPTH));
+      const top = Math.round(p.y);
+      const [x0, x1] = [Math.max(x, p.x), Math.min(x + w, p.x + p.w)];
+      const [y0, y1] = [Math.max(y, top), Math.min(y + h, p.bottom)];
+      image.setVisible(x1 > x0 && y1 > y0);
+      if (image.visible) image.setPosition(left, top).setCrop(x0 - left, y0 - top, x1 - x0, y1 - y0);
+    });
   }
 
   /** Desenha no mapa de normais da vista (canto em (x, y)) o que fica atrás dos personagens */

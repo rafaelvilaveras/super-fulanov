@@ -1,0 +1,183 @@
+// Rocha que não é pedra: trechos sólidos da planta desenhados como outra coisa (`look.regions`: [{ skin, x0, y0, x1, y1 }]
+// em tiles), com o piso que combina. O contorno do jogo não muda.
+import { caveRock } from './cavern.mjs';
+import { fbm, hash, noise, smooth } from './noise.mjs';
+import { TILE as T } from './plan.mjs';
+
+/** Escurece para dentro, como a pedra (layers.mjs) */
+const DEEP = 92;
+const depthTone = (d, k = 1) => (-0.17 * smooth(9, 34, d) - 0.5 * smooth(20, DEEP, d)) * k;
+/** Borda gasta nos lados e embaixo; o topo fica reto, porque é onde se pisa */
+const worn = (x, y, d, under) => under > d + 0.5 && under > 11 && d < (fbm(x, y, 7, 5) - 0.42) * 7;
+
+/** Tábuas deitadas em fiadas de `row` px: { h, mat, tone } no ponto; `seam` = junta calafetada */
+export function planking(x, y, seed, { row = 9, long = 96, mats = ['tabua', 'tabuaEscura'] } = {}) {
+  const r = Math.floor(y / row);
+  const v = (y - r * row) / row;
+  const shift = Math.floor(hash(r, 1, seed) * long);
+  const c = Math.floor((x + shift) / long);
+  const u = x + shift - c * long;
+  const id = r * 131 + c;
+  if (v < 1 / row) return { h: -1.6, mat: 'breu', tone: 0.06 };
+  if (u < 1) return { h: -1, mat: 'breu', tone: 0.1 };
+  const nail = (u > 3 && u < 6) || (u > long - 5 && u < long - 2);
+  const head = nail && Math.abs(v * row - row * 0.5) < 1;
+  const grain = (noise(x * 0.11, y * 1.3 + id * 5, 2, seed) - 0.5) * 1.7;
+  const warp = (hash(id, 2, seed) - 0.5) * 1.6;
+  return {
+    h: Math.sin(v * Math.PI) * 1.7 + grain + warp + (head ? 1.2 : 0),
+    mat: head ? 'ferrugem' : mats[fbm(x + id * 37, y * 2.4, 22, seed) > 0.6 || hash(id, 3, seed) < 0.16 ? 1 : 0],
+    tone: (hash(id, 4, seed) - 0.5) * 0.16,
+  };
+}
+
+/** Casco de navio: tábuas arqueadas com cintas grossas, piche e furos */
+function hull(R, look, { w, inside, top }, [x0, y0, x1, y1]) {
+  const seed = look.seed + 301;
+  R.area(x0, y0, x1, y1, (x, y) => {
+    const d = inside[y * w + x];
+    if (!d || worn(x, y, d, top[y * w + x])) return;
+    if (d > DEEP) return R.set(x, y, 0, 'tabuaEscura', -0.6);
+    const sheer = y + Math.round(((x - (x0 + x1) / 2) / (x1 - x0)) ** 2 * -34) + 4000;
+    const p = planking(x, sheer, seed, { row: 10, long: 118 });
+    const wale = sheer % 60 < 9 ? 3 : 0;
+    const tar = fbm(x, y, 40, seed + 5) > 0.6;
+    R.set(x, y, (4 + p.h * 1.2 + wale) * (1 - smooth(34, 48, d)), tar && p.mat !== 'breu' ? 'piche' : p.mat, p.tone + depthTone(d) - 3.2 * 0.02 * (1 - smooth(0, 5, d)));
+  });
+}
+
+/** Trave de madeira lavrada: altura e material no ponto a `q` px do eixo (até `half`), `s` px ao longo dela */
+const timber = (q, half, s, id) => ({
+  h: 3 + Math.sqrt(Math.max(0, 1 - (q / (half + 1)) ** 2)) * 2 + (noise(s * 0.13, q * 1.2 + id * 7, 2, id) - 0.5) * 1.4,
+  mat: fbm(s, q * 3 + id * 11, 20, id) > 0.6 ? 'madeira2' : 'madeira',
+});
+/** Janela de caixilho com folhas: dentro de um quadro de w×h com o canto em (0, 0); devolve { h, mat, tone } ou null */
+export function casement(u, v, w, h, { lit, seed, shutters = 7 }) {
+  if (u < -shutters || u >= w + shutters || v < -3 || v >= h + 4) return null;
+  if (v >= h) return { h: 5, mat: 'madeira', tone: 0.06 }; // peitoril
+  if (v < 0) return u >= -2 && u < w + 2 ? { h: 4, mat: 'madeira', tone: 0 } : null;
+  if (u < 0 || u >= w) {
+    // Folhas abertas
+    const s = u < 0 ? -1 - u : u - w;
+    const slat = v % 4 < 1;
+    return { h: 3.6 - s * 0.2 - (slat ? 1 : 0), mat: s === 0 || s === shutters - 1 ? 'madeira2' : 'pano', tone: slat ? -0.12 : 0 };
+  }
+  const bar = Math.abs(u - w / 2 + 0.5) < 0.9 || u < 1 || u >= w - 1 || Math.abs(v - h * 0.45) < 0.8 || v < 1 || v >= h - 1;
+  if (bar) return { h: 1.6, mat: 'madeira2', tone: -0.05 };
+  if (!lit) return { h: -1, mat: 'breu', tone: hash(Math.floor((u * 2) / w), Math.floor(v / (h * 0.45)), seed) < 0.4 ? 0.16 : 0.02 };
+  return { h: 0, mat: 'janela', tone: -0.02 - 0.24 * Math.hypot((u - w / 2) / w, (v - h * 0.62) / h) + (hash(u >> 2, v >> 2, seed) - 0.5) * 0.06 };
+}
+
+/** Medidas da fachada (px): andares, vãos entre os montantes e grossura das traves */
+const HOUSE = { floor: 96, bay: 64, post: 4, rail: 4.5 };
+/**
+ * Casa em enxaimel: traves de madeira, reboco descascado e janelas (algumas acesas); embaixo do balanço, as pontas das
+ * vigas; em cima, se der para o céu, o beiral de telhas.
+ */
+function house(R, look, fields, [x0, y0, x1, y1]) {
+  const { w, h, inside, top, bottom, stone } = fields;
+  const seed = look.seed + 401;
+  const free = (x, y) => x >= 0 && y >= 0 && x < w && y < h && !stone[y * w + x];
+  const n = Math.max(1, Math.round((x1 - x0) / HOUSE.bay));
+  const bay = (x1 - x0) / n;
+  R.area(x0, y0, x1, y1, (x, y) => {
+    const i = y * w + x;
+    const d = inside[i];
+    if (!d) return;
+    const dark = depthTone(Math.min(d, 60), 0.36) - 0.1 * (1 - smooth(0, 6, d));
+    const base = bottom[i];
+    const [u, k] = [(x - x0) % bay, Math.floor((x - x0) / bay)];
+    if (top[i] < 12 && y - top[i] > 0) {
+      // Beiral de telhas
+      const row = Math.floor(top[i] / 6);
+      const tile = (x + (row % 2) * 5) % 10;
+      return R.set(x, y, 6 + (top[i] % 6) * 0.5 - Math.abs(tile - 5) * 0.32, 'telha', (hash(Math.floor((x + (row % 2) * 5) / 10), row, seed) - 0.5) * 0.24 + (top[i] < 1 ? 0.12 : 0));
+    }
+    if (base < 10 && free(x, y + base)) {
+      // Pontas das vigas do assoalho, debaixo do balanço
+      const e = (x - x0 + 6) % 16;
+      if (base < 4 || (e < 9 && base < 9)) {
+        const t = timber(base < 4 ? base - 2 : e - 4.5, base < 4 ? 2 : 4.5, x, k + 3);
+        return R.set(x, y, t.h + (base < 4 ? 3 : 1), t.mat, dark + (base < 4 ? 0.02 : -0.04));
+      }
+      return R.set(x, y, -2, 'breu');
+    }
+    const level = (y1 - y) % HOUSE.floor;
+    const story = Math.floor((y1 - y) / HOUSE.floor);
+    // Montantes, travessas e escoras em diagonal
+    const post = Math.min(u, bay - u);
+    const rail = Math.min(level, HOUSE.floor - level);
+    const slope = (k + story) % 2 ? u : bay - u;
+    const brace = Math.abs((level - 8) * (bay - 8) - (slope - 4) * (HOUSE.floor * 0.42)) / Math.hypot(bay - 8, HOUSE.floor * 0.42);
+    const side = Math.min(x - x0, x1 - 1 - x);
+    if (side < 6 || post < HOUSE.post) {
+      const t = timber(side < 6 ? side - 2.5 : u < bay / 2 ? u : bay - u, 5, y, k + 11);
+      return R.set(x, y, t.h + 1.4, t.mat, dark);
+    }
+    if (rail < HOUSE.rail || Math.abs(level - HOUSE.floor * 0.46) < 2.6) {
+      const t = timber(rail < HOUSE.rail ? rail : level - HOUSE.floor * 0.46, 4, x, story + 23);
+      return R.set(x, y, t.h + 0.8, t.mat, dark);
+    }
+    const lit = hash(k, story, seed) < 0.5;
+    const [ww, wh] = [22, 28];
+    const pane = hash(k, story, seed + 1) < 0.74 ? casement(Math.floor(u - (bay - ww) / 2), Math.floor(HOUSE.floor - 13 - level), ww, wh, { lit, seed: k * 7 + story, shutters: 8 }) : null;
+    if (pane) return R.set(x, y, pane.h, pane.mat, pane.mat === 'janela' ? pane.tone : pane.tone + dark);
+    if (level < HOUSE.floor * 0.46 && hash(k, story, seed + 2) < 0.6 && brace < 2.8) {
+      const t = timber(brace, 3, u + level, k + 31);
+      return R.set(x, y, t.h, t.mat, dark);
+    }
+    // Reboco: falhas que mostram a taipa, manchas de chuva
+    const bare = fbm(x, y, 26, seed + 3) > 0.62;
+    if (bare) return R.set(x, y, 0.4 + ((x + Math.floor(y / 5) * 3) % 9 < 1 || y % 5 === 0 ? -1.2 : 0) + noise(x, y, 3, seed) * 0.8, 'barro', dark - 0.08);
+    const streak = fbm(x * 1.4, y * 0.12, 14, seed + 4) > 0.6 ? -0.1 : 0;
+    R.set(x, y, 1.6 + (fbm(x, y, 9, seed + 5) - 0.5) * 1.6, 'reboco', dark + streak + (fbm(x, y, 40, seed + 6) - 0.5) * 0.14);
+  });
+}
+
+/** Pedra bruta no meio da alvenaria (recife, fundo do mar) */
+const cave = (R, look, fields) => caveRock(R, { ...look, seed: look.seed + 7 }, fields);
+
+export const SKINS = {
+  hull: { rock: hull, floor: 'planks' },
+  house: { rock: house, floor: null },
+  cave: { rock: cave, floor: 'sand' },
+};
+
+// ---------- pisos ----------
+const THICK = 9;
+/** Convés: tábuas de ponta para quem olha, com pregos; a beirada é uma trave */
+function planks(R, x0, x1, y0, seed) {
+  for (let x = x0, k = 0; x < x1; k++) {
+    const wide = Math.min(x1 - x, 11 + Math.floor(hash(k, 1, seed) * 5));
+    const sunk = hash(k, 2, seed) < 0.16 ? 1 : 0;
+    const tone = (hash(k, 3, seed) - 0.5) * 0.2;
+    const from = x;
+    R.area(from, y0, from + wide, y0 + THICK + 2, (xx, yy) => {
+      const [u, v] = [xx - from, yy - y0 - sunk];
+      if (v < 0) return;
+      if (v > 5) return R.set(xx, yy, 5 - (v - 5) * 0.5 + (noise(xx * 0.12, yy * 1.4, 2, seed) - 0.5) * 1.4, 'tabuaEscura', -0.08);
+      const gap = u === 0 ? 2.4 : 0;
+      const nail = u === Math.floor(wide / 2) && v === 2 ? 1 : 0;
+      R.set(xx, yy, 5 + v * 0.35 - gap + nail + (noise(xx * 1.4, yy * 0.3 + k, 2, seed) - 0.5) * 1.2, gap ? 'breu' : nail ? 'ferrugem' : 'tabua', tone + (v < 2 ? 0.16 : 0.02));
+    });
+    x += wide;
+  }
+}
+/** Areia do fundo: beirada mole, com ondinhas, conchas e seixos */
+function sand(R, x0, x1, y0, seed) {
+  R.area(x0, y0 - 5, x1, y0 + 24, (x, y) => {
+    const v = y - y0 + (fbm(x, 1, 26, seed) - 0.3) * 5;
+    const thick = 10 + fbm(x, 2, 30, seed + 1) * 12;
+    if (v < 0) return;
+    if (v > thick) return R.touch(x, y, { tone: v < thick + 3 ? -0.12 : 0 });
+    const ripple = Math.sin(v * 1.5 + fbm(x, y, 30, seed + 2) * 12) * 0.8;
+    const shell = hash(Math.floor(x / 9), Math.floor(y / 6), seed + 3) < 0.05 && Math.hypot((x % 9) - 4, (y % 6) - 3) < 2;
+    R.max(x, y, 5 + v * 0.2 + ripple + (noise(x, y, 2, seed + 4) - 0.5) + (shell ? 2 : 0), shell ? 'concha' : 'areia', (v < 2 ? 0.12 : 0) - v * 0.006);
+  });
+}
+export const FLOORS = { planks, sand };
+
+/** O trecho (look.regions) em que a coluna e a linha (tiles) caem, ou undefined; vale o último da lista */
+export const regionAt = (look, tx, ty) => look.regions?.findLast((r) => tx >= r.x0 && tx < r.x1 && ty >= r.y0 && ty < r.y1);
+/** Um trecho em px, cortado para uma janela */
+export const regionBox = ({ x0, y0, x1, y1 }) => [x0 * T, y0 * T, x1 * T, y1 * T];

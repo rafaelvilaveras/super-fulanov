@@ -41,6 +41,7 @@ const jobs = rooms.map((room) => ({
   living: livingSheets(room).map(([kind, r]) => want('living', room, kind, Number(r))),
   far: want('far', room),
   mid: want('mid', room),
+  deep: SCENES[room].deep ? want('deep', room) : null,
   front: [...new Set(SCENES[room].silhouettes.map(([name]) => name))].map((name) => [name, want('front', room, name)]),
 }));
 const done = await runAll(new URL('./art/scene/bake.mjs', import.meta.url), tasks);
@@ -102,6 +103,7 @@ for (const job of jobs) {
   job.living.forEach((t, i) => pair(`l${i}`, `ln${i}`, done[t]));
   saveFile(`${dir}far.png`, done[job.far]);
   saveFile(`${dir}mid.png`, done[job.mid]);
+  if (job.deep !== null) saveFile(`${dir}deep.png`, done[job.deep]);
 
   // Silhuetas numa folha só
   const sheet = pack(

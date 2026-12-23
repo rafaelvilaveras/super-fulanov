@@ -1,5 +1,6 @@
 // Paredes que o jogador quebra, pintadas à parte do cenário (que por baixo já é o vão aberto): no jogo cada bloco some
 // quando cai (src/systems/Backdrop.ts). `cells` = "x,y" dos tiles do grupo.
+import { anemone, antler, brainCoral, seaFan, shelfCoral, tubeCoral } from './marine.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { TILE as T } from './plan.mjs';
 import { masonry, stoneFace } from './relief.mjs';
@@ -82,8 +83,44 @@ function cracked(R, look, cells) {
   }
 }
 
+/** Muralha de coral (Ato 2): um maciço de galhos, tubos e leques com pólipos acesos; só a investida quebra */
+function coralWall(R, look, cells) {
+  const inside = new Set(cells);
+  const box = patchBox(cells);
+  const seed = look.seed + 71;
+  const [x1, y1] = [box.x + box.w, box.y + box.h];
+  const member = (x, y) => inside.has(`${Math.floor(x / T)},${Math.floor(y / T)}`);
+  R.within([box.x, box.y, x1, y1], () => {
+    R.area(box.x, box.y, x1, y1, (x, y) => {
+      if (!member(x, y) && fbm(x, y, 7, seed) < 0.5) return;
+      const lump = fbm(x, y, 15, seed + 1);
+      R.set(x, y, lump * 9 + noise(x, y, 3, seed + 2) * 2, lump < 0.42 ? 'algaEscura' : 'coralMorto', -0.16);
+    });
+    // Do fundo para a frente: cada tufo aponta para fora do meio da muralha
+    const n = Math.round(((box.w * box.h) / (T * T)) * 2.2);
+    for (let i = 0; i < n; i++) {
+      const x = Math.round(box.x + 6 + hash(i, 1, seed) * (box.w - 12));
+      const y = Math.round(box.y + 12 + ((i + hash(i, 2, seed)) / n) * (box.h - 12));
+      const size = 15 + hash(i, 3, seed) * 13;
+      const h0 = 7 + (i / n) * 7;
+      const out = Math.atan2(-0.9, ((x - box.x) / box.w - 0.5) * 2.4);
+      const kind = hash(i, 4, seed);
+      if (kind < 0.44) antler(R, x, y, size * 1.5, seed + i, { mat: kind < 0.3 ? 'coral' : 'coralAmarelo', angle: out, h0 });
+      else if (kind < 0.58) tubeCoral(R, x, y, size, 3, seed + i, { h0 });
+      else if (kind < 0.68) brainCoral(R, x, y, size * 0.5, seed + i, { mat: 'coralRosa', h0 });
+      else if (kind < 0.82) seaFan(R, x, y, size * 1.2, seed + i, { angle: out, h0 });
+      else if (kind < 0.9) shelfCoral(R, x, y - 8, 2, seed + i, { wide: size * 0.7, h0 });
+      else anemone(R, x, y, size * 0.34, seed + i, { h0: h0 + 2 });
+    }
+    for (let i = 0; i < n; i++) {
+      const [x, y] = [box.x + 6 + hash(i, 6, seed) * (box.w - 12), box.y + 8 + ((i + hash(i, 7, seed)) / n) * (box.h - 14)];
+      anemone(R, Math.round(x), Math.round(y), 4 + hash(i, 8, seed) * 3, seed + i + 50, { h0: 20 });
+    }
+  });
+}
+
 /** Como cada tipo de parede é pintado; `glow` = material das partes que brilham no jogo, à espera de quem a derrube */
-export const PATCHES = { cracked: { paint: cracked, glow: 'breu' } };
+export const PATCHES = { cracked: { paint: cracked, glow: 'breu' }, coral: { paint: coralWall, glow: 'polipoRosa' } };
 
 /** Brilho em volta das fendas: opacidade conforme a distância (px) até elas */
 const GLOW_STEPS = [

@@ -3,11 +3,11 @@
 import { mat } from '../develop.mjs';
 
 /** Pedra do fundo: menos contraste que a da frente, para os personagens se destacarem */
-const back = (color, gain = 0.8) => mat(color, { gain, span: gain });
-const glass = (color) => ({ ...mat(color, { glow: true }), glass: true });
+export const back = (color, gain = 0.8) => mat(color, { gain, span: gain });
+export const glass = (color) => ({ ...mat(color, { glow: true }), glass: true });
 
 /** Materiais iguais em todas as direções */
-const COMMON = {
+export const COMMON = {
   breu: mat(0x100e16, { bias: -0.2 }),
   osso: mat(0xa89a7c),
   ossada: mat(0x6c6858), // ossos de gigante, escuros para não disputar com os personagens
@@ -61,7 +61,7 @@ const COMMON = {
 };
 
 /** Cor das luzes, igual em todas; só `glass` (vitral e frestas) muda com a direção */
-const FIRE = { torch: [1.25, 0.7, 0.34], candle: [1.1, 0.74, 0.42], ember: [1.3, 0.5, 0.16], spore: [0.22, 1.02, 0.84], moon: [0.5, 0.68, 1] };
+export const FIRE = { torch: [1.25, 0.7, 0.34], candle: [1.1, 0.74, 0.42], ember: [1.3, 0.5, 0.16], spore: [0.22, 1.02, 0.84], moon: [0.5, 0.68, 1] };
 
 /** Cripta de calcário (Cripta, Fosso e Claustro): pedra clara e úmida, musgo, raízes e luar azulado */
 const limestoneProps = {

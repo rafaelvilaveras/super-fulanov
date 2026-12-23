@@ -8,6 +8,8 @@ import { deadTree } from './greenery.mjs';
 import { bars, gear, girder, pipe, valve } from './ironwork.mjs';
 import { fbm, hash, smooth } from './noise.mjs';
 import { bezier, taper } from './organic.mjs';
+import { spar } from './harbor.mjs';
+import { antler, brainCoral, kelp, net, ribbons, rope, seaFan, tubeCoral } from './marine.mjs';
 import { chain, root } from './ornaments.mjs';
 import { Relief, reveal } from './relief.mjs';
 
@@ -224,6 +226,70 @@ const FRAMES = {
     draw(R) {
       teeth(R, 150, 66, [], 41, true);
       for (const [x, tall, r, seed] of [[28, 34, 13, 1], [56, 48, 17, 4], [88, 28, 11, 2], [118, 42, 15, 5]]) shroom(R, x, 66, tall, r, seed);
+    },
+  },
+  // ---------- mar ----------
+  rigging: {
+    w: 250,
+    h: 112,
+    edge: 'top',
+    draw(R) {
+      spar(R, -10, 8, 262, 22, 6, { h0: 6, mat: 'tabua', dark: 'tabuaEscura', seed: 5 });
+      rope(R, [10, 10], [150, 14], 62, { r: 1.5, h0: 9 });
+      rope(R, [118, 12], [240, 20], 40, { r: 1.5, h0: 9 });
+      rope(R, [64, 12], [60, 92], 0, { r: 1.3, h0: 5 });
+      rope(R, [196, 18], [201, 104], 0, { r: 1.3, h0: 5 });
+      // Moitões nas pontas dos cabos
+      for (const [x, y] of [[60, 92], [201, 104]])
+        R.area(x - 6, y - 8, x + 7, y + 8, (px, py) => {
+          const q = Math.hypot((px + 0.5 - x) / 5.4, (py + 0.5 - y) / 7.4);
+          if (q < 1) R.max(px, py, 9 + Math.sqrt(1 - q * q) * 4 - (Math.abs(px - x) < 1 ? 1.6 : 0), 'tabuaEscura');
+        });
+    },
+  },
+  netting: {
+    w: 200,
+    h: 104,
+    edge: 'top',
+    draw(R) {
+      spar(R, -10, 10, 212, 4, 5, { h0: 6, mat: 'tabua', dark: 'tabuaEscura', seed: 9 });
+      net(R, 14, 186, 8, 66, 7, { sag: 20, h0: 5 });
+    },
+  },
+  piles: {
+    w: 190,
+    h: 66,
+    edge: 'bottom',
+    draw(R) {
+      for (const [x, tall, r, lean] of [[24, 48, 9, 3], [92, 60, 11, -4], [160, 40, 9, 4]]) {
+        spar(R, x, 70, x + lean, 66 - tall, r, { h0: 4, mat: 'tabua', dark: 'tabuaEscura', seed: x, end: r * 0.92 });
+        for (let k = 0; k < 3; k++) rope(R, [x + lean - r - 1, 66 - tall + 12 + k * 4], [x + lean + r + 1, 66 - tall + 13 + k * 4], 1.6, { r: 1.7, h0: 13 });
+      }
+      rope(R, [27, 32], [88, 22], 15, { r: 1.7, h0: 12 });
+      rope(R, [88, 22], [164, 40], 17, { r: 1.7, h0: 12 });
+    },
+  },
+  kelps: {
+    w: 200,
+    h: 66,
+    edge: 'bottom',
+    draw(R) {
+      ribbons(R, 6, 194, 68, 46, 3, { every: 3 });
+      for (const [x, tall, seed] of [[30, 58, 2], [74, 44, 5], [118, 60, 8], [166, 50, 11]]) kelp(R, x, 68, tall, seed, { h0: 7 });
+    },
+  },
+  corals: {
+    w: 200,
+    h: 66,
+    edge: 'bottom',
+    draw(R) {
+      ribbons(R, 4, 196, 68, 22, 7, { every: 4 });
+      brainCoral(R, 52, 68, 24, 3, { h0: 5 });
+      brainCoral(R, 150, 68, 18, 8, { h0: 5, mat: 'coralRosa' });
+      antler(R, 98, 68, 46, 5, { h0: 6 });
+      antler(R, 20, 68, 36, 9, { h0: 6, mat: 'coralRosa' });
+      seaFan(R, 178, 68, 42, 4, { h0: 7 });
+      tubeCoral(R, 126, 68, 26, 4, 6, { h0: 8 });
     },
   },
   // ---------- Fortaleza enferrujada ----------

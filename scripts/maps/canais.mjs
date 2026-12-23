@@ -1,58 +1,59 @@
 // Fase 9 — Canais da Maré. Magias: Agulhas de Coral (Metralhadora) e Bolhas Abissais (Lança-granadas).
-// Uma eclusa: da rua alta cai-se na bacia, com a água baixa; a saída fica numa rua alta do outro lado, fora de
-// alcance. Pelo túnel do fundo chega-se à gruta das Bolhas Abissais; com elas, quebra-se a parede rachada do nicho
-// da alavanca, no fundo da bacia (mergulho longo: há um respiradouro no meio). A alavanca enche a eclusa e a
-// água leva até a rua da saída.
+// A grande eclusa debaixo da cidade: da galeria alta desce-se pelos passadiços da bacia até a água, que está baixa; a saída
+// fica numa galeria do outro lado, fora de alcance. Pelo túnel do fundo chega-se à gruta das Bolhas Abissais; com elas,
+// quebra-se a parede rachada do nicho da alavanca, no fundo da bacia (mergulho longo: há respiradouros no caminho). A
+// alavanca enche a eclusa, e a água leva até a galeria da saída.
 import { createMap } from './lib.mjs';
 
 export default function canais() {
-  const m = createMap('canais', 110, 40, { carved: true });
+  const m = createMap('canais', 128, 44, { carved: true });
 
-  // Rua de cima, a oeste (piso na linha 8)
-  m.carve(1, 3, 30, 5);
-  m.spawn('start', 3, 7);
-  m.checkpoint(6, 7);
-  m.torch(4, 4).torch(22, 4);
-  m.weapon('mg', 12, 7);
-  m.item('a-mg', 16, 7).item('health25', 24, 7);
-  m.enemy('drowned', 20, 7).enemy('barnacle', 27, 7);
+  // Galeria de cima, a oeste (piso na linha 10), com um canal lateral atravessado por uma ponte
+  m.carve(1, 3, 33, 7);
+  m.spawn('start', 3, 9);
+  m.weapon('mg', 11, 9);
+  m.carve(14, 10, 5, 4).water(14, 11, 5, 3).beam(14, 10, 5);
+  m.item('a-mg', 16, 13).item('health25', 29, 9);
+  m.enemy('drowned', 21, 9).enemy('barnacle', 26, 9);
 
-  // Bacia da eclusa: água baixa (linha 24) que sobe até a linha 9 com a alavanca
-  m.carve(31, 3, 40, 33);
-  m.water(31, 24, 44, 12, { id: 'eclusa', to: 9 });
-  m.vent(50, 35);
-  m.enemy('jelly', 45, 28, { air: true }).enemy('jelly', 60, 31, { air: true }).enemy('eel', 40, 35).enemy('eel', 64, 35).enemy('angler', 55, 35);
-  m.chain(40, 3, 6).chain(60, 3, 8);
-  m.solid(46, 33, 3, 3);
+  // Bacia da eclusa: água baixa (linha 27) que sobe até a linha 11 com a alavanca
+  m.carve(34, 3, 44, 37);
+  m.water(34, 27, 44, 13, { id: 'eclusa', to: 11 });
+  // Lintéis e soleiras das duas comportas
+  m.solid(47, 3, 3, 4).solid(47, 36, 3, 4).solid(63, 3, 3, 3).solid(63, 37, 3, 3);
+  // Passadiços do lado oeste: escada da galeria até a água
+  m.beam(38, 13, 4).beam(34, 16, 4).beam(38, 19, 5).beam(34, 22, 4).beam(38, 25, 4);
+  m.item('health25', 35, 21);
+  m.vent(54, 39).vent(69, 39);
+  m.enemy('jelly', 44, 31, { air: true }).enemy('jelly', 58, 34, { air: true }).enemy('eel', 42, 39).enemy('eel', 73, 39).enemy('angler', 60, 39);
   // Nicho da alavanca, atrás de parede rachada
-  m.carve(71, 29, 4, 7).cracked(71, 29, 1, 7);
-  m.lever('eclusa', 73, 35);
+  m.carve(78, 34, 5, 6).cracked(78, 34, 1, 6);
+  m.lever('eclusa', 81, 39);
   // Câmara alta na parede leste: só nadando, com a eclusa cheia (Mk II das Agulhas)
-  m.carve(71, 12, 4, 2).secret(71, 12, 4, 2).powerup('mkm-mg', 73, 13);
+  m.carve(78, 15, 5, 2).secret(78, 15, 5, 2).powerup('mkm-mg', 81, 16);
   // Câmara sob o fundo da bacia, por uma viga (Patente I)
-  m.carve(66, 37, 6, 2).beam(68, 36, 2).water(66, 37, 6, 2).secret(66, 37, 6, 2).powerup('abyss1', 70, 38);
+  m.carve(66, 41, 7, 2).beam(68, 40, 2).water(66, 41, 7, 2).secret(66, 41, 7, 2).powerup('abyss1', 71, 42);
 
   // Túnel do fundo e a gruta das Bolhas Abissais (bolsão de ar em cima da água)
-  m.carve(30, 32, 1, 4);
-  m.carve(6, 27, 24, 9);
-  m.solid(6, 30, 9, 6);
-  m.water(15, 30, 16, 6);
-  m.checkpoint(8, 29);
-  m.weapon('grenade', 11, 29);
-  m.item('a-grenade', 13, 29);
-  m.enemy('drowned', 15, 35).enemy('crab', 22, 35);
-  m.torch(7, 28);
+  m.carve(31, 36, 3, 4);
+  m.carve(5, 28, 26, 12);
+  m.solid(5, 33, 9, 7).solid(14, 35, 2, 5);
+  m.water(14, 33, 20, 7);
+  m.checkpoint(7, 32);
+  m.weapon('grenade', 10, 32);
+  m.item('a-grenade', 12, 32);
+  m.enemy('drowned', 18, 39).enemy('crab', 25, 39);
   // Câmara no teto da gruta (tanque de vida)
-  m.beam(16, 29, 4).carve(18, 24, 7, 2).beam(19, 26, 4).secret(18, 24, 7, 2).powerup('hpUp6', 23, 25);
+  m.beam(16, 32, 4).beam(21, 30, 3).carve(19, 25, 8, 2).beam(20, 27, 4).secret(19, 25, 8, 2).powerup('hpUp6', 25, 26);
 
-  // Rua da saída, a leste (piso na linha 9: a eclusa cheia chega rente a ela)
-  m.carve(71, 4, 38, 5);
-  m.checkpoint(78, 8);
-  m.item('a-mg', 82, 8).item('health25', 100, 8);
-  m.enemy('banshee', 92, 5, { air: true }).enemy('drowned', 95, 8).enemy('barnacle', 103, 8);
-  m.torch(76, 5).torch(98, 5);
-  // Câmara no teto da rua: Mk II das Bolhas Abissais
-  m.carve(90, 1, 6, 2).beam(92, 3, 2).beam(91, 6, 4).secret(90, 1, 6, 2).powerup('mkm-grenade', 94, 2);
-  m.exit(108, 6, 1, 3, { to: 'mercado' });
+  // Galeria da saída, a leste (piso na linha 11: a eclusa cheia chega rente a ela)
+  m.carve(78, 5, 49, 6);
+  m.checkpoint(84, 10);
+  m.item('a-mg', 88, 10).item('health25', 113, 10);
+  m.carve(92, 11, 5, 4).water(92, 12, 5, 3).beam(92, 11, 5);
+  m.enemy('banshee', 101, 7, { air: true }).enemy('drowned', 106, 10).enemy('barnacle', 111, 10).enemy('crab', 118, 10);
+  // Câmara no teto da galeria: Mk II das Bolhas Abissais
+  m.solid(102, 5, 8, 1).carve(102, 3, 8, 2).beam(104, 5, 2).beam(103, 8, 4).secret(102, 3, 8, 2).powerup('mkm-grenade', 108, 4);
+  m.exit(126, 8, 1, 3, { to: 'mercado' });
   return m.write();
 }

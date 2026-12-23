@@ -5,6 +5,7 @@ import { fleshFloor, fleshRock } from './flesh.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { masonry, stoneFace } from './relief.mjs';
 import { TILE as T } from './plan.mjs';
+import { FLOORS, regionAt, regionBox, SKINS } from './skins.mjs';
 
 /** A parede do fundo só é pintada onde aparece: no espaço livre e um pouco atrás da borda gasta da rocha */
 const BEHIND = 10;
@@ -35,12 +36,20 @@ const FLAT = 46;
 const DEEP = 92;
 
 /**
- * Rocha: alvenaria grossa que some no breu, com um piso de lajes onde se pisa (ou pedra bruta, nas cavernas); por cima, a
- * carne que já tomou conta (`look.flesh`, de flesh.mjs)
+ * Rocha: alvenaria grossa que some no breu, com um piso de lajes onde se pisa (ou pedra bruta, nas cavernas); os trechos
+ * com outra pele (`look.regions`, de skins.mjs); por cima, a carne que já tomou conta (`look.flesh`, de flesh.mjs)
  */
 export function rock(R, look, fields) {
   if (look.natural) caveRock(R, look, fields);
   else stoneRock(R, look, fields);
+  for (const region of look.regions ?? []) {
+    const box = regionBox(region);
+    if (!R.touches(...box)) continue;
+    R.within(box, () => {
+      R.area(...box, (x, y) => R.clear(x, y));
+      SKINS[region.skin].rock(R, look, fields, box, region);
+    });
+  }
   if (look.flesh) fleshRock(R, look.flesh, fields, look.seed);
 }
 function stoneRock(R, look, fields) {
@@ -73,15 +82,22 @@ function stoneRock(R, look, fields) {
 
 /**
  * Piso onde se pisa: lajes de larguras diferentes ou, com `paving.iron`, chapas de ferro. Nas cavernas e nos trechos
- * `look.earth` ([coluna, linha, até a coluna, até a linha]) é terra com capim. Passa 3 px da quina.
+ * `look.earth` ([coluna, linha, até a coluna, até a linha]) é terra com capim; nos de outra pele, o piso dela (null = já
+ * vem com ela). Passa 3 px da quina.
  */
 export function slabs(R, look, plan) {
-  const earthy = (tx, ty) => Boolean(look.natural || look.earth?.some(([x0, y0, x1, y1]) => tx >= x0 && tx < x1 && ty >= y0 && ty < y1));
+  const kindAt = (tx, ty) => {
+    const region = regionAt(look, tx, ty);
+    if (region) return SKINS[region.skin].floor;
+    return look.natural || look.earth?.some(([x0, y0, x1, y1]) => tx >= x0 && tx < x1 && ty >= y0 && ty < y1) ? 'earth' : 'paved';
+  };
   const paved = look.paving?.iron ? plateRow : slabRow;
-  for (const { x0, x1, y0, tx, ty, kind } of plan.floors(3, earthy)) {
-    if (!R.touches(x0, y0 - 9, x1, y0 + 30)) continue;
-    if (kind) earthFloor(R, x0, x1, y0, look);
-    else paved(R, x0, x1, y0, tx * 977 + ty * 31, look);
+  for (const { x0, x1, y0, tx, ty, kind } of plan.floors(3, kindAt)) {
+    if (!kind || !R.touches(x0, y0 - 9, x1, y0 + 30)) continue;
+    const seed = tx * 977 + ty * 31;
+    if (kind === 'earth') earthFloor(R, x0, x1, y0, look);
+    else if (kind === 'paved') paved(R, x0, x1, y0, seed, look);
+    else FLOORS[kind](R, x0, x1, y0, seed);
     if (look.flesh) fleshFloor(R, x0, x1, y0, look.flesh, look.seed);
   }
 }

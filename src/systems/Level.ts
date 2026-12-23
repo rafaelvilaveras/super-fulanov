@@ -29,6 +29,8 @@ export interface LevelHooks {
     unveil(at: string, instant?: boolean): void;
     /** Paredes que caíram (agora ou num save): blocos "x,y" em tiles */
     crumble(cells: string[]): void;
+    /** Altura da ondulação da água (px) */
+    swell?: number;
   };
 }
 
@@ -279,7 +281,7 @@ export class Level {
       this.corals.push({ area, tiles, images });
     }
     // Água: corpos com superfície móvel, fôlego e respiradouros (systems/Water.ts)
-    this.water = new Water(scene, player, level.waters, level.vents, level.triggers, st.opened);
+    this.water = new Water(scene, player, combat, fx, ground, level.waters, level.vents, level.triggers, st.opened, scenery?.swell);
     // Correntes: riscos claros correndo no sentido da corrente
     for (const c of level.currents) fx.stream(c, 'tide');
 

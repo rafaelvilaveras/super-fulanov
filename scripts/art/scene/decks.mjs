@@ -7,7 +7,7 @@ import { bezier, taper } from './organic.mjs';
 import { chain } from './ornaments.mjs';
 import { TILE as T } from './plan.mjs';
 
-/** Altura até a qual a plataforma tem pés */
+/** Altura até a qual a plataforma tem pés (cada tipo pode ter a sua: `legs`) */
 const LEGS_UP_TO = 7.5 * T;
 
 /** Barra redonda de (xa, ya) até (xb, yb), com raio r */
@@ -193,7 +193,43 @@ const bone = {
   },
 };
 
-const DECKS = { wood, iron, stone, rope, bone };
+/** Píer: tábuas gastas pelo sal sobre estacas grossas cravadas no fundo do mar, amarradas com corda */
+const PILE_GAP = 104;
+const pier = {
+  legs: Infinity,
+  top(R, x0, x1, y, id) {
+    for (let x = x0 - 3, k = 0; x < x1 + 3; k++) {
+      const wide = Math.min(x1 + 3 - x, 11 + Math.floor(hash(k, id, 1) * 6));
+      const from = x;
+      const sunk = hash(k, id, 2) < 0.18 ? 1 : 0;
+      const short = hash(k, id, 3) < 0.2 ? 2 : 0; // tábua mais curta na frente
+      R.area(from, y, from + wide, y + 7 - short, (X, Y) => {
+        const [u, v] = [X - from, Y - y - sunk];
+        if (v < 0) return;
+        const nail = u === Math.floor(wide / 2) && v === 2;
+        const h = 7 + v * 0.3 - (u ? 0 : 2.4) + (nail ? 1 : 0) + (noise(X * 1.3, Y * 0.3 + k, 2, id) - 0.5) * 1.3;
+        R.max(X, Y, h, u ? (nail ? 'ferrugem' : 'tabua') : 'breu', (hash(k, id, 4) - 0.5) * 0.2 + (v < 2 ? 0.16 : -0.02));
+      });
+      x += wide;
+    }
+    // Longarina, com as pontas para fora
+    rod(R, x0 - 6, y + 9, x1 + 5, y + 9, 3.4, { h0: 2.6, mat: 'tabuaEscura', id, grain: 1.6 });
+  },
+  posts(x0, x1) {
+    const n = Math.max(1, Math.round((x1 - x0 - 24) / PILE_GAP));
+    return Array.from({ length: n + 1 }, (_, i) => Math.round(x0 + 11 + ((x1 - x0 - 23) * i) / n));
+  },
+  post(R, cx, y0, y1, id) {
+    const seed = id + cx;
+    const lean = (hash(seed, 1) - 0.5) * 7;
+    rod(R, cx, y0 - 2, cx + lean, y1 + 2, 4.6, { h0: 1.4, mat: (x, y) => (fbm(x * 2, y * 0.3, 16, seed) > 0.58 ? 'tabuaEscura' : 'tabua'), id: seed, tone: -0.04, grain: 2.2 });
+    for (let k = 0; k < 4; k++) rod(R, cx - 6, y0 + 7 + k * 3, cx + 6, y0 + 8 + k * 3, 1.5, { h0: 6, mat: 'corda', id: k, tone: -0.02 * k, grain: 0.8 });
+  },
+  brace: null,
+  hang: rope.hang,
+};
+
+const DECKS = { wood, iron, stone, rope, bone, pier };
 
 export function scaffold(planks, frame, plan, look) {
   plan.beams.forEach(([tx, ty, n], k) => {
@@ -205,12 +241,12 @@ export function scaffold(planks, frame, plan, look) {
     const [left, right] = [plan.standBelow(x0 + 14, y + 40), plan.standBelow(x1 - 14, y + 40)];
     // Entre duas paredes (poço, vão no piso): encaixada nelas, sem pés nem correntes
     if (plan.rock(tx - 1, ty) && plan.rock(tx + n, ty)) return;
-    if (Math.max(left, right) - y > LEGS_UP_TO) {
+    if (Math.max(left, right) - y > (deck.legs ?? LEGS_UP_TO)) {
       for (const cx of [x0 + 10, x1 - 11]) deck.hang(frame, cx, plan.ceilingAbove(cx, y - 4), y + 2, id);
       return;
     }
-    deck.post(frame, x0 + 12, y + 8, left, id);
-    deck.post(frame, x1 - 13, y + 8, right, id + 1);
+    const posts = deck.posts?.(x0, x1) ?? [x0 + 12, x1 - 13];
+    posts.forEach((cx, i) => deck.post(frame, cx, y + 8, plan.standBelow(cx, y + 40), id + i));
     if (!deck.brace) return;
     for (let yy = y + 14; yy + 40 < Math.min(left, right); yy += 84) {
       const foot = Math.min(yy + 74, Math.min(left, right) - 6);

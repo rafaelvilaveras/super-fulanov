@@ -9,6 +9,7 @@ export const PLANE = { front: 4, actor: 200, far: 252, glass: 253, glow: 255 } a
 export const MIRROR_TINT = 0xffff80;
 export const MAX_LIGHTS = 20;
 export const MAX_SHAFTS = 8;
+export const MAX_POOLS = 4;
 
 const COMMON = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -23,6 +24,10 @@ uniform float uTime;
 uniform float uVignette;
 uniform int uCount;
 uniform vec4 uPos[${MAX_LIGHTS}];
+uniform sampler2D uRock;
+uniform vec2 uWorld;
+uniform int uPools;
+uniform vec4 uPool[${MAX_POOLS}];
 // Pontilhado 4x4: disfarça a passagem entre os degraus de luz
 float dither2(vec2 a) { a = mod(floor(a), 2.); return fract(a.x * .5 + a.y * a.y * .75); }
 float dither(vec2 a) { return dither2(a * .5) * .25 + dither2(a) + .03125; }
@@ -35,21 +40,45 @@ vec3 normalOf(vec4 n, float plane) {
   if (l > .98) d *= sqrt(.98 / l);
   return vec3(d, sqrt(1. - min(.98, l)));
 }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+}
+// Quantos px abaixo da superfície da água o ponto está (-1 fora dela)
+float sunk(vec2 w) {
+  for (int i = 0; i < ${MAX_POOLS}; i++) {
+    if (i >= uPools) break;
+    vec4 p = uPool[i];
+    if (w.x >= p.x && w.x <= p.y && w.y >= p.z && w.y <= p.w) return w.y - p.z;
+  }
+  return -1.;
+}
+// Distância (px) até a rocha: positiva no espaço livre, negativa dentro dela
+float rock(vec2 p) { return (texture2D(uRock, vec2(p.x / uWorld.x, 1. - p.y / uWorld.y)).r * 255. - 128.) / 1.6; }
 `;
 
 /** Quanto a cor de cada pixel é multiplicada (dividido por 2, para caber até 2x) */
 export const LIGHT_FRAGMENT = `${COMMON}
 uniform sampler2D uNormals;
-uniform sampler2D uRock;
-uniform vec2 uWorld;
 uniform vec4 uColor[${MAX_LIGHTS}];
 uniform vec3 uAmbient[3];
 uniform vec3 uFar;
 uniform vec3 uGrade;
 uniform float uWet;
+uniform vec3 uDeep;
+uniform vec3 uCaustic;
 
-// Distância (px) até a rocha: positiva no espaço livre, negativa dentro dela
-float rock(vec2 p) { return (texture2D(uRock, vec2(p.x / uWorld.x, 1. - p.y / uWorld.y)).r * 255. - 128.) / 1.6; }
+// Rede de luz que dança debaixo d'água, de 0 a 1: cristas onde duas ondas se cruzam
+float caustic(vec2 w) {
+  vec2 p = w * vec2(.027, .042);
+  float a = noise(p + vec2(uTime * .23, -uTime * .13));
+  float b = noise(p * 1.9 + vec2(-uTime * .28, uTime * .19) + a * 1.7);
+  float r = max(0., 1. - abs(a + b - 1.) * 2.5);
+  return floor(r * r * r * 5. + dither(w) * .8) / 5.;
+}
 
 // Caminha do ponto até a luz; quanto mais perto da rocha passa, mais escura a penumbra
 float shadow(vec2 from, vec2 to, float start) {
@@ -74,6 +103,8 @@ void main() {
   vec4 n = texture2D(uNormals, outTexCoord);
   float plane = floor(n.b * 255. + .5);
   vec3 k;
+  vec2 w = q + uCam + .5;
+  float below = sunk(w);
   if (plane > 253.5 || (plane > 120. && plane < 136.)) k = vec3(1.1);
   else if (plane > 252.5) k = vec3(.92 + .05 * sin(uTime * .7 + q.x * .02));
   else if (plane > 248.) k = uFar;
@@ -83,7 +114,6 @@ void main() {
     float depth = body ? 3. : plane < .5 ? 30. : plane < 1.5 ? 22. : 16.;
     vec3 ambient = plane < .5 ? uAmbient[0] : plane < 1.5 ? uAmbient[1] : uAmbient[2];
     vec3 N = normalOf(n, plane);
-    vec2 w = q + uCam + .5;
     float inside = rock(w);
     float surface = smoothstep(-40., -3., inside); // some na rocha funda
     float start = inside < 0. ? min(18., 6. - inside) : plane < .5 ? 5. : 3.;
@@ -115,8 +145,11 @@ void main() {
     else {
       k = ambient * sky * (plane > 1.5 && !body ? mix(.5, 1., surface) : 1.) + sum * (body ? 1.05 : 1.5) + shine * 2.2 * surface;
       if (body) k += ambient * .22;
+      if (below >= 0.) k += uCaustic * caustic(w) * exp(-below / 105.) * surface * (.62 - .38 * N.y);
     }
   }
+  // A paisagem de baixo d'água já vem na cor certa
+  if (below >= 0. && plane < 248.) k *= mix(vec3(1.), uDeep, 1. - exp(-below / 150.));
   gl_FragColor = vec4(k * .5 * vignette(uv) * mix(vec3(1.), uGrade, .5), 1.);
 }
 `;
@@ -132,14 +165,8 @@ uniform vec4 uShaftLook[${MAX_SHAFTS}];
 uniform vec3 uShaftColor;
 uniform vec4 uFog;
 uniform vec3 uDust;
+uniform vec3 uHaze;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3. - 2. * f);
-  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
-}
 // Poeira: um grão por quadrado de 76 px, que flutua devagar e pisca
 float dust(vec2 p, float seed) {
   p += floor(vec2(uTime * (3. + seed), -uTime * 2.4));
@@ -181,6 +208,12 @@ void main() {
     if (v < 0. || v > 1.) continue;
     float a = noise(w * vec2(.013, .04) + vec2(uTime * .09 + seed, seed)) * .6 + noise(w * vec2(.03, .09) - vec2(uTime * .13, seed)) * .4;
     sum += uFog.rgb * uFog.a * smoothstep(.36, .9, a) * sin(v * 3.1416) * sin((q.x + 40.) / (uSize.x + 80.) * 3.1416);
+  }
+  // Água contra a luz, com raios que descem da superfície (dentro da rocha não há água)
+  float below = sunk(w);
+  if (below >= 0.) {
+    float ray = smoothstep(.48, .92, noise(vec2((w.x + below * .45) * .034 + uTime * .05, uTime * .17)));
+    sum += uHaze * (.4 + .6 * exp(-below / 130.) + ray * 1.5 * exp(-below / 95.)) * smoothstep(0., 5., below) * smoothstep(-34., -3., rock(w));
   }
   float top = max(sum.r, max(sum.g, sum.b));
   if (top > .0005) sum *= floor(top * 48. + dither(q)) / 48. / top;

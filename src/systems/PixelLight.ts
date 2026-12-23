@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
-import type { Rgb, SceneData } from '../art/scenes';
-import { GLOW_FRAGMENT, LIGHT_FRAGMENT, MAX_LIGHTS, MAX_SHAFTS, MIRROR_TINT, PLANE } from '../art/lightShaders';
+import type { Rgb, SceneData, WaterLight } from '../art/scenes';
+import { GLOW_FRAGMENT, LIGHT_FRAGMENT, MAX_LIGHTS, MAX_POOLS, MAX_SHAFTS, MIRROR_TINT, PLANE } from '../art/lightShaders';
 import type { Backdrop } from './Backdrop';
 import { blendMode } from './blend';
 import type { LivingPart } from './LivingWalls';
 import { DARKNESS, GLOW_DEPTH, LIGHT_DEPTH, Lighting, shownView, useLights, type Follow, type Lights } from './Lighting';
 import { rockField } from './rockField';
 import { getSetting } from './Settings';
+import type { Pool } from './WaterLook';
 
 /** Cor padrão dos clarões (tiros, explosões) */
 const FLASH_COLOR: Rgb = [1.5, 1.2, 0.75];
@@ -30,6 +31,14 @@ const GLOW_TEX_R = 64;
 /** Clarão de boca de cano: até este raio. Em rajada ele fica aceso, mais fraco, em vez de piscar a cada tiro */
 const MUZZLE_R = 60;
 const BURST = { near: 40, force: 0.6, life: 2 };
+/** Água de um cenário que não diz a cor dela */
+const WATER: WaterLight = { deep: [0.36, 0.72, 0.74], caustic: [0.34, 0.62, 0.56], haze: [0.012, 0.05, 0.055] };
+/** Relâmpago: quando cada clarão começa (ms), a força e quanto dura */
+const BOLT = [
+  [0, 0.7, 70],
+  [110, 1, 420],
+];
+const BOLT_LIGHT: Rgb = [1.5, 1.9, 2.4];
 /** Cores planas do mapa de normais: superfície de frente (128, 128) e o tipo de pixel */
 const flat = (plane: number) => 0x808000 | plane;
 
@@ -83,6 +92,11 @@ export class PixelLight implements Lights {
   private shaftBox = new Float32Array(MAX_SHAFTS * 4);
   private shaftLook = new Float32Array(MAX_SHAFTS * 4);
   private shafts = 0;
+  pools: readonly Pool[] = [];
+  private pool = new Float32Array(MAX_POOLS * 4);
+  private poolsShown = 0;
+  /** Último relâmpago (ms) */
+  private boltAt = -Infinity;
   private view = { x: 0, y: 0, w: 0, h: 0 };
   /** Luz completa ligada (a opção pode mudar no meio da fase) */
   private full = false;
@@ -178,6 +192,23 @@ export class PixelLight implements Lights {
     for (const image of images) this.actors.push({ image, kind: 'glow' });
   }
 
+  /** Corpos d'água: a mesma lista é lida a cada quadro (a superfície anda) */
+  flood(pools: Pool[]) {
+    this.pools = pools;
+  }
+  flooded() {
+    return this.full;
+  }
+
+  /** Relâmpago: o céu e tudo em volta clareiam duas vezes */
+  lightning() {
+    this.boltAt = this.scene.time.now;
+  }
+  bolt() {
+    const t = this.scene.time.now - this.boltAt;
+    return BOLT.reduce((sum, [from, force, life]) => sum + (t >= from && t < from + life ? force * (1 - (t - from) / life) : 0), 0);
+  }
+
   /** A rocha mudou (parede quebrada, segredo achado): refaz as sombras */
   refreshRock() {
     const { tilesW, tilesH, tile, solid } = this.world;
@@ -196,7 +227,7 @@ export class PixelLight implements Lights {
     // Sem WebGL não há shader: fica a luz simples
     const full = (this.full = getSetting('light') && scene.renderer.type === Phaser.WEBGL);
     if (full && !this.normals) this.build(w + 2, h + 2);
-    this.backdrop.place(x, y, w, h);
+    this.backdrop.place(x, y, w, h, this.pools);
     this.simple.setVisible(!full);
     for (const { image, part } of this.warm) image.setVisible(!full).setAlpha(WARM_ALPHA * strength(part, scene.time.now / 1000, image.x));
     for (const s of this.screens) s.setVisible(full).setPosition(x, y);
@@ -210,6 +241,7 @@ export class PixelLight implements Lights {
   private build(w: number, h: number) {
     const { scene } = this;
     const { look } = this.backdrop.data;
+    const { tilesW, tilesH, tile } = this.world;
     this.normals = scene.textures.addDynamicTexture('light-normals', w, h)!;
     const { width, height } = this.normals;
     Object.assign(this.view, { w: width, h: height });
@@ -220,8 +252,11 @@ export class PixelLight implements Lights {
       set('uVignette', look.vignette);
       set('uCount', this.spots.length);
       set('uPos[0]', this.pos);
+      set('uWorld', [tilesW * tile, tilesH * tile]);
+      set('uPools', this.poolsShown);
+      set('uPool[0]', this.pool);
     };
-    const { tilesW, tilesH, tile } = this.world;
+    const water = look.water ?? WATER;
     const shader = (name: string, fragmentSource: string, textures: string[], setup: (set: SetUniform) => void) => {
       const setupUniforms = (set: SetUniform) => {
         common(set);
@@ -233,16 +268,19 @@ export class PixelLight implements Lights {
     this.lightPass = shader('screen', LIGHT_FRAGMENT, ['light-normals', 'light-rock'], (set) => {
       set('uNormals', 0);
       set('uRock', 1);
-      set('uWorld', [tilesW * tile, tilesH * tile]);
       set('uColor[0]', this.color);
-      set('uAmbient[0]', look.ambient.flat());
-      set('uFar', look.far);
+      const flash = this.bolt();
+      set('uAmbient[0]', look.ambient.flat().map((v, i) => v + BOLT_LIGHT[i % 3] * flash * 0.32));
+      set('uFar', look.far.map((v, i) => v + BOLT_LIGHT[i] * flash));
       set('uGrade', look.grade);
       set('uWet', look.wet);
+      set('uDeep', water.deep);
+      set('uCaustic', water.caustic);
     });
-    this.glowPass = shader('glow', GLOW_FRAGMENT, ['light-screen', 'light-normals'], (set) => {
+    this.glowPass = shader('glow', GLOW_FRAGMENT, ['light-screen', 'light-normals', 'light-rock'], (set) => {
       set('uLight', 0);
       set('uNormals', 1);
+      set('uRock', 2);
       set('uHalo[0]', this.halo);
       set('uShafts', this.shafts);
       set('uShaftBox[0]', this.shaftBox);
@@ -250,6 +288,7 @@ export class PixelLight implements Lights {
       set('uShaftColor', look.shaft);
       set('uFog', look.fog);
       set('uDust', look.dust);
+      set('uHaze', water.haze);
     });
     this.screens = [
       scene.add.image(0, 0, 'light-screen').setOrigin(0).setDepth(LIGHT_DEPTH).setBlendMode(blendMode(scene, 'doubleMultiply')),
@@ -325,6 +364,11 @@ export class PixelLight implements Lights {
       this.shaftBox.set([x, y, sw, sh], this.shafts * 4);
       this.shaftLook.set([slope, force * (0.9 + 0.1 * Math.sin(t * 0.4 + x)), 0, 0], this.shafts * 4);
       this.shafts++;
+    }
+    this.poolsShown = 0;
+    for (const { x, w: wide, y, bottom } of this.pools) {
+      if (this.poolsShown >= MAX_POOLS || x > vx + w || x + wide < vx || y > vy + h || bottom < vy) continue;
+      this.pool.set([x, x + wide, y, bottom], this.poolsShown++ * 4);
     }
   }
 

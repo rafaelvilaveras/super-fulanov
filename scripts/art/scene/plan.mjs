@@ -26,6 +26,13 @@ export class Plan {
     this.beams = this.runs(GID.BEAM);
     /** Debaixo de lava ou ácido: o fundo da poça não tem piso */
     this.drowned = new Set(this.objects.filter((o) => o.type === 'hazard' && Plan.prop(o, 'kind') !== 'pit').flatMap(({ x, y, width: w, height: h }) => cellsOf({ x, y, w, h })));
+    /** Corpos d'água (px): até onde a água sobe (`high`) e desce (`low`), e o fundo */
+    this.waters = this.objects
+      .filter((o) => o.type === 'water')
+      .map((o) => {
+        const to = Plan.prop(o, 'to') ?? o.y;
+        return { x0: o.x, x1: o.x + o.width, high: Math.min(o.y, to), low: Math.max(o.y, to), bottom: o.y + o.height };
+      });
     // O véu de um segredo tapa também a parede falsa encostada nele
     this.secrets = this.areas('secret').map((s) => ({ ...s, cells: [s, ...fakes.filter((f) => beside(f, s))].flatMap(cellsOf) }));
     const loose = fakes.find((f) => !this.areas('secret').some((s) => beside(f, s)));

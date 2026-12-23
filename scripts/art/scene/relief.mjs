@@ -21,10 +21,19 @@ export class Relief {
     }
     return i;
   }
-  /** Índice do ponto do mundo (-1 fora da janela) */
+  /** Índice do ponto do mundo (-1 fora da janela, ou do recorte de `within`) */
   at(x, y) {
     const { x: x0, y: y0, w, h } = this.win;
+    const { clip } = this;
+    if (clip && (x < clip[0] || y < clip[1] || x >= clip[2] || y >= clip[3])) return -1;
     return x < x0 || y < y0 || x >= x0 + w || y >= y0 + h ? -1 : (y - y0) * w + x - x0;
+  }
+  /** Enquanto `draw` pinta, só vale o que cai dentro de `box` [x0, y0, x1, y1] */
+  within(box, draw) {
+    const before = this.clip;
+    this.clip = box;
+    draw();
+    this.clip = before;
   }
   set(x, y, height, mat, tone = 0) {
     const i = this.at(x, y);
@@ -55,9 +64,9 @@ export class Relief {
   }
   /** Percorre a parte do retângulo que cabe na janela: fn(x, y) */
   area(x0, y0, x1, y1, fn) {
-    const { win } = this;
-    const [xa, ya] = [Math.max(win.x, Math.floor(x0)), Math.max(win.y, Math.floor(y0))];
-    const [xb, yb] = [Math.min(win.x + win.w, x1), Math.min(win.y + win.h, y1)];
+    const { win, clip = [-Infinity, -Infinity, Infinity, Infinity] } = this;
+    const [xa, ya] = [Math.max(win.x, Math.floor(x0), clip[0]), Math.max(win.y, Math.floor(y0), clip[1])];
+    const [xb, yb] = [Math.min(win.x + win.w, x1, clip[2]), Math.min(win.y + win.h, y1, clip[3])];
     for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) fn(x, y);
   }
   /** O retângulo encosta na janela? (para pular peças que ficam em outro pedaço) */

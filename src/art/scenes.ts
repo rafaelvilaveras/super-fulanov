@@ -31,6 +31,33 @@ export interface SceneLook {
   /** Névoa rasteira: cor e força */
   fog: [number, number, number, number];
   dust: Rgb;
+  /** Fases com água */
+  water?: WaterLight;
+  /** Fases ao ar livre com tempo ruim (systems/Weather.ts) */
+  weather?: WeatherLook;
+}
+
+export interface WeatherLook {
+  /** Quantidade de chuva (1 = chuva forte) */
+  rain: number;
+  /** Quanto a chuva anda para o lado a cada px que cai (negativo = para a esquerda) */
+  wind: number;
+  /** Entre um relâmpago e outro (s); sem isto, não relampeja */
+  storm?: [number, number];
+  /** Linha do horizonte na imagem `far`: o raio cai até ali */
+  horizon: number;
+}
+
+/** Luz debaixo d'água */
+export interface WaterLight {
+  /** O que sobra de cada cor no fundo */
+  deep: Rgb;
+  /** Rede de luz que dança nas paredes perto da superfície */
+  caustic: Rgb;
+  /** Cor da água contra a luz, somada por cima */
+  haze: Rgb;
+  /** Altura da ondulação de sempre (px) */
+  swell?: number;
 }
 
 export interface SceneData {
@@ -51,8 +78,10 @@ export interface SceneData {
   front: [string, number, number][];
   /** Lugar de cada quadro da folha <fase>/front: [x, y, w, h] e a borda em que se apoia */
   frontFrames: Record<string, { box: [number, number, number, number]; edge: 'top' | 'bottom' }>;
-  /** Blocos sólidos que não fazem sombra (túmulos): "x,y" em tiles */
+  /** Blocos sólidos que não fazem sombra (túmulos, céu): "x,y" em tiles */
   open: string[];
+  /** Há a paisagem de baixo d'água (<fase>/deep) */
+  deep?: boolean;
   /**
    * Rocha que tapa cada segredo: canto do desenho; texturas <fase>/v<i> e <fase>/vn<i>; `at` = "x,y" do segredo; `cells` =
    * blocos cobertos ("x,y" em tiles), com as paredes falsas da entrada.
@@ -69,7 +98,7 @@ export interface SceneData {
 }
 
 /** Fases que já têm cenário pronto (as outras seguem com os tiles) */
-const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil'];
+const SCENE_ROOMS = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto'];
 export const hasScene = (room: string) => SCENE_ROOMS.includes(room);
 
 const jsonKey = (room: string) => `cena-${room}`;
@@ -97,7 +126,7 @@ export function loadScene(scene: Phaser.Scene, room: string) {
   const pairs = (list: unknown[], color: string, normals: string) => list.flatMap((_, i) => [`${color}${i}`, `${normals}${i}`]);
   const pieces = [...pairs(data.chunks, 'c', 'n'), ...pairs(data.veils, 'v', 'vn'), ...pairs(data.patches, 'k', 'kn')];
   data.patches.forEach((p, i) => p.glow && pieces.push(`kg${i}`));
-  for (const name of ['far', 'mid', 'front', 'front-n', ...pieces]) {
+  for (const name of ['far', 'mid', ...(data.deep ? ['deep'] : []), 'front', 'front-n', ...pieces]) {
     const key = sceneTexture(room, name);
     if (!scene.textures.exists(key)) scene.load.image(key, `assets/scenes/${room}/${name}.png`);
   }

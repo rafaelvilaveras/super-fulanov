@@ -11,6 +11,8 @@ export interface Air {
   /** Leito e eco (audio/rooms.ts tem os mesmos nomes) */
   place: Bed;
   omens: Omen[];
+  /** Relampeja (systems/Weather.ts): o trovão tem hora certa, não é sorteado */
+  storm?: boolean;
 }
 const AIRS: Record<string, Air> = {
   cripta: { place: 'crypt', omens: ['drip', 'settle', 'moan', 'whisper', 'rats'] },
@@ -20,10 +22,10 @@ const AIRS: Record<string, Air> = {
   fundicao: { place: 'forge', omens: ['anvil', 'steam', 'clang', 'chain'] },
   claustro: { place: 'cloister', omens: ['crow', 'bell', 'whisper', 'settle'] },
   covil: { place: 'lair', omens: ['slither', 'moan', 'belch'] },
-  porto: { place: 'harbor', omens: ['creak', 'buoy', 'gull', 'foghorn'] },
+  porto: { place: 'harbor', omens: ['creak', 'buoy', 'gull', 'foghorn'], storm: true },
   canais: { place: 'canal', omens: ['drip', 'belch', 'rats', 'creak'] },
   mercado: { place: 'market', omens: ['creak', 'buoy', 'belch', 'drip', 'bell'] },
-  farol: { place: 'storm', omens: ['thunder', 'foghorn', 'gull', 'creak'] },
+  farol: { place: 'storm', omens: ['foghorn', 'gull', 'creak'], storm: true },
   cisternas: { place: 'cistern', omens: ['drip', 'belch', 'moan', 'whale'] },
   palacio: { place: 'palace', omens: ['choir', 'whisper', 'drip', 'bell'] },
   fenda: { place: 'rift', omens: ['whale', 'pulse', 'belch', 'whisper'] },

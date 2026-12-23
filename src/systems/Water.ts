@@ -1,17 +1,20 @@
 import Phaser from 'phaser';
+import type { Combat } from '../combat/Combat';
+import type { Target } from '../combat/types';
 import { PLAYER } from '../config';
+import type { Missile } from '../entities/Missile';
 import type { Player } from '../entities/Player';
 import { TOAST } from '../scenes/UIScene';
 import { play, submerge } from './Audio';
+import type { Fx } from './Fx';
 import type { Area, WaterArea } from './Rooms';
+import { WATER_DEPTH, WaterLook, type Pool, type Swimmer } from './WaterLook';
 
 // Água do Ato 2: corpos d'água com a superfície móvel (comporta por alavanca/runa, maré que sobe por gatilho),
 // fôlego do jogador (cabeça embaixo d'água gasta; acabou, afoga aos poucos), respiradouros que enchem o fôlego
-// e as bolhinhas de fôlego em cima da cabeça.
+// e as bolhinhas de fôlego em cima da cabeça. O desenho dela fica em WaterLook.ts.
 
-const WATER_COLOR = 0x1e5a5a;
 const SURFACE_COLOR = 0xc8fff4;
-export const WATER_DEPTH = 12;
 /** Comporta: tempo para a água chegar ao nível novo */
 const SLUICE_MS = 2200;
 /** Fôlego volta este tanto mais rápido do que gasta */
@@ -29,21 +32,20 @@ const GASP_BELOW = 0.4;
 const VENT_W = 40;
 const VENT_H = 112;
 
-interface Body {
+/** Corpo d'água: a superfície (`y`) anda; `area` diz para onde e quando */
+interface Body extends Pool {
   area: WaterArea;
-  /** Fundo (fixo) */
-  bottom: number;
-  fill: Phaser.GameObjects.Rectangle;
-  surface: Phaser.GameObjects.Rectangle;
   /** Maré: subindo agora */
   rising: boolean;
 }
 
 const inside = (a: Area, x: number, y: number) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h;
+const wet = (b: Body, x: number, y: number) => b.bottom > b.y && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.bottom;
 
 export class Water {
   private bodies: Body[] = [];
   private vents: Area[] = [];
+  private look: WaterLook;
   private breath: number = PLAYER.breathMs;
   private drownTimer = DROWN_TICK_MS;
   private pips: Phaser.GameObjects.Graphics;
@@ -55,54 +57,28 @@ export class Water {
   constructor(
     private scene: Phaser.Scene,
     private player: Player,
+    private combat: Combat,
+    fx: Fx,
+    ground: Phaser.Tilemaps.TilemapLayer,
     waters: WaterArea[],
     vents: { x: number; y: number }[],
     private triggers: (Area & { target: string })[],
     /** Comportas já abertas nesta fase (ids) */
     opened: string[],
+    /** Altura da ondulação de sempre (px), se o cenário disser */
+    swell?: number,
   ) {
-    // Véu translúcido por cima dos personagens, linha da superfície e bolhas subindo do fundo
-    for (const w of waters) {
-      const area = { ...w };
-      const bottom = w.y + w.h;
-      const fill = scene.add.rectangle(w.x, w.y, w.w, w.h, WATER_COLOR, 0.32).setOrigin(0).setDepth(WATER_DEPTH);
-      const surface = scene.add.rectangle(w.x, w.y, w.w, 2, SURFACE_COLOR, 0.35).setOrigin(0).setDepth(WATER_DEPTH);
-      scene.tweens.add({ targets: surface, alpha: 0.15, duration: 1400, yoyo: true, repeat: -1 });
-      const body: Body = { area, bottom, fill, surface, rising: false };
-      scene.add
-        .particles(0, 0, 'pixel', {
-          x: { min: w.x, max: w.x + w.w },
-          y: bottom,
-          speedY: { min: -60, max: -25 },
-          // vida da bolha = tempo até a superfície (que muda)
-          lifespan: { onEmit: () => (Math.max(0, body.bottom - body.area.y) / 40) * 1000 },
-          frequency: Math.max(60, 40000 / w.w),
-          alpha: { start: 0.6, end: 0 },
-          tint: SURFACE_COLOR,
-          scale: { min: 0.6, max: 1.2 },
-        })
-        .setDepth(WATER_DEPTH);
-      this.bodies.push(body);
-      if (w.id && !w.rise && opened.includes(w.id)) this.setSurface(body, w.to);
+    for (const area of waters) {
+      const { x, y, w, h, id, rise, to } = area;
+      const shut = !(id && !rise && opened.includes(id));
+      this.bodies.push({ area, x, w, y: shut ? y : to, bottom: y + h, rising: false });
     }
-    // Respiradouros: coluna de bolhas grandes subindo de uma fenda no chão
-    for (const v of vents) {
-      const area = { x: v.x - VENT_W / 2, y: v.y - VENT_H, w: VENT_W, h: VENT_H };
-      this.vents.push(area);
-      scene.add
-        .particles(0, 0, 'pixel', {
-          x: { min: area.x + 8, max: area.x + area.w - 8 },
-          y: v.y - 2,
-          speedY: { min: -110, max: -70 },
-          speedX: { min: -8, max: 8 },
-          lifespan: 1300,
-          frequency: 45,
-          alpha: { start: 0.9, end: 0 },
-          tint: SURFACE_COLOR,
-          scale: { min: 1.2, max: 2.4 },
-        })
-        .setDepth(WATER_DEPTH);
-    }
+    // Respiradouros: a coluna de bolhas que enche o fôlego
+    this.vents = vents.map((v) => ({ x: v.x - VENT_W / 2, y: v.y - VENT_H, w: VENT_W, h: VENT_H }));
+    this.look = new WaterLook(scene, fx, this.bodies, vents, (x, y) => !!ground.getTileAtWorldXY(x, y)?.collides, swell);
+    const onExplode = (x: number, y: number, radius: number) => this.look.splash(x, y, Math.min(1, radius / 70));
+    combat.on('explode', onExplode);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => combat.off('explode', onExplode));
     this.pips = scene.add.graphics().setDepth(WATER_DEPTH + 1);
   }
 
@@ -114,30 +90,22 @@ export class Water {
   /** Meio da superfície (para a câmera mostrar a comporta abrindo) */
   centerOf(id: string) {
     const b = this.bodies.find((b) => b.area.id === id)!;
-    return { x: b.area.x + b.area.w / 2, y: Math.min(b.area.y, b.area.to) };
+    return { x: b.x + b.w / 2, y: Math.min(b.y, b.area.to) };
   }
 
   /** Comporta: leva a superfície da água `id` ao nível novo (devagar) */
   sluice(id: string) {
     for (const b of this.bodies) {
       if (b.area.id !== id || b.area.rise) continue;
-      const from = { y: b.area.y };
-      this.scene.tweens.add({ targets: from, y: b.area.to, duration: SLUICE_MS, ease: 'Sine.inOut', onUpdate: () => this.setSurface(b, from.y) });
+      this.scene.tweens.add({ targets: b, y: b.area.to, duration: SLUICE_MS, ease: 'Sine.inOut' });
       play('sluice', this.centerOf(id));
       this.scene.cameras.main.shake(SLUICE_MS, 0.002);
     }
   }
 
-  private setSurface(b: Body, y: number) {
-    b.area.y = y;
-    b.area.h = Math.max(0, b.bottom - y);
-    b.fill.setPosition(b.area.x, y).setSize(b.area.w, b.area.h);
-    b.surface.setY(y);
-  }
-
   /** O jogador está com o corpo na água (física de nado) */
   private any(x: number, y: number) {
-    return this.bodies.some((b) => b.area.h > 0 && inside(b.area, x, y));
+    return this.bodies.some((b) => wet(b, x, y));
   }
 
   /** A cada quadro: física de nado, gatilhos de maré, maré subindo, fôlego */
@@ -158,9 +126,8 @@ export class Water {
     }
     for (const b of this.bodies) {
       if (!b.rising) continue;
-      const y = Math.max(b.area.to, b.area.y - (b.area.rise * delta) / 1000);
-      this.setSurface(b, y);
-      if (y <= b.area.to) b.rising = false;
+      b.y = Math.max(b.area.to, b.y - (b.area.rise * delta) / 1000);
+      if (b.y <= b.area.to) b.rising = false;
     }
 
     // Fôlego: a cabeça embaixo d'água gasta; fora (ou no respiradouro) enche
@@ -168,6 +135,7 @@ export class Water {
     const under = this.any(body.center.x, head);
     p.atSurface = p.inWater && !under;
     this.sound(p.inWater, under);
+    this.look.update(delta, p.atSurface ? p : null, this.movers());
     const vent = this.vents.some((v) => body.right > v.x && body.left < v.x + v.w && body.bottom > v.y && body.top < v.y + v.h);
     if (vent && this.breath < PLAYER.breathMs) {
       if (this.breath < PLAYER.breathMs * 0.9) play('vent');
@@ -188,6 +156,12 @@ export class Water {
       this.drownTimer = DROWN_TICK_MS;
     }
     this.drawPips();
+  }
+
+  /** Quem levanta água ao cruzar a superfície */
+  private *movers(): Generator<Swimmer> {
+    yield* this.combat.targets as Set<Target & Swimmer>;
+    yield* this.combat.missiles.getChildren() as Missile[];
   }
 
   /** Mergulho, saída da água e o ouvido debaixo dela */

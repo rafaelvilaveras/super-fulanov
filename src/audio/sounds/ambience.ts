@@ -92,7 +92,7 @@ export const BEDS = {
     const breath = (t: number) => 0.35 + 0.65 * Math.sin((t * Math.PI) / 2.65) ** 2;
     return mix([even(shape(bp(pink(r, d), 420, 0.5), breath), 0.3), 1], [ground(r, d, 90), 0.8], [drone(r, d, [110, 116.5], 420), 0.5]);
   }),
-  harbor: bed((r, d) => mix([sea(r, d), 1], [wind(r, d, 340, 0.4), 0.35])),
+  harbor: bed((r, d) => mix([sea(r, d), 1], [wind(r, d, 340, 0.4), 0.35], [even(rainfall(r, d), 0.1), 0.5])),
   canal: bed((r, d) => mix([shape(bp(pink(r, d), 620, 0.5), drift01(r, 1.4)), 0.7], [lapping(r, d, 1.6, 1), 0.8], [bubbles(silence(d), r, { dur: d - 0.2, count: 420, mm: [0.9, 6], g: 0.1, thin: 1, rise: 0.05 }), 1])),
   market: bed((r, d) => mix([even(lapping(r, d, 1.1, 1.3), 0.26), 1], [wind(r, d, 230, 0.4), 0.6], [ground(r, d, 90), 0.3])),
   storm: bed((r, d) => mix([wind(r, d, 380, 1), 1], [even(sea(r, d, 1), 0.26), 1], [even(rainfall(r, d), 0.1), 1])),

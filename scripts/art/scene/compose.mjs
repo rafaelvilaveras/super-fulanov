@@ -7,6 +7,7 @@ import { scaffold } from './decks.mjs';
 import { BEAT, EYE_FRAMES, eyeball, heart } from './flesh.mjs';
 import { lattice } from './ironwork.mjs';
 import { rock, slabs, weather } from './layers.mjs';
+import { seaGrowth } from './marine.mjs';
 import { glowMask, PATCHES, patchBox } from './patches.mjs';
 import { TILE } from './plan.mjs';
 import { prop } from './props.mjs';
@@ -89,9 +90,19 @@ export function paintWindow(scene, plan, win) {
     paint(R);
     canvas.paint(reveal(R, materials, tone), plane);
   };
-  layer((R) => (scene.wall(R, fields), weather(R, fields, shadow.blurred())), mats.wall, PLANE.wall, WALL_TONE);
+  layer(
+    (R) => {
+      scene.wall(R, fields);
+      weather(R, fields, shadow.blurred());
+      grow(R, look, plan, 1);
+    },
+    mats.wall,
+    PLANE.wall,
+    WALL_TONE,
+  );
   layer((R) => scene.hung(R), mats.wall, PLANE.mid);
   stamp(back, PLANE.mid);
+  grow(frame, look, plan, 2);
   canvas.paint(reveal(frame, mats.rock), PLANE.mid);
   paintRock(canvas, look, plan, fields);
   stamp(front, PLANE.ground);
@@ -100,10 +111,14 @@ export function paintWindow(scene, plan, win) {
   return canvas;
 }
 
+/** Limo, cracas e sal perto da linha d'água (`look.sea`) */
+const grow = (R, look, plan, seed, depth) => look.sea && seaGrowth(R, plan.waters, look.sea, look.seed + seed * 40, depth);
+
 function paintRock(canvas, look, plan, fields) {
   const R = new Relief(canvas.win);
   rock(R, look, fields);
   slabs(R, look, plan);
+  grow(R, look, plan, 3, (x, y) => fields.inside[y * fields.w + x] ?? 0);
   canvas.paint(reveal(R, look.mats.rock, ROCK_TONE), PLANE.ground);
 }
 

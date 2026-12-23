@@ -34,7 +34,8 @@ export function drownedSea(w, h, colors, { horizon = 300, moon: [mx, my, mr] = [
       const gap = Math.exp(-(((d - mr) / 60) ** 2));
       const lining = Math.exp(-((cloud - 0.5) ** 2) / 0.0016);
       let v = 0.1 + 0.2 * smooth(0, horizon, y) + (cloud - 0.5) * 0.4 + lining * (0.05 + 0.34 * Math.exp(-d / 110)) + gap * 0.16;
-      if (d < mr && cloud < 0.56) v = 0.92 - smooth(0.42, 0.56, cloud) * 0.4 - smooth(0.5, 0.7, fbm(x, y, 14, 5)) * 0.12;
+      // Lua: borda mais escura, mares em manchas e nuvem que passa na frente
+      if (d < mr && cloud < 0.6) v = 0.95 - 0.16 * (d / mr) ** 4 - smooth(0.48, 0.62, fbm(x, y, mr * 0.62, 5)) * 0.22 - smooth(0.4, 0.6, cloud) * 0.5;
       heat = d < mr ? 1 : gap * 0.5;
       // Chuva ao longe: véus inclinados
       v += smooth(0.55, 0.75, fbm(x + y * 0.4, 7, 70, 21)) * 0.07 * smooth(horizon - 170, horizon, y);

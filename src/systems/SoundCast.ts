@@ -56,7 +56,7 @@ export function sceneSounds(act: number, monsters: string[], air: Air): string[]
     'item', 'shatter', 'spikes', 'ward', `pad.${suffix}`, 'collapse', 'dry', 'heartbeat', 'ui',
     'save', 'gate', 'lever', 'rune', 'key', 'locked', 'secret', 'toll',
     ...(act === 2 ? ['choke', 'gasp', 'vent', 'sluice', 'quake', 'blast.gold'] : []),
-    ...air.omens.map((omen) => `omen.${omen}`),
+    ...[...air.omens, ...(air.storm ? ['thunder'] : [])].map((omen) => `omen.${omen}`),
   ];
 }
 

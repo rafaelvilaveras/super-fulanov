@@ -12,13 +12,16 @@ import { masonry } from './relief.mjs';
 /** Vista do jogo: altura, e quanto o piso fica abaixo do topo dela */
 const VIEW = { w: 640, h: 360, floor: 248 };
 /** Espaço livre em volta do que o jogador precisa enxergar (px para cada lado) */
-const CLEARANCE = { save: 62, weapon: 34, powerup: 28, item: 20, key: 40, lever: 34, gate: 40, exit: 44, jumppad: 40, spawn: 26, vent: 24 };
+const CLEARANCE = { save: 62, weapon: 34, powerup: 28, item: 20, key: 40, lever: 34, gate: 40, exit: 44, jumppad: 40, spawn: 26, vent: 40 };
 /** Distância mínima entre tochas do mesmo salão */
 const TORCH_GAP = 270;
 
 export class Stage {
-  /** `tombs`: blocos sólidos desenhados como objeto; `far` e `mid`: (largura, altura) => paisagem */
-  constructor(room, look, kit, { chunks = [6, 2], tombs = [], far, mid } = {}) {
+  /**
+   * `tombs`: blocos sólidos desenhados como objeto; `far` e `mid`: (largura, altura) => paisagem; `deep`: a de baixo
+   * d'água, presa à superfície
+   */
+  constructor(room, look, kit, { chunks = [6, 2], tombs = [], far, mid, deep } = {}) {
     Object.assign(this, { room, look, kit, chunks, tombs });
     this.plan = new Plan(room, { tombs });
     this.painters = [];
@@ -30,6 +33,7 @@ export class Stage {
     const layer = (draw, speed) => () => draw(Math.ceil((w - VIEW.w) * speed + VIEW.w), Math.ceil((h - VIEW.h) * speed + VIEW.h));
     this.far = layer(far, 0.25);
     this.mid = layer(mid, 0.5);
+    if (deep) this.deep = () => deep(Math.ceil((w - VIEW.w) * 0.3 + VIEW.w), Math.max(...this.plan.waters.map((p) => p.bottom - p.high)));
     this.busy = this.plan.objects.flatMap((o) => {
       const reach = o.name === 'start' || o.type !== 'spawn' ? CLEARANCE[o.type] : 0;
       if (!reach) return [];
@@ -38,6 +42,10 @@ export class Stage {
     for (const { x, y } of this.plan.objects.filter((o) => o.type === 'save')) {
       this.back.push(['altar', [], x, y]);
       this.lights.push([x, y - 52, 175, 'candle', 1.1]);
+    }
+    for (const { x, y } of this.plan.objects.filter((o) => o.type === 'vent')) {
+      this.back.push(['vent', [Math.round(x / T)], x, y]);
+      this.lights.push([x, y - 14, 120, 'spore', 0.8]);
     }
   }
 
@@ -59,8 +67,9 @@ export class Stage {
     this.baseStones ??= masonry(look.seed + 18, look.baseStones);
     const where = wallVisible(fields);
     const face = { seed: look.seed, moss: (look.moss ?? 0) * 0.8, relief: look.wallRelief, where };
+    // Ao ar livre (`open`) só há parede onde uma peça a levanta
     if (look.natural) caveWall(R, 0, 0, fields.w, fields.h, face);
-    else stoneWall(R, 0, 0, fields.w, fields.h, this.wallStones, { ...face, gone: look.wallGone ?? 0.02 });
+    else if (!look.open) stoneWall(R, 0, 0, fields.w, fields.h, this.wallStones, { ...face, gone: look.wallGone ?? 0.02 });
     if (look.flesh) fleshWall(R, look.flesh, { ...face, relief: 0.9 });
     for (const { box, draw } of this.painters) if (R.touches(...box)) draw(R, where);
   };
@@ -175,13 +184,14 @@ export class Stage {
   }
   /**
    * Objeto no chão da coluna `tx` (tiles, com fração), perto da linha `row`. Vai atrás (`front: false`) ou na frente dos
-   * outros; `lift` = px acima do piso (prateleira, tampo).
+   * outros; `lift` = px acima do piso (prateleira, tampo); `deck` = em cima da viga dessa coluna, em vez do piso.
    */
-  put(name, args, tx, row, { front = true, flip = false, lift = 0 } = {}) {
-    const [x, y] = [Math.round(tx * T), this.ground(tx, row) - lift];
+  put(name, args, tx, row, { front = true, flip = false, lift = 0, deck = false } = {}) {
+    const [x, y] = [Math.round(tx * T), (deck ? this.plan.standBelow(tx * T, row * T) : this.ground(tx, row)) - lift];
     this[front ? 'front' : 'back'].push([name, args, x, y, flip]);
     if (name === 'candles' || name === 'table') this.light(x, y - (name === 'table' ? 38 : 16), 90, 'candle', 0.75);
     if (name === 'candelabra') this.light(x, y - 78, 150, 'candle', 1);
+    if (name === 'dockLamp') this.light(x + (flip ? -16 : 16), y - args[0] + 12, 210, 'candle', 1.15);
     if (name === 'brazier') this.light(x, y - 36, 150, 'ember', 1);
     if (name === 'crucible') this.light(x, y - 46, 130, 'ember', 0.9);
     if (name === 'eggs') this.light(x, y - 16, 110, 'spore', 0.8);
@@ -190,6 +200,13 @@ export class Stage {
   /** Túmulo no lugar de um bloco baixo do mapa ([coluna, linha, largura], um dos `tombs`) */
   tomb([tx, ty, n], lid = 'plain', seed = tx) {
     this.front.push(['tomb', [lid, seed], (tx + n / 2) * T, ty * T]);
+    return this;
+  }
+  /** Boiando na superfície da água que passa pela coluna `tx`; `dip` = quanto afunda nela (px) */
+  afloat(name, args, tx, { front = false, flip = false, dip = 6 } = {}) {
+    const x = Math.round(tx * T);
+    const pool = this.plan.waters.find((p) => x >= p.x0 && x < p.x1);
+    this[front ? 'front' : 'back'].push([name, args, x, pool.low + dip, flip]);
     return this;
   }
   /** Pendurado do teto por corrente (a de `kit`) até a linha `row`: gaiola, lanterna, lustre */
