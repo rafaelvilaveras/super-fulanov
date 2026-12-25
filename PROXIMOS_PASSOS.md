@@ -1,10 +1,10 @@
 # Super Fulanov — próximos passos
 
-> Atualizado em 2026-12-24. Ler junto com o `CLAUDE.md` (estado do código e regras de trabalho).
+> Atualizado em 2026-12-25. Ler junto com o `CLAUDE.md` (estado do código e regras de trabalho).
 > Plano completo da fase 3: `~/.claude/plans/nome-super-fulanov-resolu-o-concurrent-micali.md` (só existe na máquina do trabalho; o essencial está aqui).
 > Regra de trabalho: **todo item visual novo ganha 3 versões numa página de comparação** (scratchpad) antes de entrar no repo, salvo quando o usuário dispensar.
 
-## LEVA DE 2026-12-24 (no site desde o mesmo dia, aguardando teste)
+## LEVA DE 2026-12-24 (no site, aguardando teste)
 
 Dez pedidos do usuário. O que cada um faz está no `CHANGELOG.md`; as escolhas dele e onde ajustar, no `CLAUDE.md`, "Estado atual".
 
@@ -18,16 +18,41 @@ Dez pedidos do usuário. O que cada um faz está no `CHANGELOG.md`; as escolhas 
 | Fase inicial em cada ato | Se quem nunca jogou entende só pelas placas; se as lições por cumprir, que agora ficam no canto de baixo da tela (pedido dele), não atrapalham a luta |
 | Dificuldades FÁCIL, DIFÍCIL e PEDRO | Se o DIFÍCIL é mesmo um passo acima do FÁCIL; se o PEDRO é difícil sem ser injusto; em que fase ou chefe se morre demais. Números em `src/data/difficulty.ts` |
 | Objetos grandes que reagem | Os quatro sinos do campanário da Catedral e o das Ruínas; volume dos 14 sons; se 30 segundos é um bom tempo |
-| Munição de 2 a 3 nos objetos | Se basta na Metralhadora, no Raio e no Plasma, que gastam depressa: 3 balas não dão meio segundo de tiro |
+| Munição nos objetos, agora por arma (v1.1.0) | Se o punhado de cada arma está na medida. FÁCIL: Metralhadora 12 a 18, Raio 20 a 30, Plasma 8 a 12, Escopeta 3 ou 4, Dupla e Trilho 2 ou 3, granadas e foguetes 1 ou 2; DIFÍCIL, 60% disso; PEDRO, 35%. Números em `HANDFUL`, `src/data/loot.ts` |
+| Carniçal justo, pedido de 2026-12-25 (v1.1.0) | Se dá para ver o golpe vir e escapar; se cada pose diz qual golpe é; se ele não ficou manso demais. Números em `ghoul`, `src/data/monsters.ts` |
+| Braço e lâminas que não se confundem (v1.1.0) | Se dá para saber a forma e a lâmina só de olhar; se o jato da Glândula não ficou forte demais; se o estrangulamento do Tentáculo não prende o jogador tempo demais; os sons novos |
 | Paredes rachadas com carga de pólvora | Se dá para entender, sem explicação, que é para atirar nos barriletes (Masmorras, duas paredes; Claustro, a laje da descida) |
 
 Ideias que ficaram de fora: a lâmina cortar o objeto ao meio; mais objetos na Fundição e na Fenda.
 
-Achados fora do pedido, inofensivos, à espera de resposta: ao sair de uma fase o console mostra "No texture found matching key" (`light-normals`, com LUZ: SIMPLES, e `cataract-Game`, na Fenda).
-
 Respondido em 2026-12-24: a versão é a **v1.0.0**, com tag; a Escopeta fica como está ("O MK1 é para ser fraco mesmo, o MK2 e 3 já são fortes o suficiente").
 
-Esperando resposta do usuário: se começa o Ato 3 (abaixo); relay do PvP (em espera a pedido dele); equilíbrio da Metralhadora no PvP; nomes novos para "Metralhadora" e "Raio".
+Esperando resposta do usuário:
+- se começa o Ato 3 (abaixo);
+- se quer a mesma revisão nos outros monstros de aviso curto: Larva (330 ms), Enguia (340), segunda espadada do Cavaleiro Caído (350) e Carcaça Alada (390). Quem joga leva uns 400 ms para reagir;
+- relay do PvP (em espera a pedido dele);
+- **Metralhadora no PvP:** todos nascem com ela, e ela mata quem acabou de nascer (125 de vida) em ~1,4 s só no corpo: ~89 de dano por segundo, com alcance de 800 px, contra 77 da Escopeta Dupla, 80 do Raio e 83 do Plasma. Sobra pouca razão para buscar outra arma. Proposta, só no PvP: 6 de dano por bala em vez de 8 (~1,8 s para matar);
+- **nomes** novos para "Metralhadora" e "Raio": sugeridos "Matraca" e "Santelmo".
+
+## CONTROLE E MOBILE (no site desde 2026-12-25, v1.1.0, aguardando teste)
+
+Pedidos: "começar a fazer a compatibilidade para controle e mobile do jogo, com mira automática para o inimigo mais próximo e controle na tela" e "a mira automática deve poder ser desativada e ter uma forma de mirar com o outro analógico". O que cada botão faz está no `CLAUDE.md`, "Controles"; o código, em `src/controls/`.
+
+Só foi provado em navegador simulado. O que conferir em aparelho de verdade:
+
+| O quê | Onde ajustar |
+| --- | --- |
+| Tamanho e lugar dos botões na mão; se o polegar tapa o que importa | `PLACE`, `STICK` e `UNIT` em `src/controls/touch.ts` |
+| Pular empurrando o analógico para cima, sem querer ou sem conseguir | `LEAP`, no mesmo arquivo |
+| Mirar arrastando o botão de atacar, com a automática ligada e desligada | `DRAG` e `PRESS_MS`, no mesmo arquivo |
+| Se a mira automática vai em quem a pessoa quer; se deixa o jogo fácil demais; no PvP, se é justa contra o mouse | `PACE`, `COST`, `NEAR` e `HAND` em `src/controls/marksman.ts` |
+| Quadros por segundo num celular comum, e se a luz simples entra na hora certa | `SLOW` em `src/controls/phone.ts` |
+| iPhone: o jogo pela Tela de Início, o som e a tela cheia | `src/controls/phone.ts` |
+| Controles PlayStation e Nintendo: os nomes e os desenhos dos botões | `PRINTED` e `FACES` em `src/controls/words.ts` |
+
+Para testar no celular uma mudança ainda não publicada: `pnpm dev --host` e o endereço da rede de casa no celular. Fora do https, o controle, o convite e a tela sempre acesa não funcionam; no site, sim.
+
+Fora do pedido, só se ele quiser: vibração do controle e do celular; mudar os botões de lugar nas opções.
 
 ## ATO 3 — a fuga (só começa com o aval do usuário)
 

@@ -3,6 +3,30 @@
 A versão fica no `package.json` e aparece no canto da tela de título e da pausa (com o commit do build).
 Cada versão publicada ganha uma tag git `vX.Y.Z`: o número do meio sobe a cada conjunto de novidades e o último a cada correção. A 1.0.0 é a campanha completa, em dois atos.
 
+## Próxima versão
+
+- **Joga-se com controle e no celular.**
+  - **Controle:** o analógico esquerdo (ou o direcional) anda, o direito mira, A pula, RT ou X ataca, LT usa o braço, B dá a investida, RB e LB trocam de arma (segurar RB abre uma roda com todas) e Start pausa. View abre o mapa; no PvP, mostra o placar. Menus, nome e código da sala também se fazem por ele. Os botões aparecem com o nome que têm no controle ligado: Xbox, PlayStation ou Nintendo.
+  - **Celular e tablet:** à esquerda, um analógico que nasce onde o dedo encosta (para cima pula, para baixo agacha); à direita, os botões de atacar, pular, trocar de arma e, no Ato 2, o braço e a investida. Arrastar o botão de atacar, ou o do braço, mira com ele. O jogo abre em tela cheia e deitado, a tela não se apaga no meio da luta e sair do jogo o põe em pausa. Dá para pôr o Super Fulanov na tela inicial, com ícone, como um aplicativo; no iPhone, é assim que ele fica em tela cheia.
+  - **Mira automática**, no controle e no celular: vai no inimigo mais perto que esteja à vista. O outro analógico, quando é usado, manda nela. Para mirar só com ele, OPÇÕES → MIRA AUTOMÁTICA (a linha aparece com um controle ligado ou no celular). Contra outros jogadores ela ajuda menos. No mouse, nada mudou.
+  - As placas que ensinam, a tela CONTROLES e os avisos mostram os botões do que a pessoa está usando, e trocam na hora em que ela troca.
+  - Em celular que não acompanha a luz completa, o jogo passa sozinho para a simples e avisa.
+- **Carniçal mais justo** (pedido de quem jogou):
+  - Encostar nele não fere mais: só os golpes ferem.
+  - Cada golpe tem a sua pose e um rosnado, meio segundo antes (era um terço): braço erguido para as garras, agachado com os braços para trás para o bote, rente ao chão para a carreira. No brilho ele trava, e daí em diante não vira nem avança mais.
+  - Um pulo na hora certa escapa das duas garras; a carreira passa por baixo de quem a pula, e o bote adivinha menos para onde a pessoa vai.
+  - Depois de cada golpe ele para e arfa por meio segundo. Não ataca mais de fora da tela.
+  - Continua atrás do jogador por onde for. No DIFÍCIL e no PEDRO o aviso é mais curto e ele pode emendar outro golpe.
+- **Braço da Abominação: quatro formas que não se confundem**, cada uma com a sua serventia, o seu desenho e os seus sons:
+  - **Garra:** a de sempre. Puxa, rasga e escala.
+  - **Tentáculo:** a de quem luta de longe. Ainda gira e arremessa os leves; agora se enrosca nos pesados e aperta até deixá-los abertos, chicoteia em linha, desfazendo os tiros no caminho (a ponta estala mais forte), e, no ar, se pendura no teto e balança.
+  - **Bocarra:** suga quem é leve e os tiros, morde quem chega e engole inteiro quem está ferido. Cheia, cospe um leque de ossos ou o golpe de quem ela engoliu: os sete golpes que eram do Poder roubado agora são dela.
+  - **Glândula** (nova, no lugar do Poder roubado, nas Cisternas): segura-se o botão e sai um jato de ácido. Quem ele encharca derrete aos poucos, sem que casca, sino ou escudo ajudem, e a lâmina entra mais fundo. No chão, o ácido vira poça.
+  - Quem tinha o Poder roubado fica com a Glândula, no mesmo nível.
+- **Lâminas: cada uma com o seu rastro e a sua voz.** Meia-lua larga de aço no Montante, riscos vermelhos nas Degoladoras, uma pincelada de pó e ferro quente no Malho (que tira pedra do chão), um risco dourado com anéis de ar furado na Partasana, uma lua fina na Ceifadeira e um arco dentado com fagulha de esmeril na Rodela. O nível também aparece: fio vermelho no Mk II, em brasa no Mk III. Dano e alcance não mudaram.
+- **Munição dos objetos quebrados na medida de cada arma.** No FÁCIL: Metralhadora 12 a 18, Raio 20 a 30, Plasma 8 a 12, Escopeta 3 ou 4, Escopeta Dupla e Trilho 2 ou 3, granadas e foguetes 1 ou 2. No DIFÍCIL vem pouco mais da metade disso; no PEDRO, um terço.
+- Corrigidos os avisos de textura que apareciam no console ao sair de uma fase.
+
 ## v1.0.0 — 2026-12-24 (a campanha completa, em dois atos)
 
 Dezesseis fases, dois chefes de três formas, três dificuldades e PvP para até quatro. As novidades desde a v0.13.0 entraram em duas partes; onde a segunda muda algo da primeira (as magias, a música, o número de fases), vale a segunda.
