@@ -83,6 +83,14 @@ const ghoul: Partial<Record<Act, Cry>> = {
     loud: -21, takes: 3,
     make: (r) => chorus(r, { dur: 0.78, pitch: [[0, 128], [0.25, 236], [0.7, 196], [1, 112]], mouth: 'rxxa', tract: 0.95, rough: 0.95, breath: 0.5, grit: 3.6, rise: 0.16 }, [[1, 1, 1], [0.5, 1.25, 0.6]]),
   },
+  // Rosnado de dentes cerrados: rompe de uma vez, para avisar logo, e sobe até o golpe sair (0,5 s)
+  windup: {
+    loud: -22.5, takes: 3,
+    make: (r) => {
+      const v = throat(r, { dur: 0.5, pitch: [[0, 104], [0.2, 92], [0.65, 122], [1, 176]], mouth: 'xrx', tract: 1.05, rough: 1, breath: 0.6, grit: 3.2, rise: 0.03, release: 0.12 });
+      return shape(v, (t) => (0.62 + 0.75 * Math.exp(-t / 0.07)) * (0.72 + 0.28 * Math.sin(t * 31 * 6.28)));
+    },
+  },
   attack: { loud: -24, takes: 3, make: (r) => mix([throat(r, { dur: 0.36, pitch: [[0, 190], [0.3, 270], [1, 150]], mouth: 'xa', tract: 0.95, rough: 0.9, breath: 0.5, grit: 3.4 }), 0.8], [swing(r, 1), 0.7, 0.04]) },
   pain: { loud: -25, takes: 3, make: (r) => mix([throat(r, { dur: 0.25, pitch: [[0, 250], [1, 150]], mouth: 'xe', tract: 0.95, rough: 0.9, breath: 0.5, grit: 3 }), 0.9], [flesh(r, 0.8), 0.5]) },
   die: {

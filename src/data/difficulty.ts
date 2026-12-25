@@ -13,7 +13,7 @@ export interface Rules {
   rest: number;
   /** A dos chefes, que é a hora de bater neles */
   bossRest: number;
-  /** O preparo dos golpes vezes isto, sem passar do mais curto que uma pessoa consegue ver (QUICKEST_MS em Enemy.ts) */
+  /** O preparo dos golpes vezes isto, sem passar do mais curto de todos (QUICKEST_MS em Enemy.ts) */
   windup: number;
   /** Emendar outro golpe: quanto do que falta para a certeza (0 a 1) */
   combo: number;

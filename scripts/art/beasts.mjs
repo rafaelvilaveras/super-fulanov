@@ -137,6 +137,37 @@ function ghoul(tipo, f = 0) {
     maoN = [7, 10];
     maoF = [11, 9];
     boca = 0.9;
+  } else if (tipo === 'mola') {
+    // Vai saltar: sentado nos calcanhares, os dois braços jogados para trás
+    pose = { x: 27, lean: 58, head: -52, front: { t: 70, k: 128, p: 0 }, back: { t: 40, k: 122, p: 20 } };
+    maoN = [-15, -5];
+    maoF = [-12, -9];
+    boca = 1;
+  } else if (tipo === 'arranca') {
+    // Vai correr: comprido e rente ao chão, uma mão apoiada na frente e a outra armada atrás
+    pose = { x: 21, lean: 76, head: -66, front: { t: 78, k: 104, p: 0 }, back: { t: -48, k: 22, p: 44 } };
+    maoN = [-11, -9];
+    maoF = [8, 13];
+    boca = 1;
+  } else if (tipo === 'garra2') {
+    // A outra mão, num passo à frente
+    pose = { x: 24, lean: 58, head: -40, front: { t: -26, k: 28, p: 20 }, back: { t: 46, k: 44, p: 0 }, twist: -16 };
+    maoN = [-4, 13];
+    maoF = [16, 3];
+    boca = 1;
+  } else if (tipo === 'derrapa') {
+    // Freia com os pés na frente, uma mão arrastada no chão atrás
+    pose = { x: 21, lean: 6, head: -8, front: { t: 62, k: 26, p: -14 }, back: { t: 30, k: 86, p: 14 } };
+    maoN = [-9, 14];
+    maoF = [12, -5];
+    boca = 0.8;
+  } else if (tipo === 'cansado') {
+    // Dobrado, de cabeça baixa e braços pendurados, arfando
+    const r = f;
+    pose = { x: 22, lean: 74 - r * 9, head: 22 - r * 16, front: { t: 34, k: 48 - r * 4, p: 0 }, back: { t: 2, k: 46 - r * 4, p: 0 } };
+    maoN = [2, 17];
+    maoF = [5, 16.5];
+    boca = 0.7 + r * 0.3;
   } else if (tipo === 'golpe') {
     const g = f;
     pose = { x: 24, lean: 38 + g * 14, head: -28, front: { t: 36, k: 40, p: 0 }, back: { t: -20, k: 26, p: 14 } };
@@ -665,6 +696,12 @@ export const BEASTS = {
       () => ghoul('golpe', 0),
       () => ghoul('golpe', 1),
       () => ghoul('agacha'),
+      () => ghoul('mola'),
+      () => ghoul('arranca'),
+      () => ghoul('garra2'),
+      () => ghoul('derrapa'),
+      () => ghoul('cansado', 0),
+      () => ghoul('cansado', 1),
     ],
   },
   spitter: {

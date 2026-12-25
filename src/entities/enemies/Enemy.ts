@@ -48,7 +48,7 @@ const TREADS: Partial<Record<MonsterKind, [stride: number, sound: string]>> = {
 };
 /** O brilho de um golpe de perto aparece este tempo antes dele (ms): a hora de aparar */
 export const TELL_MS = 300;
-/** Nenhum preparo encurta além disto (ms): o tempo de uma pessoa ver e reagir */
+/** Nenhum preparo encurta além disto (ms), em nível nenhum: menos que isto, nem quem já espera o golpe escapa */
 const QUICKEST_MS = 320;
 /** Aparado, fica aberto por este tempo (ms) */
 const PARRIED_MS = 1700;

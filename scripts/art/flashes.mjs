@@ -65,6 +65,9 @@ const swipe = ({ r, thick, from, to }) => (u, v, f) => {
   return (1 - inward) ** 1.4 * [2, 1.3, 0.8, 0.5][f] * (0.3 + 0.7 * t) * lines * (1 + torn);
 };
 
+/** Rastro de garras: três riscos finos, um por dentro do outro */
+const claws = ({ r, thick, gap, from, to }) => (u, v, f) => max(...[0, 1, 2].map((i) => swipe({ r: r - i * gap, thick, from: from + i * 9, to: to - i * 6 })(u, v, f)));
+
 /** Clarões: `heats` = cores em que cada um sai */
 const MUZZLES = {
   bullet: { size: 46, frames: 3, heats: ['fire', 'arc'], field: bullet },
@@ -83,6 +86,8 @@ const SWIPES = {
   // Espadão do Cavaleiro da Abominação e pinça da Carapaça (FormBoss); espada do Cavaleiro Caído
   great: { size: 232, r: 112, thick: 34, from: -118, to: 30, heats: ['fire', 'tide'] },
   blade: { size: 116, r: 55, thick: 15, from: -112, to: 34, heats: ['steel'] },
+  // Garras do Carniçal
+  claws: { size: 100, r: 47, thick: 6.5, gap: 9, from: -104, to: 38, heats: ['steel'], field: claws },
 };
 
 export const FLASHES = Object.fromEntries([
@@ -92,7 +97,7 @@ export const FLASHES = Object.fromEntries([
   ...Object.entries(HITS).flatMap(([name, { size, frames, r, rays, heats }]) =>
     heats.map((heat) => [`${name}-${heat}`, { turns: 'still', frames, fps: 24, draw: (_, f) => energy(size, 0, HEAT[heat], (_u, _v, x, y) => hit(x, y, f, rays, r)) }]),
   ),
-  ...Object.entries(SWIPES).flatMap(([name, { size, heats, ...arc }]) =>
-    heats.map((heat) => [`swipe-${name}-${heat}`, { turns: 'side', frames: 4, fps: 20, draw: (_, f) => energy(size, 0, HEAT[heat], (u, v) => swipe(arc)(u, v, f)) }]),
+  ...Object.entries(SWIPES).flatMap(([name, { size, heats, field = swipe, ...arc }]) =>
+    heats.map((heat) => [`swipe-${name}-${heat}`, { turns: 'side', frames: 4, fps: 20, draw: (_, f) => energy(size, 0, HEAT[heat], (u, v) => field(arc)(u, v, f)) }]),
   ),
 ]);

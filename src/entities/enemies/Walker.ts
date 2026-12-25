@@ -275,7 +275,7 @@ export abstract class Walker extends Hunter {
   }
 
   /** Não dá para seguir em frente: parede, beirada, lugar seguro ou espinhos */
-  private get barred() {
+  protected get barred() {
     if (this.hitWall || this.edgeAhead || this.wardAhead) return true;
     const { nav } = this.ctx.pack;
     const ahead = nav.under(this.instinct.build, this.x + this.dir * (this.body.width / 2 + 10), this.y, 1);

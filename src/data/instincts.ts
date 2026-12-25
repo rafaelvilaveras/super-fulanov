@@ -38,7 +38,7 @@ const SHOOTER = { ...HUNTER, startle: [420, 700] } as const;
 /** Só quem caça: a Enguia e a Craca esperam no lugar */
 export const INSTINCTS = {
   larva: { ...HUNTER, build: BUILDS.grub, sight: 290, hears: 260, track: 2800, leash: 720 },
-  ghoul: { ...HUNTER, build: BUILDS.beast, sight: 450, high: 220, hears: 440, startle: [80, 160], track: 6000, leash: 1500 },
+  ghoul: { ...HUNTER, build: BUILDS.beast, sight: 450, high: 220, hears: 440, startle: [260, 420], track: 6000, leash: 1500 },
   spitter: { ...SHOOTER, build: BUILDS.toad, sight: 460, high: 250, leash: 600 },
   carcass: { ...HUNTER, build: BUILDS.grub, sight: 360, high: 280, leash: 950 },
   brute: { ...HUNTER, build: BUILDS.giant, sight: 400, high: 190, startle: [220, 340], track: 4600, leash: 1000 },

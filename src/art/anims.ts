@@ -116,6 +116,11 @@ export function createAnims(scene: Phaser.Scene) {
   M('ghoul', 'rear', [13], 1, 0);
   M('ghoul', 'claw', [14], 1, 0);
   M('ghoul', 'crouch', [15], 1, 0);
+  M('ghoul', 'coil', [16], 1, 0);
+  M('ghoul', 'set', [17], 1, 0);
+  M('ghoul', 'claw2', [18], 1, 0);
+  M('ghoul', 'skid', [19], 1, 0);
+  M('ghoul', 'pant', [20, 21], 5);
   M('spitter', 'walk', seq(0, 5), 7);
   M('spitter', 'swell', [6], 1, 0);
   M('spitter', 'spit', [7], 1, 0);

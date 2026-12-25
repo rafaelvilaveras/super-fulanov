@@ -2,9 +2,9 @@ import type { WeaponDef, WeaponId } from './weapons';
 
 // Bestiário: números dos monstros (px, px/s, ms) e os ataques à distância deles. O que percebem e como andam: data/instincts.ts.
 // Vida na escala do jogador (100). speed = passeando; rush = caçando; reach = alcance do golpe (até o meio do corpo do
-// jogador); *Up = preparo de cada golpe (nunca menos de 320 ms: o tempo de uma pessoa ver e reagir); rest = folga entre um
-// ataque e outro (de, até): a hora do jogador. Quem ataca de longe tem a vantagem da distância e descansa uns 2 a 4 s; quem
-// luta de perto, 1 a 2 s, sem largar do jogador. color = estilhaços; blood = sangue.
+// jogador); *Up = preparo de cada golpe (quem joga leva uns 400 ms para reagir ao que vê, e um pulo ainda leva 100 para tirá-lo
+// do alcance); rest = folga entre um ataque e outro (de, até): a hora do jogador. Quem ataca de longe tem a vantagem da
+// distância e descansa uns 2 a 4 s; quem luta de perto, 1 a 2 s, sem largar do jogador. color = estilhaços; blood = sangue.
 
 export const MONSTERS = {
   /** Rasteja atrás do jogador e dá botes, às vezes dois seguidos (again: a chance de emendar) */
@@ -12,11 +12,12 @@ export const MONSTERS = {
     name: 'Larva Pútrida', hp: 50, damage: 15, speed: 50, rush: 122, lunge: 430, lungeRange: 185, lungeUp: 330, again: 0.3, rest: [1200, 2000],
     body: [34, 18], color: 0xc9b38a, blood: 0xb8b060,
   },
-  /** Galopa atrás do jogador por onde for; bote por cima, carreira rente ao chão, garras em sequência (cada uma avança a
-   *  `stride`) e salto por cima dele (vault). Nunca recua */
+  /** Galopa atrás do jogador por onde for; bote por cima, carreira rente ao chão (pega a `graze` px do meio dele), duas garras
+   *  (cada uma avança a `stride`) e salto por cima dele (vault). Só os golpes ferem, não encostar nele; depois de cada um, arfa
+   *  parado (pant). Nunca recua */
   ghoul: {
-    name: 'Carniçal', hp: 90, damage: 20, speed: 205, reach: 44, clawUp: 330, stride: 240, leap: 560, leapRange: 330, leapUp: 340, dash: 400, dashRange: 250, vault: 250,
-    rest: [1100, 1700], body: [22, 40], color: 0x6f8a6a, blood: 0x5a1a10,
+    name: 'Carniçal', hp: 90, damage: 20, speed: 182, reach: 44, clawUp: 560, stride: 200, leap: 560, leapRange: 300, leapUp: 520, dash: 400, dashRange: 250, dashUp: 520, graze: 26,
+    vault: 250, pant: [460, 620], rest: [1200, 1800], body: [22, 40], color: 0x6f8a6a, blood: 0x5a1a10,
   },
   /** Prevê o jogador (enemies/Habits.ts), enche a garganta e segura a cuspida por até `hold` ms, até a hora em que ele não
    *  escapa; muda de lugar a cada uma */
