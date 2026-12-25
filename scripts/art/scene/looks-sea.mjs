@@ -137,6 +137,89 @@ export const HARBOR = {
   },
 };
 
+/** Ressaca: praia e falésias de giz no fim da tarde, com a tempestade chegando; ouro baixo do lado do mar, cinza frio do outro */
+const shoreProps = {
+  ...harborProps,
+  giz: mat(0x8f8b78, { shadow: 0x262a30, light: 0xe6dcb8 }),
+  gizEscuro: mat(0x6d6e62, { shadow: 0x1e2429 }),
+  marga: mat(0x4a4e4a, { shadow: 0x171c20 }),
+  silex: mat(0x34383f, { spec: 0.5, gloss: 16, shadow: 0x0e1116 }),
+  fossil: mat(0xa89a78, { shadow: 0x2c2a2c }),
+  junta: mat(0x23282a),
+  areia: mat(0xa08c66, { shadow: 0x322c30, light: 0xf0dcae }),
+  areiaMolhada: mat(0x6c5f4a, { shadow: 0x211f24 }),
+  pedraClara: mat(0x86867a),
+  musgo: mat(0x6a6c3a, { shadow: 0x20261c, light: 0xb8b468 }),
+  terra: mat(0x4e4638),
+  terraEscura: mat(0x37322b),
+  casca: mat(0x4a443c),
+  madeiraLavada: mat(0x8c8472, { shadow: 0x2a282c }),
+  estrela: mat(0x8e5440, { shadow: 0x2c1820 }),
+  vidroGarrafa: mat(0x3a6a52, { spec: 0.8, gloss: 20, shadow: 0x0c2422, light: 0xd8ffe0 }),
+  pano: mat(0x5c2430, { shadow: 0x1c0c16 }),
+  panoGasto: mat(0x3c2430, { shadow: 0x140a14 }),
+  carne: mat(0x6e2a34, { spec: 0.4, gloss: 12, shadow: 0x220a16 }),
+  gengiva: mat(0x9a4048, { spec: 0.5, gloss: 14, shadow: 0x2a0a18 }),
+  ossada: mat(0x8a8470, { shadow: 0x26262c }),
+};
+export const SHORE = {
+  ...HARBOR,
+  seed: 97,
+  open: true,
+  sea: { growth: 0.4 },
+  moss: 0.1,
+  turf: 0.8,
+  mats: {
+    props: shoreProps,
+    wall: {
+      ...HARBOR.mats.wall,
+      giz: back(0x67675c, 0.85),
+      gizEscuro: back(0x4c5049, 0.85),
+      marga: back(0x343a39, 0.85),
+      silex: back(0x272b31, 0.9),
+      fossil: back(0x7a7260, 0.9),
+      junta: mat(0x1c2124, { gain: 0.6, span: 0.7 }),
+      areia: back(0x7a6c52, 0.9),
+      areiaMolhada: back(0x534a3c, 0.9),
+      ossada: back(0x716d60, 0.95),
+      pano: mat(0x6a2832, { gain: 0.95, shadow: 0x200c16 }),
+      panoGasto: mat(0x4a3036, { gain: 0.95, shadow: 0x181018 }),
+      carne: mat(0x5a2630, { gain: 0.9, span: 0.9, shadow: 0x1a0812 }),
+      carneEscura: mat(0x30141d, { gain: 0.8, span: 0.8, shadow: 0x10060c }),
+      tendao: mat(0x80504a, { gain: 0.9, span: 0.9, shadow: 0x240e18 }),
+      gengiva: mat(0x74343c, { gain: 0.9, span: 0.9, shadow: 0x220a16 }),
+      musgo: mat(0x505430, { gain: 0.9 }),
+      casca: mat(0x3e3a34),
+    },
+    rock: shoreProps,
+  },
+  /** Do azul de chuva ao marfim esverdeado e, na segunda rampa, a última brasa do sol (vistas/shore.mjs) */
+  far: [
+    [0x070c12, 0x15242c, 0x36525a, 0x7c9a92, 0xd8dcc0],
+    [0x120f16, 0x3c2c34, 0x9a6040, 0xe8b468, 0xfff4cc],
+  ],
+  mid: [0x05090d, 0x14212a, 0x40565a, 0x9aa79a, 0xdfe2cc],
+  front: { ...FRONT, giz: 0x2a2c2a, areia: 0x2c2820 },
+  light: {
+    ...HARBOR.light,
+    /** `moon` = a claridade fria do temporal; `sun` = o resto de sol, rasante, que vem do mar; `heart` = o que ainda pulsa na carne */
+    tints: { ...FIRE, candle: [1.2, 0.78, 0.4], glass: [0.62, 0.86, 0.86], moon: [0.6, 0.76, 0.84], sun: [1.3, 0.82, 0.44], heart: [1.3, 0.3, 0.24] },
+    ambient: [
+      [0.44, 0.52, 0.58],
+      [0.54, 0.62, 0.68],
+      [0.63, 0.7, 0.75],
+    ],
+    far: [1, 1.02, 1.04],
+    grade: [1.01, 1, 1],
+    vignette: 0.44,
+    wet: 0.36,
+    shaft: [0.66, 0.84, 0.84],
+    sunShaft: [1.1, 0.74, 0.42],
+    fog: [0.46, 0.54, 0.56, 0.24],
+    dust: [0.7, 0.66, 0.5],
+  },
+};
+
 /** Canais: esgotos e a grande eclusa debaixo da cidade; tijolo cor de oliva encharcado, água turquesa, lampiões de óleo */
 const canalProps = {
   ...SEA,

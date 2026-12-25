@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Heat } from '../art/heat';
-import { weaponAct, type WeaponId } from '../data/weapons';
+import type { GunId, WeaponId } from '../data/weapons';
 import { duckMusic, hold, play } from '../systems/Audio';
 import { explode } from '../systems/Blasts';
 import { Decals } from '../systems/Decals';
@@ -18,9 +18,9 @@ const { FloatBetween: between, Between: int } = Phaser.Math;
  */
 export type Visual =
   /** Disparo: som da arma + clarão na boca do cano */
-  | { k: 'shot'; w: WeaponId; x: number; y: number; dx: number; dy: number; /** nível de upgrade */ lv?: number; /** sem clarão (chicote) */ nf?: 1 }
-  /** `lv`: nível de upgrade da arma; `hit`: bateu em algo duro, disto (faísca e som quando chega); `m`: tiro de monstro (nunca é magia) */
-  | { k: 'tracer'; w: WeaponId; x1: number; y1: number; x2: number; y2: number; lv?: number; hit?: Matter; m?: 1 }
+  | { k: 'shot'; w: GunId; x: number; y: number; dx: number; dy: number; /** nível de upgrade */ lv?: number }
+  /** `lv`: nível de upgrade da arma; `hit`: bateu em algo duro, disto (faísca e som quando chega) */
+  | { k: 'tracer'; w: WeaponId; x1: number; y1: number; x2: number; y2: number; lv?: number; hit?: Matter }
   | { k: 'beam'; x1: number; y1: number; x2: number; y2: number; lv?: number }
   /** Faísca (tiro na parede, lâmina); `dx, dy` = rumo do tiro; `h` = cor; `snd` = onde bateu, para o som */
   | { k: 'spark'; x: number; y: number; dx?: number; dy?: number; h?: Heat; snd?: Matter }
@@ -38,9 +38,9 @@ export type Visual =
 
 /** Feixes ao mesmo tempo (cada um com o seu som) são o mesmo se a boca do cano andou menos que isto (px) */
 const SAME_BEAM = 120;
-/** Clarão de cada arma do Ato 1 */
-const MUZZLE: Record<WeaponId, 'bullet' | 'shell' | 'launch' | 'arc'> = {
-  pistol: 'bullet', mg: 'bullet', saw: 'bullet', shotgun: 'shell', dshotgun: 'shell', grenade: 'launch', rocket: 'launch', plasma: 'launch', rail: 'launch',
+/** Clarão de cada arma */
+const MUZZLE: Record<GunId, 'bullet' | 'shell' | 'launch' | 'arc'> = {
+  pistol: 'bullet', mg: 'bullet', shotgun: 'shell', dshotgun: 'shell', grenade: 'launch', rocket: 'launch', plasma: 'launch', rail: 'launch',
   disintegrator: 'launch', lightning: 'arc',
 };
 /** Armas de energia desde o Mk I; as de pólvora passam para o ciano com o upgrade */
@@ -49,19 +49,8 @@ const ENERGY: WeaponId[] = ['plasma', 'rail', 'disintegrator', 'lightning'];
 const CASINGS: Partial<Record<WeaponId, [sound: string, delay: number]>> = {
   pistol: ['case.brass', 0.42], mg: ['case.brass', 0.42], shotgun: ['case.shell', 0.6], dshotgun: ['case.shell', 0.7],
 };
-/** Cor de cada magia do Ato 2, por nível */
-const MAGIC_HEAT: Partial<Record<WeaponId, [Heat, Heat, Heat]>> = {
-  mg: ['tide', 'tide', 'coral'],
-  grenade: ['tide', 'tide', 'acid'],
-  rocket: ['hex', 'hex', 'hex'],
-  plasma: ['tide', 'tide', 'gold'],
-  lightning: ['tide', 'tide', 'hex'],
-};
-/** Desenho que voa no lugar do traço, nas magias instantâneas do Ato 2 (scripts/art/tideShots.mjs) */
-const MAGIC_SHOT: Partial<Record<WeaponId, string>> = { mg: 'needle', shotgun: 'shard', dshotgun: 'hail', rail: 'harpoon' };
-/** Cor dos efeitos de uma arma do Ato 1 no nível `lv` */
+/** Cor dos efeitos de uma arma no nível `lv` */
 const gunHeat = (w: WeaponId, lv = 0): Heat => (ENERGY.includes(w) || lv ? 'arc' : 'fire');
-const magicHeat = (w: WeaponId, lv = 0): Heat => MAGIC_HEAT[w]?.[lv] ?? 'tide';
 /** Tamanho do som de uma explosão pelo raio */
 const blastSize = (r: number) => (r < 50 ? 0 : r < 130 ? 1 : 2);
 
@@ -101,10 +90,7 @@ export class VisualRenderer {
         break;
       case 'tracer': {
         const lv = v.lv ?? 0;
-        // Magias instantâneas do Ato 2: o desenho voa do cano ao alvo
-        const magic = weaponAct() === 2 && !v.m ? MAGIC_SHOT[v.w] : undefined;
-        if (magic) this.magicShot(magic, magicHeat(v.w, lv), lv, v.x1, v.y1, v.x2, v.y2, v.hit);
-        else if (v.w === 'rail') this.rail(v.x1, v.y1, v.x2, v.y2, lv);
+        if (v.w === 'rail') this.rail(v.x1, v.y1, v.x2, v.y2, lv);
         else this.streak(v.x1, v.y1, v.x2, v.y2, v.w === 'shotgun' || v.w === 'dshotgun', lv, v.hit);
         break;
       }
@@ -154,66 +140,17 @@ export class VisualRenderer {
   /** Som, clarão na boca do cano e cápsula */
   private shot(v: Extract<Visual, { k: 'shot' }>, tip?: () => { x: number; y: number }) {
     const lv = v.lv ?? 0;
-    const tide = weaponAct() === 2 && !!tip;
-    play(`${tide ? 'magic' : 'gun'}.${v.w}.${lv}`, v);
-    if (v.nf) return;
-    const heat = tide ? magicHeat(v.w, lv) : gunHeat(v.w, lv);
+    play(`gun.${v.w}.${lv}`, v);
+    const heat = gunHeat(v.w, lv);
     const angle = Math.atan2(v.dy, v.dx);
-    this.fx.play(`${tide ? 'splash' : MUZZLE[v.w]}-${heat}`, v.x, v.y, { angle, depth: SHOT_DEPTH + 0.2, follow: tip });
+    this.fx.play(`${MUZZLE[v.w]}-${heat}`, v.x, v.y, { angle, depth: SHOT_DEPTH + 0.2, follow: tip });
     this.fx.sparks(v.x, v.y, heat, 3, { angle, spread: 0.55, speed: [110, 300], life: [70, 180], gravity: 160 });
-    const casing = tide ? undefined : CASINGS[v.w];
+    const casing = CASINGS[v.w];
     if (casing) {
       this.fx.casing(v.x - v.dx * 22, v.y - v.dy * 22 - 2, v.dx);
       play(casing[0], v, { delay: casing[1] + between(0, 0.12) });
     }
     this.flash(v.x, v.y, 60, 90, heat);
-  }
-
-  /** Agulha/lasca/granizo/arpão voando rápido até o ponto atingido (o arpão puxa uma corrente de água) */
-  private magicShot(key: string, heat: Heat, level: number, x1: number, y1: number, x2: number, y2: number, hit?: Matter) {
-    const { dist, ux, uy, at } = ray(x1, y1, x2, y2);
-    if (dist < 1) return;
-    const { fx } = this;
-    const harpoon = key === 'harpoon';
-    let head = 0;
-    let dripAt = int(10, 30);
-    if (harpoon) {
-      // Corrente: elos de luz que ficam um instante e se soltam
-      const life = (dist / 2400) * 1000 + 260;
-      fx.pixels.paint('glow', life, (pen, _k, ms) => {
-        const loose = Math.max(0, ms - (life - 260)) / 260;
-        for (let d = 0; d < head; d++) {
-          const link = d % 7;
-          const off = Math.sin(d * 0.09 + ms * 0.02) * loose * 5;
-          const [x, y] = at(d, off);
-          if (link < 4) pen.dot(x, y, (0.72 - loose * 0.6) * (link === 1 ? 1.25 : 1), 'tide');
-          else if (link === 5) {
-            for (const s of [-1, 1]) pen.dot(...at(d, off + s), 0.4 - loose * 0.36, 'tide');
-          }
-        }
-      });
-    }
-    fx.fly(
-      `${key}${level ? `-mk${level + 1}` : ''}`,
-      x1, y1, x2, y2,
-      harpoon ? 2400 : 1700, // px/s
-      () => {
-        head = dist;
-        fx.spark(x2, y2, heat, ux, uy);
-        if (hit) play(`hit.${hit === 'stone' && key !== 'needle' ? (harpoon ? 'metal' : 'shell') : hit}`, { x: x2, y: y2 });
-        for (let i = 0; i < 2 + level * 2; i++) fx.pixels.mote({ kind: 'bubble', heat, x: x2, y: y2, vx: between(-50, 50) - ux * 40, vy: between(-60, 20) - uy * 40, drag: 3, gravity: -60, size: between(1, 2), life: between(260, 620) });
-        if (harpoon) fx.play('bighit-tide', x2, y2, { depth: SHOT_DEPTH + 0.3 });
-        if (level === 2) this.flash(x2, y2, harpoon ? 80 : 40, 120, heat);
-      },
-      (x, y) => {
-        head = Math.hypot(x - x1, y - y1);
-        while (dripAt < head) {
-          const [px, py] = at(dripAt, between(-2, 2));
-          fx.pixels.mote({ kind: 'mote', heat, force: 0.7, x: px, y: py, vx: ux * 30, vy: uy * 30 + between(-10, 24), life: between(140, 340) });
-          dripAt += int(16, 34) - level * 5;
-        }
-      },
-    );
   }
 
   /**
@@ -303,24 +240,17 @@ export class VisualRenderer {
   private beam(x1: number, y1: number, x2: number, y2: number, level = 0) {
     const { dist, ux, uy, at } = ray(x1, y1, x2, y2);
     const now = this.scene.time.now;
-    // Enguia (Ato 2): jato elétrico d'água no lugar dos fios do Raio
-    const tide = weaponAct() === 2;
-    const heat: Heat = tide ? magicHeat('lightning', level) : 'arc';
-    if (dist >= 1) {
-      if (tide) this.waterJet(x1, y1, x2, y2, level);
-      else this.lightning(x1, y1, x2, y2, level);
-    }
+    if (dist >= 1) this.lightning(x1, y1, x2, y2, level);
     if (now - this.lastBeamFlash > 90 || now < this.lastBeamFlash) {
       this.lastBeamFlash = now;
-      this.fx.play(tide ? `splash-${heat}` : 'arc-arc', x1, y1, { angle: Math.atan2(uy, ux), depth: SHOT_DEPTH + 0.2 });
-      this.fx.play(`hit-${heat}`, x2, y2, { depth: SHOT_DEPTH + 0.2 });
-      this.fx.sparks(x2, y2, heat, 3 + level, { angle: Math.atan2(-uy, -ux), spread: 1.3, speed: [80, 260] });
+      this.fx.play('arc-arc', x1, y1, { angle: Math.atan2(uy, ux), depth: SHOT_DEPTH + 0.2 });
+      this.fx.play('hit-arc', x2, y2, { depth: SHOT_DEPTH + 0.2 });
+      this.fx.sparks(x2, y2, 'arc', 3 + level, { angle: Math.atan2(-uy, -ux), spread: 1.3, speed: [80, 260] });
     }
-    this.flash(x1, y1, 50, 60, heat);
+    this.flash(x1, y1, 50, 60, 'arc');
     // Luz ao longo do feixe (cada tique renova)
-    for (let d = 0; d <= dist; d += 110) this.flash(...at(d), 50, 90, heat);
-    const voice = tide ? 'eel' : 'arc';
-    hold(`beam${this.beamAt(x1, y1, now)}`, `${voice}.loop.${level}`, { x: x1, y: y1 }, { keep: 260, start: `${voice}.start.${level}`, end: `${voice}.end` });
+    for (let d = 0; d <= dist; d += 110) this.flash(...at(d), 50, 90, 'arc');
+    hold(`beam${this.beamAt(x1, y1, now)}`, `arc.loop.${level}`, { x: x1, y: y1 }, { keep: 260, start: `arc.start.${level}`, end: 'arc.end' });
   }
 
   /** Número do feixe que sai deste ponto: o de há pouco, se estava por perto, ou um novo */
@@ -331,52 +261,6 @@ export class VisualRenderer {
     if (i < 0) i = this.beams.length;
     this.beams[i] = { x, y, at: now };
     return i;
-  }
-
-  /**
-   * Feixe da Enguia (versão V3 "Jato elétrico d'água", escolha do usuário entre 3): água em espiral dupla que
-   * abre a partir da mão, o raio correndo dentro e bolhas soltas; Mk II mais grosso e claro;
-   * Mk III com a espiral violeta e descargas saltando.
-   */
-  private waterJet(x1: number, y1: number, x2: number, y2: number, level: number) {
-    const { dist, at } = ray(x1, y1, x2, y2);
-    const { pixels } = this.fx;
-    const amp = 4.5 + level * 1.6;
-    pixels.paint('glow', 62, (pen) => {
-      const t = this.scene.time.now / 1000;
-      const strand = (d: number, side: number) => Math.sin(d * 0.2 - t * 20) * Math.min(1, (d / dist) * 4) * amp * side;
-      pen.band(x1, y1, x2, y2, amp + 3, (d, off) => {
-        // Água em veios que correm: cheia na borda, rala no meio, com a borda ondulando
-        const edge = Math.min(1, (d / dist) * 4) * amp + 1.5 + Math.sin(d * 0.16 - t * 34 + (off > 0 ? 2 : 0)) * 0.9;
-        const q = Math.abs(off) / edge;
-        if (q > 1) return 0;
-        const vein = Math.sin(d * 0.11 - t * 46 + off * 0.9) + 0.6 * Math.sin(d * 0.27 - t * 70 - off * 1.4);
-        return q > 0.82 ? 0.42 : vein > 0.75 ? 0.3 : vein > -0.2 ? 0.15 + 0.03 * level : 0;
-      }, 'tide');
-      for (const side of [-1, 1]) {
-        const heat: Heat = level === 2 && side > 0 ? 'hex' : 'tide';
-        let last = at(0);
-        for (let d = 2; d <= dist; d += 2) {
-          const p = at(d, strand(d, side));
-          pen.line(...last, ...p, side > 0 ? 0.6 : 0.78, heat);
-          if (level) pen.line(last[0], last[1] + 1, p[0], p[1] + 1, 0.42, heat);
-          last = p;
-        }
-      }
-      // Raio correndo dentro do jato
-      let last = at(0);
-      for (let d = 6; d < dist; d += 6) {
-        const p = at(d, between(-2 - level, 2 + level));
-        pen.line(...last, ...p, 1, 'tide');
-        last = p;
-      }
-      pen.line(...last, x2, y2, 1, 'tide');
-    });
-    for (let i = 0; i < 1 + level; i++) {
-      const [x, y] = at(Math.random() * dist, between(-amp - 5, amp + 5));
-      pixels.mote({ kind: 'bubble', heat: 'tide', x, y, vx: between(-10, 10), vy: between(-50, -14), size: between(1, 2.4), life: between(240, 560) });
-    }
-    if (level === 2) this.forks(at, dist, 'hex', 2);
   }
 
   /**

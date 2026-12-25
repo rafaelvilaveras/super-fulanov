@@ -13,6 +13,7 @@ const look = DRILL;
 const s = new Stage('training', look, stoneKit({ flutes: 0 }), {
   chunks: [3, 1],
   view: ARENA_VIEW,
+  loose: true,
   tombs: [0, 1, 2].map((i) => [30, 19 + i, 2]),
   far: (w, h) => duskAbove(w, h, look.far, { horizon: 372, sun: [800, 262, 30] }),
   mid: (w, h) => ramparts(w, h, look.mid, { seed: 3, line: 430 }),

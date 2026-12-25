@@ -1,8 +1,10 @@
 import type Phaser from 'phaser';
 import { loadScene, sceneData } from '../art/scenes';
+import type { Combat } from '../combat/Combat';
 import { TILE } from '../data/tiles';
 import { Ambience } from './Ambience';
 import { Backdrop } from './Backdrop';
+import { Clutter, type ClutterOptions } from './Clutter';
 import type { Fx } from './Fx';
 import { Leaves } from './Leaves';
 import { Lighting, type Lights } from './Lighting';
@@ -50,6 +52,13 @@ export class Place {
     const world = { tilesW: map.width, tilesH: map.height, tile: map.tileWidth, solid };
     this.pixelLight = backdrop && new PixelLight(scene, backdrop, world, darkness);
     this.lighting = this.pixelLight ?? new Lighting(scene, darkness);
+  }
+
+  /** Os objetos que quebram, nos lugares que têm; os golpes do `combat` passam a pegá-los */
+  clutter(fx: Fx, combat: Combat, opts?: ClutterOptions) {
+    const { backdrop, pixelLight } = this;
+    const objects = backdrop?.data.objects;
+    return (combat.clutter = objects ? new Clutter(this.scene, this.key, objects, backdrop!, pixelLight!, combat, fx, opts) : null);
   }
 
   /** O que o vento traz, nos lugares ao ar livre: chuva e raios, ou folhas */

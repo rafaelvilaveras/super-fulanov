@@ -18637,7 +18637,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-rocket",
+          "name": "fury",
           "point": true,
           "x": 656,
           "y": 864,
@@ -18647,7 +18647,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-rocket"
+              "value": "fury"
             }
           ]
         },
@@ -18782,7 +18782,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-plasma",
+          "name": "meat",
           "point": true,
           "x": 1264,
           "y": 1408,
@@ -18792,7 +18792,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-plasma"
+              "value": "meat"
             }
           ]
         },
@@ -18826,7 +18826,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-dshotgun",
+          "name": "fury",
           "point": true,
           "x": 1712,
           "y": 1184,
@@ -18836,7 +18836,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-dshotgun"
+              "value": "fury"
             }
           ]
         },
@@ -18845,26 +18845,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-rail",
-          "point": true,
-          "x": 1744,
-          "y": 1184,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "id",
-              "type": "string",
-              "value": "a-rail"
-            }
-          ]
-        },
-        {
-          "id": 23,
-          "rotation": 0,
-          "visible": true,
-          "type": "item",
-          "name": "a-grenade",
+          "name": "meat",
           "point": true,
           "x": 1776,
           "y": 1184,
@@ -18874,12 +18855,12 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-grenade"
+              "value": "meat"
             }
           ]
         },
         {
-          "id": 24,
+          "id": 23,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -18898,7 +18879,7 @@
           ]
         },
         {
-          "id": 25,
+          "id": 24,
           "rotation": 0,
           "visible": true,
           "type": "save",
@@ -18917,7 +18898,7 @@
           ]
         },
         {
-          "id": 26,
+          "id": 25,
           "rotation": 0,
           "visible": true,
           "type": "spawn",
@@ -18930,7 +18911,7 @@
           "properties": []
         },
         {
-          "id": 27,
+          "id": 26,
           "rotation": 0,
           "visible": true,
           "type": "gate",
@@ -18953,7 +18934,7 @@
           ]
         },
         {
-          "id": 28,
+          "id": 27,
           "rotation": 0,
           "visible": true,
           "type": "gate",
@@ -18976,7 +18957,7 @@
           ]
         },
         {
-          "id": 29,
+          "id": 28,
           "rotation": 0,
           "visible": true,
           "type": "boss",
@@ -18988,7 +18969,7 @@
           "properties": []
         },
         {
-          "id": 30,
+          "id": 29,
           "rotation": 0,
           "visible": true,
           "type": "water",
@@ -19000,7 +18981,7 @@
           "properties": []
         },
         {
-          "id": 31,
+          "id": 30,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -19019,7 +19000,7 @@
           ]
         },
         {
-          "id": 32,
+          "id": 31,
           "rotation": 0,
           "visible": true,
           "type": "water",
@@ -19031,7 +19012,7 @@
           "properties": []
         },
         {
-          "id": 33,
+          "id": 32,
           "rotation": 0,
           "visible": true,
           "type": "water",
@@ -19043,7 +19024,7 @@
           "properties": []
         },
         {
-          "id": 34,
+          "id": 33,
           "rotation": 0,
           "visible": true,
           "type": "current",
@@ -19066,7 +19047,7 @@
           ]
         },
         {
-          "id": 35,
+          "id": 34,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -19085,7 +19066,7 @@
           ]
         },
         {
-          "id": 36,
+          "id": 35,
           "rotation": 0,
           "visible": true,
           "type": "exit",
@@ -19103,7 +19084,7 @@
           ]
         },
         {
-          "id": 37,
+          "id": 36,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -19139,5 +19120,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 38
+  "nextobjectid": 37
 }

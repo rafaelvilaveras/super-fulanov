@@ -50,6 +50,8 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
   const gateCells = [];
   /** Água no nível mais alto que alcança [x, y, w, h] (tiles): para o alcance das vigas */
   const waterRects = [];
+  /** Segredos sem o pacote de munição (quando ainda não há munição para dar) */
+  const bareSecrets = new Set();
 
   const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
   const fill = (x, y, cw, ch, v) => {
@@ -181,8 +183,21 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
       point('spawn', spawn, x, y);
       return m;
     },
-    /** Área secreta: entrar nela conta um segredo encontrado */
-    secret(x, y, cw, ch) { rect('secret', 'secret', x, y, cw, ch); return m; },
+    /** Área secreta: entrar nela conta um segredo encontrado; ganha um pacote de munição (menos com `pack: false`) */
+    secret(x, y, cw, ch, { pack = true } = {}) {
+      rect('secret', 'secret', x, y, cw, ch);
+      if (!pack) bareSecrets.add(`${x},${y}`);
+      return m;
+    },
+    /**
+     * Placa: um comando mostrado no lugar em que se precisa dele (src/systems/Signs.ts). `keys` = as teclas, escritas como em
+     * src/ui/keycaps.ts; `deed` = o feito que a cumpre, em qualquer lugar da fase ou, com `here`, só depois de a placa aparecer.
+     * Quem segue sem a cumprir a leva para o canto da tela; `more` = o resto da frase, que ali faz falta ("Puxar" + "quem está longe").
+     */
+    sign(keys, verb, x, y, deed, { here = false, more = '' } = {}) {
+      point('sign', deed, x, y, [str('keys', keys), str('verb', verb), str('more', more), str('here', here ? 1 : '')]);
+      return m;
+    },
     /** Parede falsa: desenhada como parede, mas atravessável (entrada de segredo) */
     fakewall(x, y, cw, ch) { fill(x, y, cw, ch, SOLID); rect('fakewall', 'fakewall', x, y, cw, ch); return m; },
     // ---------- Ato 2 (Cidade afogada) ----------
@@ -249,6 +264,7 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
       // Pacote de munição geral em toda sala secreta: no chão livre mais perto do prêmio (sem espaço, fica sem)
       for (const s of objects.filter((o) => o.type === 'secret')) {
         const [sx, sy, sw, sh] = s.cell;
+        if (bareSecrets.has(`${sx},${sy}`)) continue;
         const inRect = (o) => o.point && o.cell[0] >= sx && o.cell[0] < sx + sw && o.cell[1] >= sy && o.cell[1] < sy + sh;
         if (objects.some((o) => inRect(o) && o.name === 'ammoPack')) continue; // build() chamado de novo
         const used = new Set(objects.filter((o) => o.point).map((o) => `${o.cell[0]},${o.cell[1]}`));

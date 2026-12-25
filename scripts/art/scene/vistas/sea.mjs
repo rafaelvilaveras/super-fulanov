@@ -3,7 +3,7 @@ import { paint } from '../distance.mjs';
 import { clamp, fbm, hash, smooth } from '../noise.mjs';
 
 /** Prédio meio afundado: altura do telhado (px acima da água) na coluna `dx` da torre `n`, ou -1 fora dele */
-function steeple(dx, n, size) {
+export function steeple(dx, n, size) {
   const u = Math.abs(dx);
   const half = (9 + hash(n, 1, 81) * 7) * size;
   const body = (34 + hash(n, 2, 81) * 40) * size;

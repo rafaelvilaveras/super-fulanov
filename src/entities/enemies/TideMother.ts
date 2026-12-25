@@ -4,7 +4,7 @@ import { hold, play } from '../../systems/Audio';
 import { fxOf } from '../../systems/Fx';
 import { during, type Script } from '../../systems/Script';
 import { Brain } from './boss/Brain';
-import type { EnemyContext } from './Enemy';
+import { TELL_MS, type EnemyContext } from './Enemy';
 import { FormBoss } from './FormBoss';
 
 const { Clamp: clamp, Between: int } = Phaser.Math;
@@ -137,8 +137,13 @@ class Queen extends Brain<Move> {
     boss.pose('whirl');
     boss.cry('windup');
     fx?.ripple(boss.x, boss.y - 50, 220, 'tide', 600);
-    yield* during(1800, (_k, dt) => {
+    let told = false;
+    yield* during(1800, (k, dt) => {
       const p = boss.player;
+      if (!told && (1 - k) * 1800 <= TELL_MS) {
+        told = true;
+        boss.tell(0, 96);
+      }
       if (!p.dead && !p.dashing) {
         const pull = Math.min(1, (WHIRL_PULL * dt) / 1000);
         const toward = Math.sign(boss.x - p.x) * STATS.pull * (1 + (this.mood - 1) * 0.25);
@@ -153,9 +158,7 @@ class Queen extends Brain<Move> {
     play('blast.tide.1', boss, { vol: 0.8 });
     boss.shake(250, 0.01);
     const p = boss.player;
-    if (!p.dead && Math.hypot(p.x - x, p.body.center.y - y) < WHIRL_BURST) {
-      p.takeHit({ damage: STATS.damage, kx: Math.sign(p.x - x) * 500, ky: -400, attacker: null, weapon: 'contact' });
-    }
+    if (Math.hypot(p.x - x, p.body.center.y - y) < WHIRL_BURST) p.contactHit(x, STATS.damage, boss, 500, -400);
     boss.pose('idle');
     yield 520;
   }

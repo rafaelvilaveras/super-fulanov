@@ -5,7 +5,7 @@ import { scallop } from './manueline.mjs';
 import { boneWall } from './ossuary.mjs';
 
 /** Laje deitada em cima ou embaixo do bloco */
-function ledge(R, x0, x1, y, thick, seed, tone = 0) {
+export function ledge(R, x0, x1, y, thick, seed, tone = 0) {
   R.area(x0, y, x1, y + thick, (x, yy) => {
     const v = yy - y;
     const edge = Math.min(x - x0, x1 - 1 - x);

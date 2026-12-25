@@ -29,19 +29,20 @@ const LARVA_MATS = {
   dente: mat(0xd8ccaa),
   quitina: mat(0x4a3230, { spec: 0.4 }),
 };
-function larva(f, bote = 0) {
+/** `bote` = esticada no ar; `arma` = encolhida, de cabeça erguida, antes do bote */
+function larva(f, bote = 0, arma = 0) {
   const m = model();
   const cx = 32,
     y1 = 36,
     n = 7;
-  const abre = 0.55 + bote * 0.45;
+  const abre = 0.55 + bote * 0.45 + arma * 0.3;
   m.push(rotM(0, -34, 0), [cx, 0, 0]);
   const pts = Array.from({ length: n }, (_, i) => {
     const u = i / (n - 1),
       o = S((u * 1.5 - f) * TAU);
     const r = (2.6 + 4.7 * S(Math.PI * (0.12 + 0.6 * u))) * (1 - 0.05 * o);
-    const x = (u - 0.5) * (37 + bote * 8) + o * 0.9;
-    const y = y1 - r * 0.86 - Math.max(0, o) * 2.1 * (1 - bote) - su(0.68, 1, u) * (2.2 + bote * 5) - bote * su(0.2, 0.8, u) * 3;
+    const x = (u - 0.5) * (37 + bote * 8 - arma * 10) - su(0.7, 1, u) * arma * 3 + o * 0.9;
+    const y = y1 - r * 0.86 - Math.max(0, o) * 2.1 * (1 - bote) - su(0.68, 1, u) * (2.2 + bote * 5 + arma * 9) - bote * su(0.2, 0.8, u) * 3 - arma * S(Math.PI * u) * 4;
     return { x, y, r, u };
   });
   const pinta = (p) => (veia(p, 0.3, 3) < 0.028 ? 'veia' : noise3(p[0] * 0.16 + 4, p[1] * 0.3, p[2] * 0.2) > 0.62 ? 'carne2' : null);
@@ -76,7 +77,7 @@ function larva(f, bote = 0) {
     m.part('quitina', {}, (g) => g.cone([q.x, q.y - q.r * 0.9, 0], [q.x - 1.8, q.y - q.r - 1.8, 0.4], 0.45, 0.2));
   }
   const c = pts[n - 1];
-  m.push(rotM(0, 0, -8 - bote * 18), [c.x + 1.2, c.y, 0]);
+  m.push(rotM(0, 0, -8 - bote * 18 - arma * 12), [c.x + 1.2, c.y, 0]);
   m.part('carne2', { k: 1, bump: [0.3, 0.6] }, (g) => g.ring([3.1, 0, 0], [1, 0, 0], 4.3 + abre, 1.7)); // lábio carnudo
   m.part('goela', {}, (g) => g.ball([2.4, 0, 0], [1.6, 4.3 + abre, 4.3 + abre]));
   m.part('boca', { bump: [0.3, 0.7] }, (g) => g.ring([2.9, 0, 0], [1, 0, 0], 3.6 + abre, 0.9));
@@ -131,6 +132,11 @@ function ghoul(tipo, f = 0) {
     maoN = [15, -1];
     maoF = [15, -6];
     boca = 1;
+  } else if (tipo === 'agacha') {
+    pose = { x: 21, lean: 64, head: -56, front: { t: 64, k: 120, p: 0 }, back: { t: 28, k: 112, p: 24 } };
+    maoN = [7, 10];
+    maoF = [11, 9];
+    boca = 0.9;
   } else if (tipo === 'golpe') {
     const g = f;
     pose = { x: 24, lean: 38 + g * 14, head: -28, front: { t: 36, k: 40, p: 0 }, back: { t: -20, k: 26, p: 14 } };
@@ -263,15 +269,17 @@ function spitter(tipo, f = 0) {
   const incha = tipo === 'incha' ? 1 : 0,
     cospe = tipo === 'cospe' ? 1 : 0;
   const respira = tipo === 'parado' ? (1 - K(an)) * 0.5 : Math.abs(S(an)) * 1.1;
-  const by = 27 - respira + incha * 0.4;
+  const salta = tipo === 'salta';
+  const by = 27 - respira + incha * 0.4 - (salta ? 2.4 : 0);
   const cx = 25;
   const esc = 1 + incha * 0.07 - cospe * 0.04;
   m.push(rotM(0, -26, 0), [cx, 0, 0]);
+  if (salta) m.push(rotM(0, 0, -9), [2, -1, 0]);
   const pinta = (p) => (veia(p, 0.17, 2) < 0.02 ? 'veia' : noise3(p[0] * 0.15 + 3, p[1] * 0.15, p[2] * 0.15) > 0.63 ? 'carne2' : null);
   for (const s of [-1, 1]) {
     // patas de elefante
-    const q = tipo === 'anda' ? S(an + (s > 0 ? 0 : Math.PI)) : 0,
-      lev = tipo === 'anda' ? Math.max(0, K(an + (s > 0 ? 0 : Math.PI))) * 2.2 : 0;
+    const q = tipo === 'anda' ? S(an + (s > 0 ? 0 : Math.PI)) : salta ? 1.1 - s * 0.7 : 0,
+      lev = tipo === 'anda' ? Math.max(0, K(an + (s > 0 ? 0 : Math.PI))) * 2.2 : salta ? 3 + s * 1.6 : 0;
     const x = -1.5 + s * 0.6 + q * 3.4,
       z = s * 6;
     m.part('carne', { k: 1.6, bump: [0.4, 0.4], paint: pinta }, (g) =>
@@ -346,6 +354,7 @@ function spitter(tipo, f = 0) {
     m.part('carne', { k: 0.8, paint: pinta }, (g) => g.cone(o, c, 1.9, 1.2).cone(c, h, 1.2, 0.95));
     for (const i of [-1, 0, 1]) m.part('garra', {}, (g) => g.cone(h, [h[0] + 2, h[1] - 0.6 + i * 0.9, h[2] + i * 0.6], 0.55, 0.18));
   } // bracinhos atrofiados
+  if (salta) m.pop();
   m.pop();
   return { w: 56, h: 52, ox: 26, oy: 48, m };
 }
@@ -454,6 +463,17 @@ const BRUTE_MATS = {
   pano: mat(0x4c4438),
   osso: mat(0xb8a884),
   olho: mat(0xffc840, { glow: true }),
+  pedra: mat(0x77706c, { shadow: 0x241a34, cool: 0.4, spec: 0.12, gloss: 8 }),
+  pedra2: mat(0x55504e, { shadow: 0x1a1228 }),
+};
+/** Poses paradas do Brutamontes: tronco, mãos (a partir dos ombros), cabeça e pernas */
+const BRUTE_POSES = {
+  salta: { lean: 30, maoN: [14, -10], maoF: [17, -13], cab: -8, fr: { t: 52, k: 84, p: 18 }, bk: { t: -10, k: 58, p: 40 }, air: 3 },
+  freia: { lean: -12, maoN: [19, 3], maoF: [16, -9], cab: 12, fr: { t: 50, k: 8, p: -16 }, bk: { t: 6, k: 66 }, x: 27 },
+  punhos: { lean: -8, maoN: [-3, -20], maoF: [4, -21], cab: -8, fr: { t: 30, k: 34 }, bk: { t: -20, k: 26 } },
+  soca: { lean: 58, maoN: [13, 19], maoF: [16, 16], cab: 20, fr: { t: 46, k: 78 }, bk: { t: -30, k: 44, p: 10 }, x: 28 },
+  ergue: { lean: -5, maoN: [1, -21.5], maoF: [5, -21.5], cab: -14, fr: { t: 30, k: 42 }, bk: { t: -20, k: 32 } },
+  atira: { lean: 38, maoN: [21, 3], maoF: [22, -4], cab: 4, fr: { t: 42, k: 34 }, bk: { t: -36, k: 16, p: 30 } },
 };
 function brute(tipo, f = 0) {
   const m = model();
@@ -505,8 +525,13 @@ function brute(tipo, f = 0) {
     fr = { t: 30, k: 60 };
     bk = { t: -4, k: 44 };
   }
+  const parada = BRUTE_POSES[tipo];
+  if (parada) {
+    ({ lean, maoN, maoF, cab, fr, bk } = parada);
+    if (parada.x) hip[0] = parada.x;
+  }
   const R = rig(
-    { x: hip[0], lean, front: { p: 0, ...fr }, back: { p: 0, ...bk }, twist: tipo === 'anda' ? K(an) * 6 : 0 },
+    { x: hip[0], lean, front: { p: 0, ...fr }, back: { p: 0, ...bk }, twist: tipo === 'anda' ? K(an) * 6 : 0, air: parada?.air },
     { yaw: 30, thigh: 10.4, shin: 10.4, torso: 21, hipW: 5, shoulderW: 11.4, foot: 2.4, x: hip[0] },
   );
   const dy = 63 - 47;
@@ -559,6 +584,17 @@ function brute(tipo, f = 0) {
       m.spot(q, 0x9aa0a8, { glow: false });
     }
   };
+  if (tipo === 'ergue') {
+    // a pedra que arrancou do chão, sobre a cabeça
+    const c = V.add(V.mix(R.shN, R.shF, 0.5), [4, -31, 1]);
+    const racha = (p) => (veia(p, 0.2, 8) < 0.03 || noise3(p[0] * 0.22, p[1] * 0.22 + 5, p[2] * 0.22) > 0.62 ? 'pedra2' : null);
+    m.part('pedra', { k: 1.2, bump: [0.9, 0.24], paint: racha }, (g) =>
+      g
+        .ball(c, [11.5, 8.6, 9])
+        .box(V.add(c, [-3, -1, 1]), [7, 6.4, 6], 1.4, [14, 20, 12])
+        .box(V.add(c, [5, 1.4, -1]), [5.4, 5, 6], 1.2, [-10, 34, -16]),
+    );
+  }
   braco(R.shF, maoF, -1);
   m.push(T, R.P);
   m.part('carne', carne, (g) =>
@@ -614,12 +650,12 @@ function brute(tipo, f = 0) {
     m.spot([4.2, y, z], 0xa8aeb6, { glow: false });
   m.pop();
   braco(R.shN, maoN, 1);
-  return { w: 96, h: 76, ox: 36, oy: 71, m: scale(m, 1.12), dx: 0.2, dy: 0.4 };
+  return { w: 96, h: 108, ox: 36, oy: 103, m: scale(m, 1.12), dx: 0.2, dy: 32.4 };
 }
 
 /** Folhas: materiais e quadros na ordem das animações (src/art/anims.ts) */
 export const BEASTS = {
-  larva: { mats: LARVA_MATS, frames: [...[0, 1, 2, 3, 4, 5].map((i) => () => larva(i / 6)), () => larva(0.2, 1)] },
+  larva: { mats: LARVA_MATS, frames: [...[0, 1, 2, 3, 4, 5].map((i) => () => larva(i / 6)), () => larva(0.2, 1), () => larva(0.2, 0, 1)] },
   ghoul: {
     mats: clarear(GHOUL_MATS, 0.2),
     frames: [
@@ -628,6 +664,7 @@ export const BEASTS = {
       () => ghoul('salto'),
       () => ghoul('golpe', 0),
       () => ghoul('golpe', 1),
+      () => ghoul('agacha'),
     ],
   },
   spitter: {
@@ -637,6 +674,7 @@ export const BEASTS = {
       () => spitter('incha'),
       () => spitter('cospe'),
       ...[0, 1, 2, 3].map((i) => () => spitter('parado', i / 4)),
+      () => spitter('salta'),
     ],
   },
   carcass: { mats: CARCASS_MATS, frames: [...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => () => carcass('voa', i / 8)), () => carcass('mergulho')] },
@@ -647,6 +685,7 @@ export const BEASTS = {
       () => brute('prepara'),
       ...[0, 2, 4].map((i) => () => brute('investe', i / 6)),
       () => brute('tonto'),
+      ...['salta', 'freia', 'punhos', 'soca', 'ergue', 'atira'].map((tipo) => () => brute(tipo)),
     ],
   },
 };

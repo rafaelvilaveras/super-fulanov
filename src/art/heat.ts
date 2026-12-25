@@ -21,7 +21,7 @@ export const HEAT = {
     [0.17, 0x2456b8, 0.88],
     [0.08, 0x1c2f7a, 0.5],
   ],
-  /** Água e magias do Ato 2 */
+  /** Água */
   tide: [
     [0.84, 0xffffff],
     [0.64, 0xd2fff4],
@@ -62,6 +62,22 @@ export const HEAT = {
     [0.29, 0xe8a030],
     [0.17, 0xa0601a, 0.88],
     [0.08, 0x543010, 0.5],
+  ],
+  /** Rastro das lâminas: só o fio é branco */
+  edge: [
+    [0.9, 0xffffff],
+    [0.7, 0xbcc8d6],
+    [0.48, 0x74849a],
+    [0.28, 0x3e4a62, 0.9],
+    [0.14, 0x202838, 0.6],
+  ],
+  /** Lâminas e carne do Ato 2 */
+  blood: [
+    [0.86, 0xfff2e6],
+    [0.66, 0xffb09a],
+    [0.46, 0xf0503e],
+    [0.28, 0xa81e28, 0.9],
+    [0.14, 0x560e1c, 0.6],
   ],
   /** Mira dos inimigos armados */
   laser: [

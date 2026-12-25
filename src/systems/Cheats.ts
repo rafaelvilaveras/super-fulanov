@@ -1,8 +1,7 @@
 import Phaser from 'phaser';
-import { MAX_WEAPON_LEVEL, setWeaponSkin, weaponAct } from '../data/weapons';
+import { MAX_WEAPON_LEVEL, setWeaponSkin, weaponAct, WEAPON_IDS } from '../data/weapons';
 import type { Player } from '../entities/Player';
 import { isCheatKey } from '../scenes/CheatScene';
-import { WEAPON_IDS } from '../art/sprites';
 import { allPhasesUnlocked, setAllPhasesUnlocked } from './Save';
 
 // Cheats do console (tecla de aspas), na campanha e no treino. Ficam no registry: valem até NOCHEAT.
@@ -101,7 +100,7 @@ const HELP = [
   'MK2 / MK3      todas as armas em Mk II / Mk III',
   'ARMOR1..3      armadura I, II ou III (-10/-20/-30% de dano)',
   'MARINE         visual de fuzileiro (armadura azul e armas)',
-  'ARMAS          todas as armas (ou magias) com 999 de munição',
+  'ARMAS          todas as armas com 999 de munição (Ato 2: lâminas e braços)',
   'UPGRADES       pulo duplo, investida, Mk III, tanques, armaduras',
   'RESETUPGRADES  tira Mk II, tanques, armaduras e os 100%',
   'LIBERARFASES   todas as fases no seletor FASES do título',
@@ -156,7 +155,7 @@ function runCheat(registry: Phaser.Data.DataManager, command: string, apply: () 
     case 'todasarmas':
       if (!hooks.grantWeapons) return ['ARMAS só dentro da campanha (no treino já estão todas)'];
       hooks.grantWeapons();
-      return [weaponAct() === 2 ? 'TODAS AS MAGIAS, com 999 de carga' : 'TODAS AS ARMAS, com 999 de munição'];
+      return [weaponAct() === 2 ? 'TODAS AS LÂMINAS e todas as formas do braço' : 'TODAS AS ARMAS, com 999 de munição'];
     case 'upgrades':
     case 'allupgrades':
     case 'todosupgrades':

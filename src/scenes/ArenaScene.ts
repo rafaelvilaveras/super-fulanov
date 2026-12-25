@@ -35,7 +35,7 @@ import {
   type Snapshot,
 } from '../net/protocol';
 import { airOf } from '../systems/Ambience';
-import { play, prepare, startMusic } from '../systems/Audio';
+import { play, prepare, setMood, startMusic } from '../systems/Audio';
 import { wireBody } from '../systems/BodySounds';
 import { Fx } from '../systems/Fx';
 import { Input, NO_INPUT, type InputState } from '../systems/Input';
@@ -68,6 +68,8 @@ const PROTECT_MS = 1500;
 /** Modo solo: alvos parados espalhados pelos pontos de nascimento */
 const SOLO_DUMMIES = 4;
 const FALL_CREDIT_MS = 4000;
+/** A música luta por este tempo (ms) depois de cada tiro; sem tiros, só espreita */
+const STRIFE_MS = 7000;
 /** Cliente: erro da previsão (px) acima do qual corrige de uma vez / aos poucos (abaixo disso ignora) */
 const SNAP_DIST = 96;
 const NUDGE_DIST = 4;
@@ -117,6 +119,8 @@ export class ArenaScene extends Phaser.Scene {
   private lighting!: Lights;
 
   private timeLeft = 0;
+  /** Quanto a música ainda luta depois do último tiro de alguém (ms) */
+  private strife = 0;
   private snapTimer = 0;
   private outbox: NetEvent[] = [];
   private ended = false;
@@ -139,10 +143,11 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   create(data: { mode?: Mode; map?: string }) {
-    startMusic(1);
     // A cena é reaproveitada entre partidas: zera tudo
     this.mode = data.mode ?? 'solo';
     this.mapKey = arenaKey(data.map);
+    this.strife = 0;
+    startMusic(this.mapKey, 'tense');
     this.lastHit = new Map();
     const net = this.mode === 'solo' ? null : getNet();
     if (this.mode !== 'solo' && !net) return backToTitle(this);
@@ -182,7 +187,7 @@ export class ArenaScene extends Phaser.Scene {
     this.fx = new Fx(this, ground);
     this.visuals = new VisualRenderer(this, this.fx, this.ground);
     this.controls = new Input(this);
-    this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id, true));
+    this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id, { shiny: true }));
     this.minimap = new Minimap(this, this.mapKey);
 
     if (this.mode === 'client') this.setupClient();
@@ -216,6 +221,8 @@ export class ArenaScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     if (this.ended) return;
+    this.strife -= delta;
+    setMood(this.strife > 0 ? 'war' : 'tense');
     // Com o menu aberto (no multiplayer o jogo não pausa), o jogador local fica parado
     const menuOpen = this.scene.isActive('Pause');
     const local = menuOpen ? { ...NO_INPUT, aim: this.me.aim } : this.controls.read(this.me);
@@ -232,6 +239,7 @@ export class ArenaScene extends Phaser.Scene {
   private setupSim() {
     const combat = new Combat(this, this.ground, this.fx);
     this.combat = combat;
+    combat.on('visual', () => (this.strife = STRIFE_MS));
 
     if (this.mode === 'solo') {
       // Alvos antes do jogador, para ele não nascer em cima de um
@@ -682,6 +690,7 @@ export class ArenaScene extends Phaser.Scene {
   private applyEvent(e: NetEvent) {
     switch (e.k) {
       case 'fx':
+        this.strife = STRIFE_MS;
         return this.visuals.render(e.v);
       case 'kill':
         return this.announceKill(e.killer, e.victim, e.weapon);

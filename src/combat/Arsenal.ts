@@ -1,25 +1,28 @@
 import Phaser from 'phaser';
-import { levelColor, slotRank, WEAPON_LEVEL_MULT, WEAPON_ORDER, WEAPONS, type WeaponDef, type WeaponId } from '../data/weapons';
+import { isArm, levelColor, slotRank, WEAPON_LEVEL_MULT, WEAPON_ORDER, WEAPONS, type ArmId, type WeaponDef, type WeaponId } from '../data/weapons';
 
-/** Armas que o jogador tem, munição de cada uma e a arma em mãos. Dispara `change`. */
+/** Armas que o jogador tem, munição de cada uma e a arma em mãos (no Ato 2, a lâmina e a forma do braço). Dispara `change`. */
 export class Arsenal extends Phaser.Events.EventEmitter {
   private ammo = new Map<WeaponId, number>();
   private cooldown = 0;
+  /** De quanto partiu a espera de agora (ms) */
+  private span = 1;
   current: WeaponId = 'pistol';
+  /** Ato 2: a forma do braço em uso (null: ainda não tem nenhuma) */
+  arm: ArmId | null = null;
   /** Cheat (godmode): atirar não gasta munição */
   infinite = false;
-  /** Definições trocadas (campanha: data/campaign.ts) */
-  private overrides: Partial<Record<WeaponId, WeaponDef>> = {};
   /** Nível de upgrade de cada arma (campanha); o dano cresce com ele */
   private levels = new Map<WeaponId, number>();
   /** Definições com o dano do nível, por "id:nível" */
   private leveled = new Map<string, WeaponDef>();
 
-  /** Sem lista: só a Serra (arma básica de todo mundo) */
+  /** Sem lista: só a Pistola */
   constructor(start: WeaponId[] = ['pistol']) {
     super();
     for (const id of start) this.ammo.set(id, WEAPONS[id].startAmmo);
     this.current = start[0] ?? 'pistol';
+    this.arm = start.find(isArm) ?? null;
   }
 
   get def(): WeaponDef {
@@ -27,7 +30,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   }
 
   defOf(id: WeaponId): WeaponDef {
-    const base = this.overrides[id] ?? WEAPONS[id];
+    const base = WEAPONS[id];
     const level = this.levelOf(id);
     if (!level) return base;
     const key = `${id}:${level}`;
@@ -38,8 +41,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
         ...base,
         level,
         damage: Math.round(base.damage * mult),
-        range: base.reachUp ? (base.range ?? 0) + base.reachUp * level : base.range,
-        color: levelColor(base.color, level, base.mkColor),
+        color: levelColor(base, level),
         // Projéteis com desenho próprio de cada nível (<textura>-mk2/-mk3: art/effects.ts)
         texture: base.texture ? `${base.texture}-mk${level + 1}` : undefined,
       };
@@ -57,14 +59,6 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   setLevel(id: WeaponId, level: number) {
     if (this.levelOf(id) === level) return;
     this.levels.set(id, level);
-    this.emit('change');
-  }
-
-  /** Usa definições próprias para algumas armas (data/campaign.ts) */
-  useDefs(defs: Partial<Record<WeaponId, WeaponDef>>) {
-    this.overrides = defs;
-    this.leveled.clear();
-    for (const [id, def] of Object.entries(defs) as [WeaponId, WeaponDef][]) if (this.ammo.has(id)) this.ammo.set(id, def.startAmmo);
     this.emit('change');
   }
 
@@ -89,6 +83,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
     const had = this.ammo.get(id);
     if (had !== undefined && had >= def.maxAmmo) return false;
     this.ammo.set(id, Math.min(def.maxAmmo, (had ?? 0) + amount));
+    if (isArm(id)) this.arm ??= id;
     this.emit('change');
     return true;
   }
@@ -96,6 +91,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
   /** Põe a munição direto (pode passar do máximo; cheat ARMAS). Dá a arma se não tiver. */
   setAmmo(id: WeaponId, amount: number) {
     this.ammo.set(id, amount);
+    if (isArm(id)) this.arm ??= id;
     this.emit('change');
   }
 
@@ -104,6 +100,7 @@ export class Arsenal extends Phaser.Events.EventEmitter {
     this.ammo.clear();
     for (const id of start) this.ammo.set(id, WEAPONS[id].startAmmo);
     this.current = start[0];
+    this.arm = start.find(isArm) ?? null;
     this.cooldown = 0;
     this.emit('change');
   }
@@ -126,38 +123,42 @@ export class Arsenal extends Phaser.Events.EventEmitter {
     this.emit('change');
   }
 
+  /** Põe na mão; uma forma do braço muda só o braço, a lâmina continua a mesma */
   select(id: WeaponId) {
-    if (id === this.current || !this.ammoOf(id)) return false;
+    if (id === this.current || id === this.arm || !this.ammoOf(id)) return false;
+    if (isArm(id)) {
+      this.arm = id;
+      this.emit('change');
+      return true;
+    }
     this.current = id;
-    this.cooldown = Math.max(this.cooldown, 150); // tempo de troca
+    this.wait(150); // tempo de troca
     this.emit('change');
     return true;
   }
 
-  /** Tecla numérica: com mais de uma arma na mesma tecla (Pistola e Serra no 1), apertar de novo alterna */
+  /** Põe na mão a primeira arma que tiver, se a de agora não for dele */
+  draw() {
+    const first = this.has(this.current) ? undefined : this.list().find((w) => w.ammo > 0 && !isArm(w.id));
+    if (first) this.select(first.id);
+  }
+
+  /** A arma desta tecla, se tiver */
+  private inSlot(slot: number) {
+    return this.list().find((w) => WEAPONS[w.id].slot === slot);
+  }
   selectSlot(slot: number) {
-    const group = this.list().filter((w) => WEAPONS[w.id].slot === slot && w.ammo > 0);
-    if (!group.length) return false;
-    const i = group.findIndex((w) => w.id === this.current);
-    return this.select(group[(i + 1) % group.length].id);
+    const w = this.inSlot(slot);
+    return !!w && this.select(w.id);
   }
-
-  /** Tem arma nesta tecla, mas sem munição nenhuma */
+  /** Tem a arma desta tecla, mas sem munição nenhuma */
   spent(slot: number) {
-    const group = this.list().filter((w) => WEAPONS[w.id].slot === slot);
-    return group.length > 0 && group.every((w) => !w.ammo);
+    return this.inSlot(slot)?.ammo === 0;
   }
 
-  /** Tira a arma do arsenal (Pistola ao entrar no Ato 2) */
-  remove(id: WeaponId) {
-    if (!this.ammo.delete(id)) return;
-    if (this.current === id) this.current = this.list()[0]?.id ?? 'pistol';
-    this.emit('change');
-  }
-
-  /** Próxima (+1) ou anterior (-1) arma com munição. */
+  /** Próxima (+1) ou anterior (-1) arma com munição (o braço só troca pelas teclas) */
   cycle(dir: number) {
-    const usable = this.list().filter((w) => w.ammo > 0);
+    const usable = this.list().filter((w) => w.ammo > 0 && !isArm(w.id));
     const i = usable.findIndex((w) => w.id === this.current);
     if (usable.length < 2) return false;
     return this.select(usable[Phaser.Math.Wrap(i + dir, 0, usable.length)].id);
@@ -167,13 +168,26 @@ export class Arsenal extends Phaser.Events.EventEmitter {
     this.cooldown -= delta;
   }
 
+  /** Não atira por `ms` (ou pelo que já faltava, se for mais) */
+  private wait(ms: number) {
+    if (ms <= this.cooldown) return;
+    this.cooldown = ms;
+    this.span = ms;
+  }
+
+  /** Recarga: 0 (acabou de atirar) a 1 (pronta) */
+  get recharge() {
+    return this.cooldown > 0 ? 1 - this.cooldown / this.span : 1;
+  }
+
   get ready() {
     return this.cooldown <= 0 && this.ammoOf(this.current) > 0;
   }
 
   /** Disparou: gasta munição (se `spend`) e inicia o tempo de recarga da arma (vezes `rate`). */
   fired(spend: boolean, rate = 1) {
-    this.cooldown = this.def.cooldown * rate;
+    this.cooldown = 0;
+    this.wait(this.def.cooldown * rate);
     if (!spend || this.infinite) return;
     const left = this.ammoOf(this.current) - 1;
     if (this.def.singleUse && left <= 0) this.ammo.delete(this.current);

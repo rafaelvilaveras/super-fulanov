@@ -40,17 +40,6 @@ const arc = (u, v, f) => {
   const ring = hoop(u - 3 - f * 4, v, 1.6 + f * 0.8, 5 + f * 2.6, 1.3) * [0.9, 0.95, 0.6, 0.32][f];
   return max(needle, cross, ring, disc(u, v, [6.4, 4.4, 2, 0.1][f]) * 1.5);
 };
-/** Magias: coroa de água que se abre em gotas */
-const splash = (u, v, f) => {
-  const [k, reach] = [[0.96, 10], [1, 15], [0.74, 20], [0.42, 24]][f];
-  const drops = [[0, 1], [20, 0.9], [-22, 0.86], [41, 0.7], [-43, 0.74], [62, 0.5], [-60, 0.54]].map(([deg, far]) => {
-    const a = (deg * PI) / 180;
-    const [x, y] = [cos(a) * reach * far, sin(a) * reach * far];
-    const r = [3.6, 3.2, 2.4, 1.7][f] * (0.75 + 0.35 * far);
-    return max(disc(u - x, v - y, r) * 1.3, f < 3 ? beam(u, v, [x * 0.45, y * 0.45], [x, y], 1.3, r * 0.6) * 0.8 : 0);
-  });
-  return max(...drops, hoop(u - 2 - f * 2, v, 2 + f, 5 + f * 2.4, 1.5) * 0.9, disc(u, v, [6, 3, 0.1, 0.1][f]) * 1.2) * k;
-};
 
 /** Estrela de impacto: raios desiguais que saem do ponto atingido e se soltam dele */
 const hit = (x, y, f, rays, size) => {
@@ -76,14 +65,12 @@ const swipe = ({ r, thick, from, to }) => (u, v, f) => {
   return (1 - inward) ** 1.4 * [2, 1.3, 0.8, 0.5][f] * (0.3 + 0.7 * t) * lines * (1 + torn);
 };
 
-const HEATS = { shot: ['fire', 'arc'], water: ['tide', 'coral', 'hex', 'gold', 'acid'] };
 /** Clarões: `heats` = cores em que cada um sai */
 const MUZZLES = {
-  bullet: { size: 46, frames: 3, heats: HEATS.shot, field: bullet },
-  shell: { size: 76, frames: 4, heats: HEATS.shot, field: shell },
-  launch: { size: 64, frames: 4, heats: ['fire', 'arc', 'hex'], field: launch },
+  bullet: { size: 46, frames: 3, heats: ['fire', 'arc'], field: bullet },
+  shell: { size: 76, frames: 4, heats: ['fire', 'arc'], field: shell },
+  launch: { size: 64, frames: 4, heats: ['fire', 'arc'], field: launch },
   arc: { size: 56, frames: 4, heats: ['arc'], field: arc },
-  splash: { size: 58, frames: 4, heats: HEATS.water, field: splash },
 };
 /** Impactos: raio e quantos raios de luz */
 const HITS = {

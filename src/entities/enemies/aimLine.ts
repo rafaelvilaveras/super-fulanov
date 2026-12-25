@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
 import { fxOf } from '../../systems/Fx';
 import type { Pen } from '../../systems/PixelFx';
+import { during, type Script } from '../../systems/Script';
 
 /** A mira congela este tempo antes do disparo: quem se mexe nessa janela escapa */
-export const AIM_LOCK_MS = 250;
+const AIM_LOCK_MS = 250;
 
 type Point = { x: number; y: number };
 
 /**
- * Linha de mira de um monstro durante o preparo do tiro: pontilhado fraco que corre enquanto acompanha o jogador;
+ * Linha de mira de um monstro durante o preparo do tiro (`aiming`): pontilhado fraco que corre enquanto acompanha o jogador;
  * AIM_LOCK_MS antes do disparo congela, vira um risco forte e o tiro sai nela (`angle`).
  */
 export class AimLine {
@@ -21,27 +22,30 @@ export class AimLine {
     private readonly scene: Phaser.Scene,
     /** Boca da arma */
     private readonly from: () => Point,
-    /** Para onde mira enquanto acompanha (centro do jogador) */
+    /** Para onde mira enquanto acompanha */
     private readonly to: () => Point,
     /** Comprimento máximo da linha */
     private readonly range: number,
   ) {}
 
-  /** Começa a mirar; trava AIM_LOCK_MS antes de `windup` acabar */
-  start(windup: number) {
+  /** Mira por `ms` e trava no fim; `follow` roda a cada quadro enquanto ainda acompanha. Quem atira esconde a linha. */
+  *aiming(ms: number, follow?: () => void): Script {
     this.locked = false;
     this.track();
-    this.scene.time.delayedCall(Math.max(0, windup - AIM_LOCK_MS), () => {
+    // Na folha que brilha: acima da escuridão, para ser vista mesmo longe de tochas
+    this.erase ??= fxOf(this.scene)?.pixels.paint('glow', Infinity, (pen, _k, t) => this.draw(pen, t));
+    yield* during(ms - AIM_LOCK_MS, () => {
+      follow?.();
       this.track();
-      this.locked = true;
     });
+    this.locked = true;
+    yield AIM_LOCK_MS;
   }
 
-  /** Chamar a cada quadro durante o preparo */
-  update() {
-    if (!this.locked) this.track();
-    // Na folha que brilha: acima da escuridão, para ser vista mesmo longe de tochas
-    this.erase ??= fxOf(this.scene)?.pixels.paint('glow', Infinity, (pen, _k, ms) => this.draw(pen, ms));
+  /** Desvia a mira travada para o alvo, no máximo `max` (rad): a rajada que corre atrás de quem fica parado */
+  nudge(max: number) {
+    const [o, t] = [this.from(), this.to()];
+    this.angle = Phaser.Math.Angle.RotateTo(this.angle, Math.atan2(t.y - o.y, t.x - o.x), max);
   }
 
   private draw(pen: Pen, ms: number) {
@@ -63,10 +67,6 @@ export class AimLine {
   hide() {
     this.erase?.();
     this.erase = undefined;
-  }
-
-  destroy() {
-    this.hide();
   }
 
   private track() {

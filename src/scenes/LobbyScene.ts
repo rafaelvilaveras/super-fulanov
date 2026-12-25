@@ -5,8 +5,9 @@ import { UI_WIDTH } from '../config';
 import { arenaKey, ARENAS, mapName } from '../data/rooms';
 import { inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
 import { MAX_PLAYERS, type HostMsg, type LobbyPlayer } from '../net/protocol';
-import { play } from '../systems/Audio';
+import { play, startMusic } from '../systems/Audio';
 import { loadProfile, NAME_MAX, saveProfile, type Profile } from '../systems/Profile';
+import { loadSave } from '../systems/Save';
 import { arenaGuns, readyMenus } from '../systems/SoundCast';
 import { fixedCamera } from '../systems/View';
 import { arenaCard } from '../ui/arenaCard';
@@ -58,6 +59,7 @@ export class LobbyScene extends Phaser.Scene {
     this.unbind = [];
     fixedCamera(this);
     this.profile = loadProfile();
+    startMusic(loadSave()?.cleared ? 'epilogue' : 'title');
     readyMenus(this.arena, arenaGuns());
     this.gloom = new Gloom(this, false, 0.75);
     this.motes = new Motes(this, false, 24);

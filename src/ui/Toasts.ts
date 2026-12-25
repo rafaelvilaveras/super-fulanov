@@ -8,6 +8,7 @@ export const TOAST = 'toast';
 
 const Y = 52;
 const MS = { rise: 260, stay: 2000, fall: 320 } as const;
+export const TOAST_MS = MS.rise + MS.stay + MS.fall;
 /** Folga (px da folha) entre as letras do título quando ele aparece; elas se juntam */
 const SPREAD = 7;
 
@@ -41,11 +42,10 @@ export class Toasts {
   update(delta: number, hidden = false) {
     const { g, title, hint } = this;
     this.layer.setVisible(!hidden);
-    const total = MS.rise + MS.stay + MS.fall;
-    if (this.t > total) return;
+    if (this.t > TOAST_MS) return;
     this.t += delta;
     g.clear();
-    const over = this.t > total;
+    const over = this.t > TOAST_MS;
     const inn = ease(clamp(this.t / MS.rise, 0, 1));
     const late = ease(clamp((this.t - MS.rise * 0.6) / MS.rise, 0, 1));
     const out = clamp((this.t - MS.rise - MS.stay) / MS.fall, 0, 1);

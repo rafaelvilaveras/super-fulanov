@@ -33,7 +33,7 @@ interface Tab {
   on: () => boolean;
 }
 
-/** Quadro sempre à vista no treino: armas do Ato 1 ou magias do Ato 2, o nível de todas elas e a armadura */
+/** Quadro sempre à vista no treino: armas do Ato 1 ou lâminas e braço do Ato 2, o nível de todas elas e a armadura */
 export class ArsenalPanel {
   private root: Phaser.GameObjects.Container;
   private tabs: Tab[] = [];

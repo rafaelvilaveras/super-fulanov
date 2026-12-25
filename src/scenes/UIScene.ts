@@ -4,21 +4,27 @@ import { fixedCamera } from '../systems/View';
 import { type Armory, ArsenalPanel, HUD_ARMORY } from '../ui/ArsenalPanel';
 import { BossHud } from '../ui/bossHud';
 import { Crosshair } from '../ui/Crosshair';
+import { DuelHud } from '../ui/DuelHud';
 import {
   FEED,
   type FeedLine,
   HEARTBEAT,
   HUD_ARSENAL,
+  HUD_DUEL,
+  HUD_LESSONS,
   HUD_MATCH,
   HUD_PHASE,
   HUD_POWERS,
   HUD_VITALS,
   type HudArsenal,
+  type HudDuel,
+  type HudLessons,
   type HudMatch,
   type HudPhase,
   type HudPowers,
   type HudVitals,
 } from '../ui/hud';
+import { LessonHud } from '../ui/LessonHud';
 import { MapHud, RIGHT_COLUMN } from '../ui/MapHud';
 import { MatchHud } from '../ui/MatchHud';
 import { StashHud } from '../ui/StashHud';
@@ -42,9 +48,11 @@ export class UIScene extends Phaser.Scene {
   private hud!: Phaser.GameObjects.Layer;
   private vitals!: VitalsHud;
   private weapon!: WeaponHud;
+  private duel!: DuelHud;
   private stash!: StashHud;
   private map!: MapHud;
   private match!: MatchHud;
+  private lessons!: LessonHud;
   private toasts!: Toasts;
   private aim!: Crosshair;
   private vignette!: Vignette;
@@ -67,8 +75,10 @@ export class UIScene extends Phaser.Scene {
     this.boss = new BossHud(this);
     this.vignette = new Vignette(this);
     const hud = (this.hud = this.add.layer());
+    this.lessons = new LessonHud(this, hud); // antes da arma: ao trocar, o nome dela passa por cima
     this.vitals = new VitalsHud(this, hud);
     this.weapon = new WeaponHud(this, hud);
+    this.duel = new DuelHud(this, hud);
     this.map = new MapHud(this, hud);
     this.stash = new StashHud(this, hud, RIGHT_COLUMN);
     this.match = new MatchHud(this, hud, { x: RIGHT_COLUMN.x, y: RIGHT_COLUMN.y + 34 });
@@ -81,9 +91,19 @@ export class UIScene extends Phaser.Scene {
     const get = <T>(key: string) => this.registry.get(key) as T | null | undefined;
     const draws: Record<string, () => void> = {
       [HUD_VITALS]: () => this.showVitals(get<HudVitals>(HUD_VITALS) ?? undefined),
-      [HUD_ARSENAL]: () => this.weapon.show(get<HudArsenal>(HUD_ARSENAL) ?? undefined),
+      [HUD_ARSENAL]: () => {
+        const arsenal = get<HudArsenal>(HUD_ARSENAL) ?? undefined;
+        this.weapon.show(arsenal);
+        this.duel.carry(arsenal);
+      },
+      [HUD_DUEL]: () => {
+        const duel = get<HudDuel>(HUD_DUEL) ?? null;
+        this.duel.show(duel);
+        this.stash.lower(!!duel);
+      },
       [HUD_POWERS]: () => this.stash.showPowers(get<HudPowers>(HUD_POWERS) ?? undefined),
       [HUD_MATCH]: () => this.match.show(get<HudMatch>(HUD_MATCH)),
+      [HUD_LESSONS]: () => this.lessons.show(get<HudLessons>(HUD_LESSONS) ?? null),
       [HUD_ARMORY]: () => {
         this.armory?.destroy();
         const armory = get<Armory>(HUD_ARMORY);
@@ -115,10 +135,12 @@ export class UIScene extends Phaser.Scene {
     const covered = OVER.some((key) => this.scene.isActive(key));
     this.vitals.update(delta);
     this.weapon.update(delta);
+    this.duel.update(delta);
     this.map.update();
     this.stash.showKeys(this.registry.get(HUD_PHASE) as HudPhase | null | undefined);
     const board = this.match.update(delta, this.tab.isDown && !covered);
     this.armory?.update();
+    this.lessons.update(delta);
     // Com a pausa ou o mapa por cima, o aviso espera a vez em vez de aparecer por trás
     const aside = covered || this.map.whole;
     this.toasts.update(aside ? 0 : delta, board || aside);

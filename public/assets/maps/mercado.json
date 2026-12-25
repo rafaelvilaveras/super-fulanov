@@ -15200,7 +15200,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "lightning",
+          "name": "tentacle",
           "point": true,
           "x": 1136,
           "y": 544,
@@ -15210,7 +15210,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "lightning"
+              "value": "tentacle"
             }
           ]
         },
@@ -15219,7 +15219,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-lightning",
+          "name": "fury",
           "point": true,
           "x": 848,
           "y": 448,
@@ -15229,7 +15229,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-lightning"
+              "value": "fury"
             }
           ]
         },
@@ -15428,7 +15428,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-lightning",
+          "name": "meat",
           "point": true,
           "x": 1552,
           "y": 192,
@@ -15438,7 +15438,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-lightning"
+              "value": "meat"
             }
           ]
         },
@@ -15471,7 +15471,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mkm-lightning",
+          "name": "mk-tentacle",
           "point": true,
           "x": 1424,
           "y": 1056,
@@ -15481,7 +15481,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mkm-lightning"
+              "value": "mk-tentacle"
             }
           ]
         },
@@ -15866,7 +15866,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "rail",
+          "name": "partisan",
           "point": true,
           "x": 3696,
           "y": 896,
@@ -15876,7 +15876,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "rail"
+              "value": "partisan"
             }
           ]
         },
@@ -15885,7 +15885,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-rail",
+          "name": "fury",
           "point": true,
           "x": 3760,
           "y": 896,
@@ -15895,7 +15895,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-rail"
+              "value": "fury"
             }
           ]
         },
@@ -16010,7 +16010,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mkm-rail",
+          "name": "mk-partisan",
           "point": true,
           "x": 3760,
           "y": 992,
@@ -16020,7 +16020,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mkm-rail"
+              "value": "mk-partisan"
             }
           ]
         },

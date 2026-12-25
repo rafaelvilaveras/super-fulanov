@@ -1,4 +1,5 @@
-// Esqueleto 3D dos humanoides e as 19 poses do jogo (0-1 parado, 2-9 corrida, 10-15 pulo, 16 agachado, 17 dano, 18 morto).
+// Esqueleto 3D dos humanoides e as poses do jogo: 0-1 parado, 2-9 corrida, 10-15 pulo, 16 agachado, 17 dano, 18 morto e, só para
+// quem luta com lâmina (Ato 2), 19 arma o golpe, 20 corte, 21 corte fundo, 22 no alto, 23 guarda, 24 puxa, 25 crava, 26 giro.
 import { V, rad } from './sculpt.mjs';
 export const GROUND = 47; // linha dos pés no quadro 48×48
 const D = [0, 1, 0];
@@ -86,4 +87,15 @@ export const POSES = [
   { lean: 25, x: 23, hipY: 37, back: { t: 108, k: 111, p: 0 }, front: { t: 45, k: 140, p: 58 } },
   { lean: -14, head: -12, back: { t: 20, k: 20, p: 0 }, front: { t: -8, k: 14, p: 0 } },
   { lean: 84, x: 25, hipY: 41.8, head: -6, front: { t: -86, k: 8, p: 70 }, back: { t: -74, k: 26, p: 60 }, morto: true },
+  // ---------- luta com lâmina ----------
+  { lean: -4, head: 6, twist: -18, back: { t: 26, k: 22, p: 0 }, front: { t: -24, k: 18, p: 14 } },
+  { lean: 20, head: -8, twist: 14, back: { t: 44, k: 40, p: 0 }, front: { t: -36, k: 8, p: 30 } },
+  { lean: 34, head: -16, twist: 20, back: { t: 66, k: 70, p: 0 }, front: { t: -48, k: 14, p: 44 } },
+  { lean: -9, head: 4, twist: -8, back: { t: 14, k: 8, p: 0 }, front: { t: -14, k: 4, p: 18 } },
+  { lean: 15, head: -6, twist: 10, back: { t: 38, k: 50, p: 0 }, front: { t: -18, k: 42, p: 12 } },
+  { lean: -16, head: 10, twist: -14, back: { t: 42, k: 24, p: -6 }, front: { t: -8, k: 38, p: 0 } },
+  { lean: 24, head: -10, hipY: 24.5, back: { t: 74, k: 112, p: 30 }, front: { t: 50, k: 106, p: 40 } },
+  { lean: 9, head: -4, twist: 36, back: { t: 34, k: 48, p: 0 }, front: { t: -26, k: 42, p: 32 } },
 ];
+/** Quantas poses são de todos (as outras são da luta com lâmina) */
+export const BASE_POSES = 19;

@@ -1,10 +1,13 @@
 // Mapas carregados no Preload (arquivos em public/assets/maps/<chave>.json)
 /** Fases da campanha, em ordem (a saída de cada uma leva à seguinte) */
-export const CAMPAIGN = ['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'] as const;
+export const CAMPAIGN = ['campo', 'cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil', 'ressaca', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'] as const;
 /** Fases do Ato 2 (Cidade afogada), depois da Abominação */
-export const ACT2: readonly string[] = ['porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'];
+export const ACT2: readonly string[] = ['ressaca', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'];
 /** Ato de um mapa (1 = dungeon, 2 = Cidade afogada) */
 export const actOf = (room: string) => (ACT2.includes(room) ? 2 : 1);
+/** As fases de cada ato, em ordem; a primeira ensina a jogar: ele acorda sem nada nas mãos */
+export const ACTS = [1, 2].map((act) => CAMPAIGN.filter((room) => actOf(room) === act));
+export const isAwakening = (room: string) => ACTS.some(([first]) => first === room);
 
 // Campanha + treino, arena PvP e os mapas de teste das mecânicas (DSL)
 /** Arenas do PvP (o host escolhe no lobby) */
@@ -27,6 +30,7 @@ export const START = { room: TEST_MAP ?? CAMPAIGN[0], spawn: 'start' } as const;
 
 /** Nome de cada mapa */
 const MAP_NAMES: Record<string, string> = {
+  campo: 'Campo Santo',
   cripta: 'Cripta dos Esquecidos',
   masmorras: 'Masmorras de Ferro',
   catedral: 'Catedral Profana',
@@ -36,6 +40,7 @@ const MAP_NAMES: Record<string, string> = {
   teste: 'Câmara de Testes',
   bestiario: 'Bestiário',
   covil: 'Covil da Abominação',
+  ressaca: 'Praia da Ressaca',
   porto: 'Porto Naufragado',
   canais: 'Canais da Maré',
   mercado: 'Mercado Submerso',
@@ -50,13 +55,15 @@ export const mapName = (key: string) => MAP_NAMES[key] ?? key;
 
 /** A frase de cada fase, embaixo do nome dela */
 const MAP_LINES: Record<string, string> = {
-  cripta: 'Onde ninguém devia acordar',
+  campo: 'Onde ninguém devia acordar',
+  cripta: 'Ninguém veio buscar estes mortos',
   masmorras: 'Três andares de ferro e esquecimento',
   catedral: 'O sino ainda chama os mortos',
   fosso: 'O que cai aqui não volta',
   fundicao: 'O fogo que nunca pediu lenha',
   claustro: 'Os que rezaram pela coisa errada',
   covil: 'Tudo aqui está vivo',
+  ressaca: 'O mar devolve o que não quis',
   porto: 'Onde os navios vêm para morrer',
   canais: 'A cidade respira pelos ralos',
   mercado: 'Ainda há quem venda, ninguém compra',

@@ -60,7 +60,7 @@ export class MatchHud {
     if (typeof line === 'string') row.add(write(scene, 0, 0, line, { color: INK.dim, align: 1 }));
     else {
       const victim = write(scene, 0, 0, line.victim, { color: line.mine === 'death' ? 0xff6a5a : INK.bone, align: 1 });
-      const icon = scene.add.image(0, 0, weaponTexture(line.weapon as WeaponId, 0, 1, ''));
+      const icon = scene.add.image(0, 0, weaponTexture(line.weapon as WeaponId, 0, ''));
       icon.setScale(Math.min(PX, 20 / icon.width, 8 / icon.height));
       icon.setX(Math.round(-victim.width - 5 - icon.displayWidth / 2));
       const killer = write(scene, icon.x - icon.displayWidth / 2 - 5, 0, line.killer, {

@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { FighterAnimator } from '../art/anims';
 import { armorKey, FIGHTER_FRAME, FIGHTER_ORIGIN, fighterKey, MODELS } from '../art/sprites';
-import { WhipLash } from './WhipLash';
 import { ArmRig } from './ArmRig';
 import { Arsenal } from '../combat/Arsenal';
 import type { Combat } from '../combat/Combat';
@@ -10,8 +9,11 @@ import { Vitals } from '../combat/Vitals';
 import { GRAVITY, PLAYER } from '../config';
 import { TILE } from '../data/tiles';
 import { type PowerId } from '../data/items';
-import type { WeaponId } from '../data/weapons';
-import type { InputState } from '../systems/Input';
+import { isGun, type WeaponId } from '../data/weapons';
+import { NO_INPUT, type InputState } from '../systems/Input';
+import { Duelist } from './duel/Duelist';
+import type { Enemy } from './enemies/Enemy';
+import type { Missile } from './Missile';
 
 /** O Fulanov (campanha e treino): a folha é trocada pela roupa do ato e da armadura */
 const HERO_SHEET = fighterKey(0, 0);
@@ -32,6 +34,8 @@ export interface PlayerOptions {
   doubleJump?: boolean;
   /** Investida (Ato 2) */
   dash?: boolean;
+  /** Também sabe lutar com lâmina e braço (só quando `act` é 2) */
+  duel?: boolean;
   /** Invencível por este tempo (ms) depois de levar tiro (campanha; no PvP fica 0) */
   hitGraceMs?: number;
 }
@@ -55,11 +59,14 @@ const GHOST_SPEED = 360;
 const HASTE = 1.3;
 /** Regeneração: +15/s até 100, depois +5/s até 200 */
 const REGEN_MS = 1000;
+/** Acordando: quanto leva para se pôr de pé, quanto disso de joelhos (ms) e os quadros de caído e de joelhos */
+const RISE = { ms: 760, knees: 480, down: 18, up: 16 };
 
 /**
  * O Fulanov. A lógica só depende do InputState, então serve para o jogador local e para
  * jogadores remotos simulados pelo host.
- * Eventos: `jump` (duplo?), `land` (x, y, velocidade da queda), `dash`, `dry` (arma sem munição), `hurt` (hit), `died` (hit), `powers`.
+ * Eventos: `jump` (duplo?), `land` (x, y, velocidade da queda), `dash`, `dry` (arma sem munição), `hurt` (hit), `died` (hit), `powers`,
+ * `deed` (o que ele acabou de fazer, para as placas: systems/Signs.ts).
  */
 export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   declare body: Phaser.Physics.Arcade.Body;
@@ -70,12 +77,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   aim = 0;
   /** Dano recebido vezes isto (Novo Jogo+, na campanha) */
   damageTakenMult = 1;
-  /** Desenho do golpe do chicote (Ato 2), criado no primeiro golpe */
-  private lash?: WhipLash;
+  /** Combate do Ato 2: a lâmina e o braço */
+  private readonly duel?: Duelist;
   dead = false;
   crouching = false;
   canDoubleJump: boolean;
-  /** Investida liberada (Ato 2): Shift ou botão direito */
+  /** Investida liberada (Ato 2) */
   canDash = false;
   /** Na água (posto pelo Level a cada quadro): queda lenta, pulo alto e braçadas */
   inWater = false;
@@ -88,6 +95,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   private airDashUsed = false;
   private dashDir = 1;
   readonly authority: boolean;
+  /** O botão de atirar está apertado */
+  trigger = false;
   /** Id do jogador na partida (multiplayer) */
   netId = '';
   readonly hasHead = true;
@@ -127,6 +136,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   private invincibleTimer = 0;
   private wasGrounded = true;
   private prevVy = 0;
+  /** Caído, à espera da primeira tecla (Infinity), ou quanto falta para se pôr de pé (ms) */
+  private prone = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -147,17 +158,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.hitGraceMs = opts.hitGraceMs ?? 0;
     this.sheet = opts.skin ?? HERO_SHEET;
     this.rig = new ArmRig(scene, this.sheet);
-    this.arsenal.on('change', () => this.equipGun());
+    if (opts.duel && combat) this.duel = new Duelist(this, combat, this.sheet);
+    this.arsenal.on('change', () => this.equip());
     // Depois da física: no update o sprite ainda está onde o quadro anterior o deixou, e a arma ficaria para trás
     scene.events.on(Phaser.Scenes.Events.POST_UPDATE, this.placeGun, this);
     this.once(Phaser.GameObjects.Events.DESTROY, () => {
       scene.events.off(Phaser.Scenes.Events.POST_UPDATE, this.placeGun, this);
       this.rig.destroy();
-      this.lash?.destroy();
+      this.duel?.destroy();
     });
-    this.equipGun();
+    this.equip();
 
-    this.setOrigin(...FIGHTER_ORIGIN);
+    // Na frente dos monstros: colado neles, dá para ver o que ele faz
+    this.setOrigin(...FIGHTER_ORIGIN).setDepth(1);
     this.fitBody(PLAYER.height);
     this.setCollideWorldBounds(true);
   }
@@ -174,8 +187,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     return this.hasPower('quad') ? 3 : 1;
   }
 
+  /** A lâmina e o braço, no Ato 2 */
+  get duelist() {
+    return this.act === 2 ? this.duel : undefined;
+  }
+  /** Levou um golpe e ainda não se recompôs */
+  get stunned() {
+    return this.hurtTimer > 0;
+  }
+
   private get maxSpeed() {
-    return PLAYER.maxSpeed * (this.hasPower('haste') ? HASTE : 1) * (this.inWater ? PLAYER.waterSpeed : 1) * (this.slowTimer > 0 ? 0.4 : 1);
+    // Atacando, o peso da lâmina segura o passo, mas não o pulo
+    const pace = this.onGround ? (this.duelist?.pace ?? 1) : 1;
+    return PLAYER.maxSpeed * (this.hasPower('haste') ? HASTE : 1) * (this.inWater ? PLAYER.waterSpeed : 1) * (this.slowTimer > 0 ? 0.4 : 1) * pace;
   }
 
   givePower(id: PowerId, ms: number) {
@@ -200,8 +224,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Nível da armadura (campanha, 0 a 3): reduz o dano recebido */
   armorLevel = 0;
-  /** Ato da campanha: o Ato 2 troca a armadura pelo traje de mergulho (armorKey) */
+  /** Ato da campanha: o 2 troca a armadura pelo traje de mergulho e as armas de fogo pela lâmina e pelo braço */
   act = 1;
+  setAct(act: number) {
+    this.duelist?.interrupt();
+    this.act = act;
+    this.setArmorLevel(this.armorLevel);
+  }
   /** Cheat MARINE: visual do fuzileiro (Bastião azul) */
   private marine = false;
 
@@ -224,6 +253,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.anims.stop();
     this.setTexture(key, this.frame.name);
     this.rig.setSheet(key);
+    this.duel?.rig.setSheet(key);
     this.emit('dressed');
   }
 
@@ -253,8 +283,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Investida: arrancada horizontal curta, sem gravidade (uma por pulo no ar) */
   private updateDash(input: InputState, delta: number) {
+    const { duelist } = this;
     this.dashCooldownTimer -= delta;
     if (this.onGround) this.airDashUsed = false;
+    // Um golpe que leva o corpo toma o lugar dela
+    if (duelist?.steering) this.dashTimer = 0;
     if (this.dashTimer > 0) {
       this.dashTimer -= delta;
       this.body.setVelocity(this.dashDir * PLAYER.dashSpeed, 0);
@@ -266,6 +299,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     }
     if (!input.dash || !this.canDash || this.dashCooldownTimer > 0 || this.hurtTimer > 0) return false;
     if (!this.onGround && this.airDashUsed) return false;
+    if (duelist && !duelist.dashed()) return false;
     if (!this.onGround) this.airDashUsed = true;
     this.dashDir = input.moveX || this.facing;
     this.dashTimer = PLAYER.dashTime;
@@ -282,18 +316,37 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     return this.body.blocked.down || this.body.touching.down;
   }
 
+  /** Começa caído, sem sentidos: levanta-se quando alguém mexe nele */
+  lieDown() {
+    this.prone = Infinity;
+  }
+  get lying() {
+    return this.prone > RISE.knees;
+  }
+  private wake(input: InputState, delta: number): InputState {
+    if (this.prone === Infinity && (input.moveX || input.jump || input.down || input.shoot || input.arm)) {
+      this.prone = RISE.ms;
+      this.emit('wake');
+    }
+    this.prone = Math.max(0, this.prone - delta);
+    return { ...NO_INPUT, aim: this.facing > 0 ? 0 : Math.PI };
+  }
+
   /** Altura de onde saem os tiros (mais baixa agachado) */
   get muzzleY() {
     return this.y - (this.crouching ? PLAYER.crouchMuzzleHeight : PLAYER.muzzleHeight);
   }
 
   update(input: InputState, delta: number) {
+    this.trigger = input.shoot && !this.dead;
     // Limite só da queda (setMaxVelocityY limitaria também a subida e travaria jump pads e rocket jumps)
+    const { duelist } = this;
     const maxFall = this.inWater ? PLAYER.waterFall : PLAYER.maxFallSpeed;
-    if (this.body.velocity.y > maxFall) this.body.velocity.y = maxFall;
+    if (this.body.velocity.y > maxFall && !duelist?.steering) this.body.velocity.y = maxFall;
     // Água: gravidade menor (a do mundo continua; a do corpo desconta o resto)
     this.body.setGravityY(this.inWater ? -this.scene.physics.world.gravity.y * (1 - PLAYER.waterGravity) : 0);
-    if (this.dead) return;
+    if (this.dead) return void this.duel?.coast(delta);
+    if (this.prone > 0) input = this.wake(input, delta);
     this.hurtTimer -= delta;
     this.invincibleTimer -= delta;
     this.protectTimer -= delta;
@@ -317,7 +370,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     // Olha para onde mira (a mira de teclado já segue o movimento)
     this.aim = input.aim;
     const cos = Math.cos(input.aim);
-    if (Math.abs(cos) > 0.05) this.facing = cos > 0 ? 1 : -1;
+    if (Math.abs(cos) > 0.05 && !duelist?.committed) this.facing = cos > 0 ? 1 : -1;
     this.setFlipX(this.facing < 0);
 
     // Noclip: dois toques rápidos no pulo ligam/desligam o voo
@@ -332,7 +385,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       // Voo livre: A/D andam, pulo sobe, S desce; atravessa tudo
       const vy = input.jump ? -GHOST_SPEED : input.down ? GHOST_SPEED : 0;
       this.body.setVelocity(input.moveX * GHOST_SPEED, vy);
-      if (this.authority) this.updateWeapons(input);
+      this.updateWeapons(input, delta);
       this.updateAnim(delta);
       this.setAlpha(0.6);
       return;
@@ -340,18 +393,23 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
     // Investida: enquanto dura, o resto do movimento fica parado
     if (this.updateDash(input, delta)) {
-      if (this.authority) this.updateWeapons(input);
+      this.updateWeapons(input, delta);
       this.updateAnim(delta);
       return;
     }
 
-    // Agachar: só no chão; parado, mas ainda mira
-    this.setCrouch(input.down && this.onGround && this.hurtTimer <= 0);
-
-    // Durante o empurrão o jogador não controla o movimento
-    if (this.hurtTimer <= 0) this.updateHorizontal(this.crouching ? 0 : input.moveX, delta / 1000);
-    this.updateJump(input, delta);
-    if (this.authority) this.updateWeapons(input);
+    if (duelist?.steering) {
+      // Um golpe leva o corpo; o pulo apertado no fim dele ainda vale
+      this.setCrouch(false);
+      if (input.jumpPressed) this.jumpBufferTimer = PLAYER.jumpBuffer;
+    } else {
+      // Agachar: só no chão; parado, mas ainda mira
+      this.setCrouch(input.down && this.onGround && this.hurtTimer <= 0);
+      // Durante o empurrão o jogador não controla o movimento
+      if (this.hurtTimer <= 0) this.updateHorizontal(this.crouching ? 0 : input.moveX, delta / 1000);
+      this.updateJump(input, delta);
+    }
+    this.updateWeapons(input, delta);
 
     // Pouso de uma queda
     const grounded = this.onGround;
@@ -373,32 +431,45 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
   /** Corpo, braços e arma, de trás para a frente (para a luz por pixel) */
   get layers() {
-    return this.rig.around<Phaser.GameObjects.Sprite>(this);
+    const layers = this.rig.around<Phaser.GameObjects.Sprite>(this);
+    return this.duel ? this.duel.rig.around(...layers) : layers;
   }
 
-  /** Boca do cano como está desenhada (clarão, começo do traçante e do chicote) */
+  /** Boca do cano como está desenhada (clarão e começo do traçante) */
   gunTip() {
     return this.rig.tip(this, this.aim);
   }
 
-  /** Troca o desenho da arma em mãos */
-  private equipGun() {
-    this.rig.setWeapon(this.arsenal.current, this.arsenal.levelOf(this.arsenal.current));
+  /** Troca o desenho do que tem em mãos */
+  private equip() {
+    const { current } = this.arsenal;
+    if (!this.arsenal.has(current)) this.rig.hold('');
+    else if (isGun(current)) this.rig.setWeapon(current, this.arsenal.levelOf(current));
+    this.duel?.equip();
   }
 
   /** Braços e arma no ombro, apontando para a mira (o corpo fica entre o braço de longe e a arma) */
-  private placeGun(_time: number, delta: number) {
+  private placeGun() {
     if (this.dead) return;
+    const { duel, duelist } = this;
+    // Caído, os braços já estão no desenho do corpo
+    if (this.lying) {
+      this.rig.setVisible(false);
+      duel?.rig.setVisible(false);
+      return;
+    }
+    if (duelist) {
+      this.rig.setVisible(false);
+      duelist.rig.follow(this);
+      return;
+    }
+    duel?.rig.setVisible(false);
     this.rig.setDepth(this.depth).setVisible(this.visible).follow(this, this.aim);
-    if (!this.lash?.active) return;
-    const hand = this.gunTip();
-    this.lash.update(delta, hand.x, hand.y, this.depth + 1);
   }
 
   takeHit(hit: Hit) {
-    if (this.dead || this.god || this.ghost || this.protectTimer > 0 || this.graceTimer > 0) return false;
     const contact = hit.weapon === 'contact';
-    if (contact && this.invincibleTimer > 0) return false;
+    if (this.untouchable(contact)) return false;
     if (hit.attacker?.team === 'monster' && this.sheltered?.()) return false;
 
     const shielded = hit.splash && this.hasPower('shield');
@@ -409,7 +480,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       this.body.setVelocity(0, 0);
       this.play(`${this.texture.key}-death`);
       this.rig.setVisible(false);
-      this.lash?.stop();
+      this.duel?.interrupt();
+      this.duel?.rig.setVisible(false);
       this.emit('died', hit);
       return true;
     }
@@ -420,6 +492,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       this.hurtTimer = PLAYER.hurtStunTime;
       this.invincibleTimer = PLAYER.invincibleTime;
       this.isJumping = false;
+      this.duelist?.interrupt();
     } else {
       this.graceTimer = this.hitGraceMs;
       this.body.velocity.x += hit.kx;
@@ -427,6 +500,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       if (Math.hypot(hit.kx, hit.ky) > STUN_KNOCK) {
         this.hurtTimer = WEAPON_STUN_MS;
         this.isJumping = false;
+        this.duelist?.interrupt();
       }
     }
     this.emit('hurt', hit);
@@ -455,6 +529,37 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.flying = true;
   }
 
+  // ---------- lâmina e braço (Ato 2) ----------
+  /** Quicou em quem ele cravou, vindo do alto: o pulo duplo e a investida voltam */
+  bounce(vy: number) {
+    this.body.setVelocityY(-vy);
+    this.isJumping = false;
+    this.flying = false;
+    this.freshen();
+  }
+  /** Pula da parede em que estava agarrado */
+  leap(vx: number, vy: number) {
+    this.jump(vy);
+    this.body.setVelocityX(vx);
+    this.flying = true;
+    this.freshen();
+    this.emit('jump', false);
+  }
+  private freshen() {
+    this.airJumpsLeft = this.canDoubleJump ? 1 : 0;
+    this.airDashUsed = false;
+  }
+  /** A própria carne o morde: sem empurrão, e a armadura não segura */
+  gnawed(damage: number) {
+    if (this.god || this.dead) return;
+    this.vitals.damage(damage);
+    this.emit('gnawed');
+  }
+  /** O tiro que chegava foi aparado ou segurado? */
+  deflect(m: Missile) {
+    return !this.dead && !!this.duelist?.deflect(m);
+  }
+
   /** Pisou em espinhos: dano e um pulo para cima (com a invencibilidade normal de contato) */
   spikeHit(damage: number) {
     return this.takeHit({ damage, kx: this.body.velocity.x * 0.3, ky: -PLAYER.knockbackY * 1.3, attacker: null, weapon: 'contact' });
@@ -473,17 +578,28 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     return this.takeHit({ damage: 0, instakill: true, kx: 0, ky: 0, attacker, weapon: 'fall' });
   }
 
-  /** Encostou num inimigo em `sourceX`. */
-  contactHit(sourceX: number, damage: number) {
-    if (this.sheltered?.()) return false;
-    const away = this.x < sourceX ? -1 : 1;
-    return this.takeHit({
-      damage,
-      kx: away * PLAYER.knockbackX,
-      ky: -PLAYER.knockbackY,
-      attacker: null,
-      weapon: 'contact',
-    });
+  /** Por quanto tempo ainda (ms) nenhum tiro o fere, depois de levar um */
+  get spared() {
+    return Math.max(this.protectTimer, this.graceTimer);
+  }
+  /** O mesmo, para golpes de perto e encostões */
+  get sparedNear() {
+    return Math.max(this.spared, this.invincibleTimer);
+  }
+
+  /** Nada o fere agora? (`contact`: golpe de perto ou encostão) */
+  private untouchable(contact: boolean) {
+    return this.dead || this.god || this.ghost || this.protectTimer > 0 || this.graceTimer > 0 || (contact && this.invincibleTimer > 0) || !!this.duelist?.untouchable;
+  }
+
+  /** Golpe de perto ou encostão de `by`, que está em `x`; pode ser aparado. Devolve se feriu. */
+  contactHit(x: number, damage: number, by?: Enemy, kx: number = PLAYER.knockbackX, ky: number = -PLAYER.knockbackY) {
+    if (this.dead || this.sheltered?.()) return false;
+    const { duelist } = this;
+    if (duelist?.parry(x, by) || this.untouchable(true)) return false;
+    const away = this.x < x ? -1 : 1;
+    this.takeHit({ damage: duelist?.soften(x, damage) ?? damage, kx: away * kx, ky, attacker: null, weapon: 'contact' });
+    return true;
   }
 
   /** Volta à vida em (x, y) (treino e PvP), com `protectMs` de proteção. */
@@ -502,7 +618,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     this.vitals.reset(hp);
   }
 
-  private updateWeapons(input: InputState) {
+  private updateWeapons(input: InputState, delta: number) {
+    if (!this.authority) return this.mimeShots(input, delta);
+    const { duelist } = this;
+    if (duelist) return duelist.update(input, delta);
+    this.duel?.coast(delta);
     const { weaponSlot: slot } = input;
     const picked = slot >= 0 && this.arsenal.selectSlot(slot);
     if (!picked && input.weaponCycle) this.arsenal.cycle(input.weaponCycle);
@@ -515,10 +635,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
         this.rig.kick();
         this.emit('shot');
       }
-      if (def.whip) (this.lash ??= new WhipLash(this.scene)).start(def.level ?? 0, def.range ?? 112, this.aim);
       this.arsenal.fired(spent, this.hasPower('haste') ? 1 / HASTE : 1);
       this.protectTimer = 0;
     }
+  }
+
+  /** Convidado do PvP: quem atira é o anfitrião; aqui só se conta a cadência, para a mira responder na hora */
+  private mimeShots({ shoot }: InputState, delta: number) {
+    const { arsenal } = this;
+    arsenal.update(delta);
+    if (!shoot || !arsenal.ready) return;
+    if (arsenal.def.kind !== 'beam') this.emit('shot');
+    arsenal.fired(false, this.hasPower('haste') ? 1 / HASTE : 1);
   }
 
   private setCrouch(on: boolean) {
@@ -545,6 +673,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
         vy: this.body.velocity.y,
       },
       delta,
+      this.lying ? RISE.down : this.prone > 0 ? RISE.up : this.duelist?.pose,
     );
   }
 
@@ -597,6 +726,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
       this.coyoteTimer = 0;
       this.setCrouch(false);
       this.body.setVelocityY(DROP_SPEED);
+      this.emit('deed', 'drop');
       return;
     }
 

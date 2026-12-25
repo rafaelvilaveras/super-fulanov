@@ -1,9 +1,10 @@
-// Personagens jogáveis em camadas. O corpo sai em 19 quadros SEM os braços da frente; braços e armas são desenhados
+// Personagens jogáveis em camadas. O corpo sai em quadros SEM os braços da frente; braços e armas são desenhados
 // à parte em 19 ângulos de mira (-90° a 90°), todos presos no mesmo ponto (o ombro de perto), e o jogo empilha:
 // braço de longe → corpo → arma → braço de perto (src/entities/ArmRig.ts). Assim qualquer roupa segura qualquer arma
 // e nada é girado na tela (os pixels ficam sempre retos).
 //
 // Uma roupa (soldier.mjs, diver.mjs, fighters.mjs) é { mats, rig?, body(m, R, sway), arm(m, R, S, H, pole, side), pad(m, R, S, side) }:
+// Quem luta com lâmina (Ato 2) usa os braços soltos (`reachArm`): só a direção e a distância da mão, sem arma presa a eles.
 // R = esqueleto da pose; S/H = ombro e mão; side = 1 lado de perto, -1 lado de longe; sway = quanto o pano balança.
 import { develop } from './develop.mjs';
 import { gun } from './guns.mjs';
@@ -32,7 +33,7 @@ export const holdFor = ([x, y]) =>
 
 /** Do ombro ao centro do giro, e do centro ao cabo (este gira com a mira): iguais em src/art/sprites.ts (GRIP) */
 export const GRIP = { still: [3.4, 0.6], turn: [5, 2.4] };
-/** Balanço do pano em cada quadro (capa, abas): parado, corrida, pulo, queda, agachado, dano, morto */
+/** Balanço do pano em cada quadro (capa, abas): parado, corrida, pulo, queda, agachado, dano, morto e a luta com lâmina */
 const SWAY = [
   0,
   0.1,
@@ -46,6 +47,14 @@ const SWAY = [
   0.1,
   -0.5,
   0,
+  1.3,
+  -0.9,
+  -1.2,
+  0.9,
+  0.2,
+  1.5,
+  1.9,
+  2.2,
 ];
 /** Metade do lado das telas de braço e de arma (o ombro fica no meio) */
 const ARM_R = 26;
@@ -75,12 +84,30 @@ export function bodyBuffer(outfit, f, ss = 3) {
   move(m, BODY.ox - 24, BODY.oy - 47);
   return render(m, BODY.w, BODY.h, { ss });
 }
-/** Onde fica o ombro de perto em cada quadro, a partir dos pés */
-export const shoulders = (outfit) =>
-  POSES.map((p) => {
-    const R = rig(p, outfit.rig);
-    return [Math.round(R.shN[0] - 24), Math.round(R.shN[1] - 47)];
+/** Onde fica o ombro (`side`: 'shN' de perto, 'shF' de longe) em cada um dos `n` primeiros quadros, a partir dos pés */
+export const shoulders = (outfit, n, side = 'shN') =>
+  POSES.slice(0, n).map((p) => {
+    const S = rig(p, outfit.rig)[side];
+    return [Math.round(S[0] - 24), Math.round(S[1] - 47)];
   });
+
+/** Direções do braço solto e as distâncias da mão ao ombro (px): perto do corpo e esticado */
+export const REACH_DIRS = 24;
+export const REACHES = [11, 14];
+/** Braço de perto sem arma, com a mão na direção `ang` (graus), a `reach` px do ombro */
+export function reachArm(outfit, ang, reach, ss = 3) {
+  const m = model();
+  const R = rig(POSES[0], outfit.rig);
+  const a = rad(ang);
+  const S = R.shN;
+  // O cotovelo cai para trás; com o braço para trás, para a frente
+  const bend = Math.cos(a) < -0.2 ? [0.3, 1, 0.5] : [-0.35, 1, 0.55];
+  outfit.arm(m, R, S, [S[0] + Math.cos(a) * reach, S[1] + Math.sin(a) * reach, S[2] + 1.4], bend, 1);
+  outfit.pad(m, R, S, 1);
+  move(m, ARM_R - S[0], ARM_R - S[1]);
+  const buf = render(m, ARM_R * 2, ARM_R * 2, { ss });
+  return (mats) => ({ ...develop(buf, mats), w: buf.w, h: buf.h, ox: ARM_R, oy: ARM_R });
+}
 
 /** Marca o que foi desenhado depois de `from` e apaga o resto do buffer (some o corpo, fica só a peça) */
 function only(m, buf, from) {
@@ -174,6 +201,12 @@ export function gunIcon(draw, mats, ss = 3) {
   draw(m, [22, 18, 0], 0);
   const buf = render(m, 60, 34, { ss });
   return { ...develop(buf, mats), w: 60, h: 34, ox: 22, oy: 18 };
+}
+/** Peça solta (lâmina, braço da Abominação) presa no meio de um quadrado: `draw(m, pivot, ang)` */
+export function loose(draw, mats, ang, r, ss = 3) {
+  const m = model();
+  draw(m, [r, r, 0], ang);
+  return { ...develop(render(m, r * 2, r * 2, { ss }), mats), w: r * 2, h: r * 2, ox: r, oy: r };
 }
 /** Roupa inteira de pé, braços largados (item de armadura) */
 export function suitBuffer(outfit, ss = 3) {

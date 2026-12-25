@@ -19,15 +19,17 @@ export interface InputState {
   weaponSlot: number;
   /** -1 arma anterior, 1 próxima, 0 nada */
   weaponCycle: number;
-  /** Investida (Ato 2): true só no frame em que Shift ou o botão direito foi apertado; não vai pela rede */
+  /** Investida (Ato 2): true só no frame em que a tecla foi apertada; não vai pela rede */
   dash?: boolean;
+  /** Braço esquerdo (Ato 2) segurado: toque apara, segurar age; não vai pela rede */
+  arm?: boolean;
 }
 
 export const NO_INPUT: InputState = {
   moveX: 0, down: false, jump: false, jumpPressed: false, shoot: false, aim: 0, weaponSlot: -1, weaponCycle: 0,
 };
 
-type Action = 'left' | 'right' | 'down' | 'jump' | 'shoot' | 'dash';
+type Action = 'left' | 'right' | 'down' | 'jump' | 'shoot' | 'dash' | 'arm';
 
 /** Evento global (game.events) emitido ao clicar num botão do HUD: o clique não vira tiro */
 export const UI_CLICK = 'ui-click';
@@ -40,8 +42,8 @@ export interface Aimer {
 
 /**
  * Lê teclado e mouse e produz o InputState. Mesmo esquema no jogo todo:
- * A/D ou ←→ movem, W/Espaço/Z/↑ pulam, S/↓ agacha, mouse mira e o botão esquerdo (ou X/J) atira,
- * 1-9, Q/E e a roda trocam de arma.
+ * A/D ou ←→ movem, W/Espaço/Z/↑ pulam, S/↓ agacha, mouse mira, o botão esquerdo (ou X/J) atira ou corta,
+ * o direito (ou L) usa o braço no Ato 2, Shift, C ou K dão a investida, 1-9, Q/E e a roda trocam de arma.
  */
 export class Input {
   private keys: Record<Action, Phaser.Input.Keyboard.Key[]>;
@@ -49,7 +51,7 @@ export class Input {
   private prevDash = false;
   private slot = -1;
   private cycle = 0;
-  /** Clique que abriu/fechou um menu não vira tiro: ignora o botão até ele ser solto */
+  /** Clique que abriu/fechou um menu não vira tiro nem golpe: ignora os botões até serem soltos */
   private mouseHeldOff = true;
 
   constructor(private scene: Phaser.Scene) {
@@ -62,7 +64,8 @@ export class Input {
       down: add(K.DOWN, K.S),
       jump: add(K.W, K.UP, K.SPACE, K.Z),
       shoot: add(K.X, K.J),
-      dash: add(K.SHIFT, K.K),
+      dash: add(K.SHIFT, K.C, K.K),
+      arm: add(K.L),
     };
 
     kb.on('keydown', (e: KeyboardEvent) => {
@@ -100,14 +103,15 @@ export class Input {
     this.cycle = 0;
 
     const pointer = this.scene.input.activePointer;
-    const dash = this.held('dash') || pointer.rightButtonDown();
+    const dash = this.held('dash');
     state.dash = dash && !this.prevDash;
     this.prevDash = dash;
     const world = this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
     state.aim = Math.atan2(world.y - aimer.muzzleY, world.x - aimer.x);
-    const mouseDown = pointer.leftButtonDown();
-    if (!mouseDown) this.mouseHeldOff = false;
-    state.shoot ||= mouseDown && !this.mouseHeldOff;
+    const [left, right] = [pointer.leftButtonDown(), pointer.rightButtonDown()];
+    if (!left && !right) this.mouseHeldOff = false;
+    state.shoot ||= left && !this.mouseHeldOff;
+    state.arm = this.held('arm') || (right && !this.mouseHeldOff);
     return state;
   }
 }

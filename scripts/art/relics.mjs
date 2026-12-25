@@ -1,6 +1,6 @@
 // Itens do chão, power-ups e alvos de treino, esculpidos em 3D (sculpt.mjs) na linha "Relíquias de ferro" (escolha do
-// usuário): sangue em frascos cintados, couraças rebitadas, poderes em gaiolas de ferro. A munição tem um desenho por arma
-// e, no Ato 2, um por magia. Cada item é um punhado de quadros: balança de um lado para o outro (o líquido fica no nível)
+// usuário): sangue em frascos cintados, couraças rebitadas, poderes em gaiolas de ferro. A munição tem um desenho por arma;
+// no Ato 2, em vez dela, a brasa da fúria e a carne do braço. Cada item é um punhado de quadros: balança de um lado para o outro (o líquido fica no nível)
 // ou, nos poderes, dá uma volta sem emenda. Saem num atlas só (items.png), animados por src/art/items.ts.
 import { develop, mat } from './develop.mjs';
 import { model, noise3, render, rotM } from './sculpt.mjs';
@@ -36,12 +36,8 @@ const MATS = {
   // Ato 2
   nacar: mat(0xb8d2cc, { spec: 0.6, gloss: 10, light: 0xfff0f8, shadow: 0x243850 }),
   concha: mat(0xc89a86, { spec: 0.3, gloss: 10 }),
-  coral: mat(0xe0705a, { spec: 0.25 }),
-  gelo: mat(0x8cd4ee, { spec: 0.9, gloss: 16, light: 0xffffff, shadow: 0x1c3c78 }),
-  alga: mat(0x4a7048),
-  ovo: mat(0x58c0ac, { spec: 0.8, gloss: 14, light: 0xf0fff4, shadow: 0x0c3a48 }),
-  tinta: mat(0x5a3a94, { spec: 0.7, gloss: 14, light: 0xe0b8ff, shadow: 0x140826 }),
-  enguia: mat(0x3a6a72, { spec: 0.6, gloss: 12 }),
+  carne: mat(0xa8383c, { spec: 0.55, gloss: 14, light: 0xf0988a, shadow: 0x300814, cool: 0.5 }),
+  gordura: mat(0xdcae98, { spec: 0.4, gloss: 12, light: 0xfff0e0 }),
   agua: glow(0x5fe0d4, 0xd0fff4, 0x0c5a70),
 };
 
@@ -282,171 +278,64 @@ const AMMO = {
   },
 };
 
-// ---------------------------------------------------------------- munição do Ato 2 (uma oferenda por magia)
-/** Concha em leque aberta para cima, com caneluras */
-function scallop(m, y, r, material = 'concha') {
-  m.part(material, { k: 0.8 }, (g) => {
-    for (let i = -4; i <= 4; i++) {
-      const a = (i / 4) * 1.15;
-      g.cone([0, y + r * 0.5, 0], [Math.sin(a) * r, y - Math.cos(a) * r * 0.42, 3.4 - Math.abs(i) * 0.4], 1.6, 1.9);
-    }
-    g.ball([0, y + r * 0.55, 0], [3.4, 2, 3]);
+// ---------------------------------------------------------------- Ato 2: a fúria da lâmina e a carne do braço
+/** Chama: línguas em volta de um miolo claro, que se torcem sem sair do lugar */
+function flame(m, t, y, r) {
+  const sway = (i, k) => Math.sin(t * 6.28 + i * 2.1) * k;
+  m.part('rubro', { k: 1.6 }, (g) => {
+    g.ball([0, y, 0], [r, r * 0.8, r * 0.8]);
+    [[-0.62, 1.5], [0.66, 1.75], [0, 2.7]].forEach(([x, tall], i) =>
+      g.cone([x * r, y - r * 0.3, 0], [x * r * 0.8 + sway(i, r * 0.24), y - r * tall, 0], r * (i === 2 ? 0.62 : 0.46), 0.3),
+    );
   });
+  m.part('ambar', { k: 1.2 }, (g) => g.ball([0, y + r * 0.1, r * 0.45], [r * 0.58, r * 0.56, r * 0.5]).cone([0, y, r * 0.5], [sway(2, r * 0.16), y - r * 1.5, r * 0.3], r * 0.44, 0.3));
 }
-const OFFERING = {
-  /** Agulhas de Coral: feixe de espinhos amarrado com alga */
-  mg(m) {
-    for (let i = -3; i <= 3; i++)
-      m.part(i % 2 ? 'coral' : 'laranja', { k: 0.3 }, (g) =>
-        g.cone([i * 0.9, 9, (i % 2) * 1.5], [i * 3.1, -10 + Math.abs(i) * 1.4, (i % 2) * 1.5], 1.5, 0.25),
-      );
-    m.part('alga', { bump: [0.3, 0.6] }, (g) =>
-      g.ring([0, 4.4, 0], [0, 1, 0], 3.4, 1.4).ring([0, 6.6, 0], [0.1, 1, 0], 3, 1.2).cone([3, 5.6, 2], [6.4, 9.6, 2.4], 0.9, 0.4),
-    );
-  },
-  /** Leque de Gelo: cristais abertos em leque sobre uma concha */
-  shotgun(m) {
-    scallop(m, 6, 9);
-    for (let i = -2; i <= 2; i++) {
-      const a = i * 0.46;
-      const L = 14 - Math.abs(i) * 1.7;
-      m.part('gelo', {}, (g) =>
+const ACT2 = {
+  /** Fúria: brasa viva num braseiro de ferro de três garras */
+  fury(m, t) {
+    flame(m, t, 1, 7.4);
+    m.part('ferro', { k: 0.8, bump: [0.25, 0.4] }, (g) => g.ball([0, 7.4, 0], [8, 4.6, 7]).box([0, 1.6, 0], [12, 3.6, 10], 0.3, undefined, true));
+    m.part('ouro', {}, (g) => g.ring([0, 5.4, 0], [0, 1, 0], 7.4, 0.8));
+    rings(null, 3, (a) =>
+      m.part('ferro', { k: 0.5 }, (g) =>
         g
-          .cone([Math.sin(a) * 3, 5, 2], [Math.sin(a) * L * 0.8, 4 - Math.cos(a) * L * 0.8, 2], 1.6, 2.1)
-          .cone([Math.sin(a) * L * 0.8, 4 - Math.cos(a) * L * 0.8, 2], [Math.sin(a) * L, 4 - Math.cos(a) * L, 2], 2, 0.2),
-      );
-      m.spot([Math.sin(a) * L * 0.7 - 1, 4 - Math.cos(a) * L * 0.7, 4.4], 0xffffff, { glow: false });
-    }
-  },
-  /** Rajada de Granizo: concha cheia de pedras de gelo */
-  dshotgun(m) {
-    for (const [x, y, z, r] of [
-      [-5, 0, 0, 4],
-      [4.6, 0.6, 0.4, 4.2],
-      [0, -4.6, -1, 4.2],
-      [0, 1.6, 4, 4.2],
-      [-3.4, -7.6, -2, 2.4],
-      [5.4, -5.6, -1, 2.6],
-    ])
-      m.part('gelo', { bump: [0.6, 0.5] }, (g) => g.ball([x, y, z], r));
-    m.part('concha', { k: 1.2, paint: (p) => (Math.abs((Math.atan2(p[0] - C, p[1] - C + 8) * 9) % 1) < 0.24 ? 'nacar' : null) }, (g) =>
-      g.ball([0, 4, 0], [11, 8, 8]).box([0, -6, 0], [14, 8, 12], 0.4, undefined, true),
+          .cone([Math.cos(a + 0.5) * 6.6, 6, Math.sin(a + 0.5) * 6], [Math.cos(a + 0.5) * 10.2, 0, Math.sin(a + 0.5) * 9], 1.5, 1)
+          .cone([Math.cos(a + 0.5) * 10.2, 0, Math.sin(a + 0.5) * 9], [Math.cos(a + 0.5) * 7.4, -5, Math.sin(a + 0.5) * 7], 1, 0.25),
+      ),
     );
+    m.part('ferro', {}, (g) => g.cone([0, 11, 0], [0, 14.6, 0], 2.4, 1.1).cyl([0, 15.4, 0], [0, 13.8, 0], 4.4, 0.5));
   },
-  /** Bolhas Abissais: cacho de ovos translúcidos */
-  grenade(m) {
-    for (const [x, y, z, r] of [
-      [-5, 3.4, 0, 5],
-      [5, 3.6, 0.6, 5],
-      [0, -4, -0.6, 5.2],
-      [0.4, 5, 4.4, 3.4],
-    ]) {
-      m.part('ovo', {}, (g) => g.ball([x, y, z], r));
-      m.part('tinta', {}, (g) => g.ball([x + 0.6, y + 0.8, z + r * 0.72], [r * 0.36, r * 0.36, r * 0.36]));
-      shine(
-        m,
-        [
-          [x - r * 0.45, y - r * 0.45],
-          [x - r * 0.45 + 1, y - r * 0.45],
-        ],
-        z + r,
-      );
-    }
-    m.part('alga', { k: 0.6 }, (g) => g.cone([-3, 9, 0], [-8, 11, 1], 1, 0.4).cone([2, 9, 0], [8, 11, 1], 1, 0.4));
-  },
-  /** Torpedo de Tinta: bolsa violeta com tentáculos */
-  rocket(m, t) {
-    m.part('tinta', { k: 2.4 }, (g) => g.ball([0, -1, 0], [6.6, 7.6, 6]).cone([0, -7, 0], [0, -12, 0], 3, 1.4));
-    m.part('corda', {}, (g) => g.ring([0, -9.4, 0], [0, 1, 0], 2.6, 0.9));
-    for (let i = -2; i <= 2; i++) {
-      const s = Math.sin(t * 6.28 + i) * 1.2;
-      m.part('tinta', { k: 0.6 }, (g) =>
-        g.cone([i * 2, 5, 1], [i * 3 + s, 9.4, 2], 1.4, 0.9).cone([i * 3 + s, 9.4, 2], [i * 3.6 - s, 13, 1], 0.9, 0.35),
-      );
-    }
-    for (const s of [-1, 1]) m.part('ambar', {}, (g) => g.ball([s * 2.8, 1.4, 5.2], [1.4, 1.7, 0.9]));
-    shine(
-      m,
-      [
-        [-3, -4],
-        [-3, -3],
-        [-2, -5],
-      ],
-      6,
+  /** Carne: naco cru preso ao osso, amarrado, que ainda pulsa */
+  meat(m, t) {
+    const beat = 1 + 0.07 * Math.max(0, Math.sin(t * 12.57));
+    m.push(rotM(0, 0, 34));
+    m.part('osso', { k: 0.8 }, (g) => g.cone([0, 12.4, 0], [0, -12.6, 0], 1.9, 1.7).ball([-1.8, 14, 0], 2.5).ball([1.8, 13.6, 0], 2.4).ball([-1.6, -14, 0], 2.2).ball([1.7, -13.6, 0], 2.1));
+    m.part('carne', { k: 2.6, bump: [0.35, 0.35], paint: (p) => (noise3(p[0] * 0.3, p[1] * 0.16, 7) > 0.63 ? 'gordura' : null) }, (g) =>
+      g
+        .ball([0, 1.6, 0], [8.6 * beat, 8 * beat, 7 * beat])
+        .ball([1.6, -5.4, 0.4], [5.6 * beat, 5.4, 5])
+        .ball([-3, 6, 0], [5.4, 4.4, 4.8]),
     );
+    m.part('gordura', { k: 0.8 }, (g) => g.cone([-7.4, -1.4, 2], [-7, 5.6, 2], 1.7, 1.3).cone([-7.4, -1.4, 2], [-3.6, -7.4, 2], 1.6, 0.8));
+    m.part('corda', { bump: [0.4, 0.9] }, (g) => g.ring([0.4, -1.6, 0], [0.1, 1, 0], 7, 0.8).ring([0, 4.6, 0], [-0.1, 1, 0], 7.6, 0.8));
+    m.pop();
   },
-  /** Enguia: filhote enrolado, com o dorso aceso */
-  lightning(m) {
-    // Duas voltas no chão e o pescoço erguido como o de uma serpente
-    const coil = Array.from({ length: 16 }, (_, i) => {
-      const a = 0.4 + i * 0.78;
-      const r = 9.4 - i * 0.24;
-      return [Math.cos(a) * r, 8 + Math.sin(a) * r * 0.34 - i * 0.42, Math.sin(a) * r * 0.8];
-    });
-    const neck = [coil[15], [-3, -1, 3], [1.6, -5, 3], [0.4, -9.6, 3.4]];
-    m.part('enguia', { k: 0.7 }, (g) => {
-      for (let i = 1; i < coil.length; i++) g.cone(coil[i - 1], coil[i], 0.8 + i * 0.13, 0.9 + i * 0.13);
-      for (let i = 1; i < neck.length; i++) g.cone(neck[i - 1], neck[i], 2.6, 2.4);
-      g.ball([0.6, -10.4, 4.4], [3.6, 2.8, 4]);
-    });
-    m.part('ciano', {}, (g) => {
-      for (let i = 1; i < 15; i += 2) if (coil[i][2] > -2) g.ball([coil[i][0], coil[i][1] - 0.4, coil[i][2] + 1.3 + i * 0.1], 1);
-      for (const [x, y, z] of [
-        [-2.6, -1.6, 5.6],
-        [0.8, -5, 5.6],
-      ])
-        g.ball([x, y, z], 1);
-    });
-    m.part('ambar', {}, (g) => g.ball([-1, -11, 7.4], 0.95).ball([2.4, -11, 7.4], 0.95));
-  },
-  /** Arpão: três pontas de osso amarradas */
-  rail(m) {
-    for (const [x, tilt] of [
-      [-4.4, -13],
-      [0, 0],
-      [4.4, 13],
-    ]) {
-      m.push(rotM(0, 0, tilt), [x, 1, x ? 0 : 2]);
-      m.part('osso', { k: 0.5 }, (g) =>
-        g
-          .cone([0, 10, 0], [0, -6, 0], 1.3, 1.2)
-          .cone([0, -6, 0], [0, -12, 0], 1.7, 0.25)
-          .cone([0, -8, 0], [-3.4, -3.6, 0], 0.8, 0.3)
-          .cone([0, -8, 0], [3.4, -3.6, 0], 0.8, 0.3),
-      );
+  /** O que os segredos guardam: taça de ferro com a brasa e a carne juntas */
+  feast(m, t) {
+    m.push(rotM(), [0, -5, 0]);
+    flame(m, t, 0, 5.6);
+    m.pop();
+    for (const [x, tilt] of [[-7.4, -26], [7.6, 30]]) {
+      m.push(rotM(0, 0, tilt), [x, -1, 2]);
+      m.part('osso', { k: 0.6 }, (g) => g.cone([0, 5, 0], [0, -6.4, 0], 1.3, 1.2).ball([-1.2, -7.4, 0], 1.7).ball([1.2, -7.2, 0], 1.6));
+      m.part('carne', { k: 1.6, paint: (p) => (noise3(p[0] * 0.4, p[1] * 0.2, 3) > 0.62 ? 'gordura' : null) }, (g) => g.ball([0, 0.6, 0.4], [4, 4.6, 3.8]));
       m.pop();
     }
-    m.part('corda', { bump: [0.4, 0.9] }, (g) => g.box([0, 5, 1], [6, 1.6, 3], 1.4).box([0, 8, 1], [5, 1, 2.6], 0.9));
-  },
-  /** Orbe Bioluminescente: pérola acesa numa anêmona */
-  plasma(m, t) {
-    m.part('agua', {}, (g) => g.ball([0, -3.6, 0], 5.6 + Math.sin(t * 6.28) * 0.3));
-    rings(null, 9, (a, i) => {
-      const s = Math.sin(t * 6.28 + i * 1.4) * 0.9;
-      m.part(i % 2 ? 'coral' : 'concha', { k: 0.8 }, (g) =>
-        g
-          .cone([Math.cos(a) * 3, 8, Math.sin(a) * 3], [Math.cos(a) * 7 + s, 2, Math.sin(a) * 6], 1.8, 1.3)
-          .cone([Math.cos(a) * 7 + s, 2, Math.sin(a) * 6], [Math.cos(a) * 6.4 - s, -4, Math.sin(a) * 5], 1.3, 0.9),
-      );
+    m.part('ferro', { k: 1, bump: [0.25, 0.4] }, (g) => g.ball([0, 4, 0], [12.4, 6.4, 8.6]).box([0, -2.6, 0], [16, 4, 12], 0.4, undefined, true).cone([0, 9.4, 0], [0, 13.4, 0], 2.6, 1.6).cyl([0, 15.4, 0], [0, 13, 0], 6, 0.7));
+    m.part('ouro', {}, (g) => {
+      g.ring([0, 1.6, 0], [0, 1, 0], 11.8, 0.9);
+      for (const x of [-6.4, 0, 6.4]) g.ball([x, 5, 8 - Math.abs(x) * 0.18], 1.2);
     });
-    m.part('concha', { bump: [0.4, 0.4] }, (g) => g.ball([0, 9, 0], [6, 3, 5]));
-  },
-  /** Munição geral: ostra gigante aberta com a pérola acesa */
-  all(m, t) {
-    m.part('nacar', { k: 1 }, (g) => g.ball([0, -4, -5], [12, 9, 4], [-24, 0, 0]).ball([0, -4, -1.6], [10, 7.6, 3.6], [-24, 0, 0], true));
-    m.part('concha', { bump: [0.6, 0.4] }, (g) => g.ball([0, 7, 0], [12.4, 5.4, 8]).box([0, 1, 0], [15, 3, 11], 0.3, undefined, true));
-    m.part('coral', { k: 1.4 }, (g) => g.ball([0, 4.4, 1], [9.6, 1.8, 5.6]));
-    m.part('agua', {}, (g) => g.ball([0, 0.4, 2], 3.8 + Math.sin(t * 6.28) * 0.25));
-    shine(
-      m,
-      [
-        [-1.6, -1.4],
-        [-1.6, -0.4],
-      ],
-      6.4,
-    );
-    m.part('gelo', {}, (g) => g.ball([-6, 2.4, 3], 2));
-    m.part('ovo', {}, (g) => g.ball([6.2, 2.4, 3], 2.2));
   },
 };
 
@@ -732,7 +621,7 @@ export const RELICS = {
     }
   }, 26),
   ...Object.fromEntries(Object.entries(AMMO).map(([id, paint]) => [`ammo-${id}`, sway(paint, 26, 4)])),
-  ...Object.fromEntries(Object.entries(OFFERING).map(([id, paint]) => [`offering-${id}`, sway(paint, 22, 5)])),
+  ...Object.fromEntries(Object.entries(ACT2).map(([id, paint]) => [id, loop(paint)])),
   quad: power('quad'),
   haste: power('haste'),
   regen: power('regen'),

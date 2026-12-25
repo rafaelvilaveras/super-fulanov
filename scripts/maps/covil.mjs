@@ -2,7 +2,7 @@
 // Da nave partida desce-se pela garganta (o poço vertical do mapa) ou, com pulo duplo, salta-se por cima dela até a
 // galeria, onde um olho rúnico abre o portão do ventre (Z); um buraco no fim da galeria cai ao lado dele. À esquerda, o
 // ninho esconde a Armadura III. Depois do portão, a última capela inteira (salva) e a câmara do coração: ao entrar, o
-// portão de trás fecha, e a saída para o porto só abre com o chefe morto.
+// portão de trás fecha, e a saída para o Ato 2 só abre com o chefe morto.
 import { createMap } from './lib.mjs';
 
 export default function covil() {
@@ -54,6 +54,6 @@ export default function covil() {
 
   // ---------- depois da luta: a rocha se abre para o mar ----------
   m.carve(124, 26, 13, 8);
-  m.exit(136, 31, 1, 3, { to: 'porto' });
+  m.exit(136, 31, 1, 3, { to: 'ressaca' });
   return m.write();
 }

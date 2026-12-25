@@ -58,6 +58,8 @@ interface Spot {
 
 /** Luz parada do cenário ou de um objeto do mapa */
 interface Lamp extends Spot {
+  /** Qual é em SceneData.lights */
+  id?: number;
   part?: LivingPart;
   /** Fogo: apaga quando a água o cobre */
   fire: boolean;
@@ -85,6 +87,10 @@ export class PixelLight implements Lights {
   private lamps: Lamp[] = [];
   /** Grupos já acesos */
   private kindled = new Set<string>();
+  /** Luzes que se apagaram com o objeto que as dava (SceneData.lights) */
+  private spent = new Set<number>();
+  /** Objetos soltos e cacos: recebem luz como o cenário, atrás dos personagens */
+  private furniture: Drawable[] = [];
   private followers: Follow[] = [];
   private flashes: { x: number; y: number; r: number; color: Rgb; t: number; life: number }[] = [];
   private player?: { x: number; y: number; flipX?: boolean };
@@ -120,7 +126,7 @@ export class PixelLight implements Lights {
   ) {
     this.simple = new Lighting(scene, darkness);
     useLights(scene, this);
-    for (const l of backdrop.data.lights) if (!l[5]) this.light(l);
+    backdrop.data.lights.forEach((l, i) => !l[5] && this.light(l, i));
     for (const f of backdrop.flames) this.actors.push({ image: f, kind: 'glow' });
     this.rock = scene.textures.createCanvas('light-rock', 4, 4)!;
     this.refreshRock();
@@ -136,12 +142,13 @@ export class PixelLight implements Lights {
   }
 
   // ---------- cenário ----------
-  private light([x, y, r, kind, force]: SceneData['lights'][0]) {
+  private light([x, y, r, kind, force]: SceneData['lights'][0], id: number) {
     const sky = kind === 'moon' || kind === 'sun';
     const glass = kind === 'glass' || sky;
     const color = this.backdrop.data.look.tints[kind].map((v) => v * force) as Rgb;
     const part = this.backdrop.living.at(x, y);
     this.lamps.push({
+      id,
       part,
       fire: FIRES.includes(kind),
       hole: this.simple.add(x, y, r * 0.7),
@@ -166,7 +173,12 @@ export class PixelLight implements Lights {
     if (this.kindled.has(group)) return;
     this.kindled.add(group);
     this.backdrop.kindle(group);
-    for (const l of this.backdrop.data.lights) if (l[5] === group) this.light(l);
+    this.backdrop.data.lights.forEach((l, i) => l[5] === group && this.light(l, i));
+  }
+  /** Um objeto se quebrou (ou voltou): apaga as luzes e as chamas que eram dele */
+  snuff(lights: number[], flames: number[], out = true) {
+    for (const i of lights) this.spent[out ? 'add' : 'delete'](i);
+    for (const i of flames) this.backdrop.snuff(i, out);
   }
 
   // ---------- luzes (mesma interface da Lighting) ----------
@@ -202,6 +214,10 @@ export class PixelLight implements Lights {
   }
   shine(...images: Drawable[]) {
     for (const image of images) this.actors.push({ image, kind: 'glow' });
+  }
+  /** Objetos soltos do cenário, com as normais na folha deles */
+  furnish(...images: Drawable[]) {
+    this.furniture.push(...images);
   }
 
   /** Corpos d'água: a mesma lista é lida a cada quadro (a superfície anda) */
@@ -241,8 +257,8 @@ export class PixelLight implements Lights {
     if (full && !this.normals) this.build(w + 2, h + 2);
     this.backdrop.place(x, y, w, h, this.pools);
     this.simple.setVisible(!full);
-    for (const { x: lx, y: ly, fire, hole, warm, part } of this.lamps) {
-      hole.out = fire && submerged(this.pools, lx, ly);
+    for (const { id, x: lx, y: ly, fire, hole, warm, part } of this.lamps) {
+      hole.out = (id !== undefined && this.spent.has(id)) || (fire && submerged(this.pools, lx, ly));
       warm.setVisible(!full && !hole.out).setAlpha(WARM_ALPHA * strength(part, scene.time.now / 1000, lx));
     }
     for (const s of this.screens) s.setVisible(full).setPosition(x, y);
@@ -403,6 +419,8 @@ export class PixelLight implements Lights {
     };
     for (const image of this.backdrop.molten) put(image, 'glow'); // fica atrás do cenário: só aparece pelos vãos
     this.backdrop.stampBehind(map, x, y, w, h);
+    this.furniture = this.furniture.filter((image) => image.scene);
+    for (const image of this.furniture) put(image, 'actor');
     this.actors = this.actors.filter((a) => a.image.scene);
     for (const { image, kind } of this.actors) put(image, kind);
     this.backdrop.stampOver(map, x, y, w, h);

@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { TILE } from '../data/tiles';
 import type { Heat } from '../art/heat';
-import type { WeaponDef } from '../data/weapons';
+import { isGun, type WeaponDef, type WeaponId } from '../data/weapons';
 import { Missile } from '../entities/Missile';
 import { shotHeat } from '../entities/projectileLook';
+import type { Clutter } from '../systems/Clutter';
 import type { Fx } from '../systems/Fx';
 import type { Sanctuary } from '../systems/Sanctuary';
-import { bodiesOverlap, bodyContains, HEAD_MULT, isHead, sameTeam, type Hit, type Matter, type Target } from './types';
+import { bodiesOverlap, bodyContains, HEAD_MULT, isHead, sameTeam, type Hit, type Matter, type Shape, type Target } from './types';
 import { VisualRenderer, type Visual } from './visuals';
 
 /** Empurrão: px/s por ponto de dano (vezes o multiplicador da arma), com teto */
@@ -17,6 +18,13 @@ const TRACE_STEP = 4;
 const SPLAT: Partial<Record<Heat, Matter>> = { acid: 'jelly', tide: 'jelly', hex: 'mist', coral: 'shell' };
 /** Ponta da arma de quem não diz a dela (WeaponDef.barrel) */
 const BARREL = 18;
+/** Objetos do cenário que um tiro quebra pelo caminho: mais um a cada tanto de dano */
+const PUNCH = 40;
+const punch = (damage: number) => 1 + Math.floor(damage / PUNCH);
+/** Projétil mais lento que isto (px/s) só encosta neles */
+const NUDGE = 140;
+/** Tiro aparado: vezes a velocidade e o dano com que veio, e quanto quem o disparou fica aberto se for pego por ele (ms) */
+const RETURN = { speed: 1.7, damage: 2.5, daze: 1500 };
 
 /** gunTip: boca do cano desenhada; só o clarão e o começo do traço saem dela (o tiro em si sai da linha da mira) */
 export type Shooter = Target & { x: number; y: number; gunTip?: () => { x: number; y: number } };
@@ -36,6 +44,22 @@ export function clearLine(ground: Phaser.Tilemaps.TilemapLayer, x1: number, y1: 
   return true;
 }
 
+/** Golpe de perto já medido (lâmina e braço do Ato 2) */
+export interface Blow {
+  weapon: WeaponId;
+  damage: number;
+  /** Rumo do golpe: para onde jorra o sangue */
+  dx: number;
+  dy: number;
+  /** Empurrão (px/s) */
+  kx: number;
+  ky: number;
+  crush?: boolean;
+  stun?: number;
+  /** Tira mais pedaços de quem morre */
+  deep?: boolean;
+}
+
 interface TraceResult {
   x: number;
   y: number;
@@ -53,13 +77,18 @@ const r100 = (v: number) => Math.round(v * 100) / 100;
 
 /**
  * Regras de dano e disparo de todas as armas, para todos os alvos da cena.
- * Eventos: `hit` (alvo, golpe, morreu?) e `visual` (efeito já desenhado, para repassar na rede).
+ * Eventos: `hit` (alvo, golpe, morreu?), `fired` (quem atirou, arma, x, y), `explode` (x, y, raio) e `visual` (efeito já
+ * desenhado, para repassar na rede).
  */
 export class Combat extends Phaser.Events.EventEmitter {
   readonly targets = new Set<Target>();
   readonly missiles: Phaser.Physics.Arcade.Group;
   /** Lugares seguros (campanha): o tiro de monstro se desfaz na borda */
   sanctuary?: Sanctuary;
+  /** Objetos do cenário que quebram: os golpes avisam por onde passaram */
+  clutter?: Clutter | null;
+  /** Congela o mundo por alguns ms: o peso de um golpe (a cena liga) */
+  freeze: (ms: number) => void = () => {};
   private visuals: VisualRenderer;
 
   constructor(
@@ -86,7 +115,7 @@ export class Combat extends Phaser.Events.EventEmitter {
     );
   }
 
-  /** Dispara a arma. Retorna se gastou munição (a Serra só gasta quando acerta). */
+  /** Dispara a arma. Retorna se gastou munição. */
   fire(shooter: Shooter, def: WeaponDef, x: number, y: number, angle: number): boolean {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
@@ -94,10 +123,10 @@ export class Combat extends Phaser.Events.EventEmitter {
     const mx = x + dx * barrel;
     const my = y + dy * barrel;
     const tip = shooter.gunTip?.() ?? { x: mx, y: my };
+    this.emit('fired', shooter, def, x, y);
     // O feixe tem som contínuo próprio
-    // (o chicote desenha o próprio golpe: sem clarão na boca)
     const lv = def.level ? { lv: def.level } : {};
-    if (def.kind !== 'beam') this.show({ k: 'shot', w: def.id, x: r(tip.x), y: r(tip.y), dx, dy, ...lv, ...(def.whip ? { nf: 1 } : {}) }, shooter.gunTip && (() => shooter.gunTip!()));
+    if (def.kind !== 'beam' && isGun(def.id)) this.show({ k: 'shot', w: def.id, x: r(tip.x), y: r(tip.y), dx, dy, ...lv }, shooter.gunTip && (() => shooter.gunTip!()));
 
     switch (def.kind) {
       case 'projectile': {
@@ -116,6 +145,7 @@ export class Combat extends Phaser.Events.EventEmitter {
         for (let i = 0; i < (def.pellets ?? 1); i++) {
           const a = angle + spread * Phaser.Math.FloatBetween(-1, 1);
           const tr = this.trace(x, y, a, def.range ?? 800, shooter);
+          this.clutter?.line(x, y, tr.x, tr.y, def.damage, punch(def.damage));
           if (tr.target) {
             const head = isHead(tr.target, tr.y);
             const sum = struck.get(tr.target) ?? { damage: 0, head: false, dx: Math.cos(a), dy: Math.sin(a) };
@@ -138,6 +168,7 @@ export class Combat extends Phaser.Events.EventEmitter {
       case 'beam': {
         // Atravessa os alvos até a parede; cada alvo já atravessado reduz o dano dos de trás
         const tr = this.trace(x, y, angle, def.range ?? 200, shooter, true);
+        this.clutter?.line(x, y, tr.x, tr.y, def.damage);
         // Cabeça só conta no primeiro alvo; os de trás levam o dano normal reduzido
         tr.passed.forEach((t, i) => {
           const damage = Math.max(1, Math.round(def.damage * (def.pierce ?? 1) ** i));
@@ -147,55 +178,31 @@ export class Combat extends Phaser.Events.EventEmitter {
         return true;
       }
 
-      case 'melee': {
-        if (def.whip) return this.whip(shooter, def, x, y, angle);
-        // Lâmina logo à frente do canhão
-        const reach = def.range ?? 32;
-        const bx = x + dx * reach * 0.6;
-        const by = y + dy * reach * 0.6;
-        this.show({ k: 'spark', x: r(bx), y: r(by) });
-        for (const t of this.targets) {
-          if (t === shooter || !t.alive) continue;
-          const c = closestPoint(t.body, bx, by);
-          if (Math.hypot(c.x - bx, c.y - by) > reach / 2) continue;
-          this.apply(t, def.damage, def.damage, dx, dy, shooter, def, !!def.instakill);
-          return true;
-        }
+      // Lâmina e braço têm golpes próprios (entities/duel/)
+      default:
         return false;
-      }
     }
   }
 
-  /**
-   * Chicote: varre uma faixa de ~16 px de largura do ombro até o alcance (ou a parede) e acerta, de uma vez,
-   * todos os alvos nela (o desenho do golpe fica com o atirador, ver WhipLash).
-   */
-  private whip(shooter: Shooter, def: WeaponDef, x: number, y: number, angle: number) {
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const reach = def.range ?? 112;
-    let end = reach;
-    for (let d = 8; d <= reach; d += TRACE_STEP) {
-      if (solidAt(this.ground, x + dx * d, y + dy * d)) {
-        end = d;
-        this.show({ k: 'spark', x: r(x + dx * d), y: r(y + dy * d), dx: r100(dx), dy: r100(dy), h: 'tide', snd: 'stone' });
-        break;
-      }
-    }
-    let hit = false;
-    for (const t of this.targets) {
-      if (t === shooter || sameTeam(shooter, t) || !t.alive) continue;
-      for (let d = 4; d <= end; d += 6) {
-        const px = x + dx * d;
-        const py = y + dy * d;
-        const c = closestPoint(t.body, px, py);
-        if (Math.hypot(c.x - px, c.y - py) > 8) continue;
-        this.apply(t, def.damage, def.damage, dx, dy, shooter, def, !!def.instakill);
-        hit = true;
-        break;
-      }
-    }
-    return hit;
+  /** Quem `by` pode ferir agora */
+  foes(by: Target) {
+    return [...this.targets].filter((t) => t !== by && t.alive && !sameTeam(by, t));
+  }
+
+  /** Dá um golpe de lâmina ou de braço em `target`. Devolve se o matou. */
+  wound(target: Target, by: Target, { weapon, damage, dx, dy, kx, ky, crush, stun, deep }: Blow) {
+    const amount = Math.max(1, Math.round(damage * (by.damageScale ?? 1)));
+    return this.land(target, { damage: amount, kx, ky, attacker: by, weapon, crush, stun }, dx, dy, deep);
+  }
+
+  /** Tiro aparado: volta para quem o disparou (ou por onde veio), mais rápido e mais forte */
+  returnShot(m: Missile, by: Target) {
+    const { owner } = m;
+    const v = m.body.velocity;
+    const speed = Math.max(420, Math.hypot(v.x, v.y) * RETURN.speed);
+    const at = owner?.alive ? owner.body.center : null;
+    const angle = at ? Math.atan2(at.y - m.y, at.x - m.x) : Math.atan2(-v.y, -v.x);
+    m.turnBack(by, angle, speed, RETURN.damage);
   }
 
   /**
@@ -220,6 +227,15 @@ export class Combat extends Phaser.Events.EventEmitter {
     }
   }
 
+  /** Parede rachada neste ponto? */
+  cracked(x: number, y: number) {
+    return this.ground.getTileAtWorldXY(x, y)?.index === TILE.CRACKED;
+  }
+  /** Rocha neste ponto? (`beams`: vigas e grades também contam) */
+  solid(x: number, y: number, beams = false) {
+    return beams ? !!this.ground.getTileAtWorldXY(x, y)?.collides : solidAt(this.ground, x, y);
+  }
+
   /** Visão dos inimigos e alcance das explosões */
   clearLine(x1: number, y1: number, x2: number, y2: number) {
     return clearLine(this.ground, x1, y1, x2, y2);
@@ -234,12 +250,21 @@ export class Combat extends Phaser.Events.EventEmitter {
         m.kill();
         continue;
       }
+      this.plow(m);
       for (const t of this.targets) {
         if (t === m.owner || sameTeam(m.owner, t) || !t.alive || !bodiesOverlap(m.body, t.body)) continue;
-        this.impact(m, t);
+        if (!t.deflect?.(m)) this.impact(m, t);
         break;
       }
     }
+  }
+
+  /** O projétil atravessa os objetos do cenário e os quebra, até perder a força */
+  private plow(m: Missile) {
+    const { x, y } = m.body.velocity;
+    const speed = Math.hypot(x, y);
+    const left = punch(m.def.splash?.damage ?? m.def.damage) - m.plowed;
+    if (this.clutter && left > 0 && speed > NUDGE) m.plowed += this.clutter.sweep(m.body, x / speed, y / speed, m.def.damage, 150, left);
   }
 
   /** Linha reta até a primeira parede ou alvo (com `pierce`, atravessa alvos e só para na parede). */
@@ -265,7 +290,7 @@ export class Combat extends Phaser.Events.EventEmitter {
 
   /** Projétil acertou um alvo (ou a parede, com target null). */
   private impact(m: Missile, target: Target | null) {
-    const { def, owner, x, y } = m;
+    const { def, owner, sender, x, y } = m;
     const vx = m.body.velocity.x;
     const vy = m.body.velocity.y;
     m.kill();
@@ -273,6 +298,7 @@ export class Combat extends Phaser.Events.EventEmitter {
       const len = Math.hypot(vx, vy) || 1;
       const head = isHead(target, m.body.center.y);
       this.apply(target, def.damage, def.damage, vx / len, vy / len, owner, def, !!def.instakill, false, head);
+      if (target === sender && target.alive) target.daze?.(RETURN.daze);
     }
     if (def.splash) this.explode(x, y, def, owner, target);
     else {
@@ -320,15 +346,20 @@ export class Combat extends Phaser.Events.EventEmitter {
     // Dano sempre inteiro (arredondado; o que era > 0 tira ao menos 1)
     const raw = damage * scale * (head ? headMult : 1);
     const hit: Hit = { damage: raw > 0 ? Math.max(1, Math.round(raw)) : 0, instakill, kx: dirX * k, ky: dirY * k, attacker, weapon: def.id, splash, head };
+    this.land(target, hit, dirX, dirY, splash || instakill || hit.damage >= 50);
+  }
+
+  /** Entrega o golpe. Quem sangra: jato na direção dele; morrendo, vira pedaços (`deep`: mais pedaços) */
+  private land(target: Target, hit: Hit, dirX: number, dirY: number, deep = false) {
     const died = target.takeHit(hit);
     this.emit('hit', target, hit, died);
-    // Quem sangra: jato na direção do golpe; morrendo, vira pedaços (explosão e golpe forte: mais pedaços)
     if (target.blood !== undefined && (hit.damage > 0 || died)) {
       const c = target.body.center;
       const n = Math.round(Phaser.Math.Clamp(hit.damage * 0.5, 3, 30));
       this.show({ k: 'blood', x: r(c.x), y: r(c.y), dx: r100(dirX), dy: r100(dirY), n, c: target.blood, ...(target.matter ? { m: target.matter } : {}) });
-      if (died) this.show({ k: 'gibs', x: r(c.x), y: r(c.y), n: splash || instakill || hit.damage >= 50 ? 14 : 8, c: target.blood });
+      if (died) this.show({ k: 'gibs', x: r(c.x), y: r(c.y), n: deep ? 14 : 8, c: target.blood });
     }
+    return died;
   }
 
   /** Desenha um efeito e avisa quem repassa pela rede; `tip` = boca do cano de quem atirou (só aqui, não vai pela rede) */
@@ -338,6 +369,6 @@ export class Combat extends Phaser.Events.EventEmitter {
   }
 }
 
-function closestPoint(b: Phaser.Physics.Arcade.Body, x: number, y: number) {
+export function closestPoint(b: Pick<Shape, 'x' | 'y' | 'right' | 'bottom'>, x: number, y: number) {
   return { x: Phaser.Math.Clamp(x, b.x, b.right), y: Phaser.Math.Clamp(y, b.y, b.bottom) };
 }

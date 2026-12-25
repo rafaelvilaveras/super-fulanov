@@ -29,16 +29,19 @@ export type ItemDef =
   | { kind: 'weapon'; weapon: WeaponId | 'random'; respawn: number }
   | { kind: 'ammo'; weapon: WeaponId; amount: number; respawn: number }
   | { kind: 'power'; power: PowerId; respawn: number }
-  /** Pacote de munição geral: um pouco de munição sorteada para cada arma que o jogador tem (ammoPackAmount) */
-  | { kind: 'ammoAll'; respawn: number };
+  /** Pacote de munição geral: um pouco de munição sorteada para cada arma que o jogador tem (ammoPackAmount); no Ato 2, o banquete: fúria cheia e fome nenhuma */
+  | { kind: 'ammoAll'; respawn: number }
+  /** Ato 2, no lugar da munição: brasa que enche a fúria, e carne que tira `amount` da fome do braço e devolve `heal` de vida */
+  | { kind: 'fury'; amount: number; respawn: number }
+  | { kind: 'meat'; amount: number; heal: number; respawn: number };
 
 /** Munição que cada caixa dá */
 const AMMO_BOX: Partial<Record<WeaponId, number>> = {
   mg: 50, shotgun: 15, dshotgun: 10, grenade: 5, rocket: 5, lightning: 60, rail: 10, plasma: 30,
 };
 
-/** Munição que os mortos armados derrubam (campanha; não volta) */
-const AMMO_DROP: Partial<Record<WeaponId, number>> = { shotgun: 5, dshotgun: 4, mg: 20, rocket: 2, plasma: 15 };
+/** Munição que cai dos mortos armados e dos objetos quebrados (campanha; não volta) */
+const AMMO_DROP: Partial<Record<WeaponId, number>> = { shotgun: 5, dshotgun: 4, mg: 20, grenade: 2, rocket: 2, lightning: 25, rail: 3, plasma: 15 };
 
 const HEALTH_RESPAWN = 35_000;
 const ARMOR_RESPAWN = 25_000;
@@ -62,6 +65,8 @@ export const ITEMS: Record<string, ItemDef> = {
   'w-random': { kind: 'weapon', weapon: 'random', respawn: RANDOM_WEAPON_RESPAWN },
   // Posto em toda sala secreta da campanha pelo gerador de mapas; pego uma vez só (fica no save)
   ammoPack: { kind: 'ammoAll', respawn: Infinity },
+  fury: { kind: 'fury', amount: 40, respawn: AMMO_RESPAWN },
+  meat: { kind: 'meat', amount: 40, heal: 10, respawn: AMMO_RESPAWN },
   // w-<arma>: a arma com a munição inicial; a-<arma>: caixa de munição
   ...Object.fromEntries(
     (Object.keys(WEAPONS) as WeaponId[]).map((weapon) => [`w-${weapon}`, { kind: 'weapon', weapon, respawn: WEAPON_RESPAWN }]),

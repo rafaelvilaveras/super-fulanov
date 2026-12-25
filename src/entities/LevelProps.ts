@@ -3,7 +3,7 @@ import { FITTINGS, LAVA } from '../art/scenes';
 import { weaponTexture } from '../art/sprites';
 import type { Hit, Target } from '../combat/types';
 import { TILE, tileFrame, tileSheet, torchAnim } from '../data/tiles';
-import type { WeaponId } from '../data/weapons';
+import { isGun, WEAPONS, type WeaponId } from '../data/weapons';
 import { play } from '../systems/Audio';
 import type { Fx } from '../systems/Fx';
 import { GLOW_DEPTH, LIGHT_DEPTH, lightingOf } from '../systems/Lighting';
@@ -95,7 +95,7 @@ function portcullis(scene: Phaser.Scene, { x, y, w }: Area, tint: number | null)
 /** Encostar de novo no portão fechado depois deste tempo (ms) o faz chacoalhar outra vez */
 const RATTLE_MS = 500;
 
-/** Portão: bloqueia até abrir (chave, alavanca ou runa); abre recolhendo para cima. */
+/** Portão: bloqueia até abrir (chave, alavanca ou runa); abre recolhendo para cima. Evento `moved`: abriu ou fechou. */
 export class Gate extends Phaser.GameObjects.Zone {
   declare body: Phaser.Physics.Arcade.StaticBody;
   opened = false;
@@ -124,6 +124,7 @@ export class Gate extends Phaser.GameObjects.Zone {
     if (this.opened) return;
     this.opened = true;
     this.body.enable = false;
+    this.emit('moved');
     if (instant) return this.show(0);
     play('gate.open', this);
     this.scene.cameras.main.shake(400, 0.002);
@@ -142,6 +143,7 @@ export class Gate extends Phaser.GameObjects.Zone {
     if (!this.opened) return;
     this.opened = false;
     this.body.enable = true;
+    this.emit('moved');
     play('gate.shut', this);
     this.slide(0, 1, 350, 'Cubic.in', () => this.scene.cameras.main.shake(200, 0.006));
   }
@@ -155,6 +157,7 @@ export class Gate extends Phaser.GameObjects.Zone {
 /** Base dos acionadores que também levam tiro (alavanca, runa): corpo parado, sem gravidade */
 abstract class Trigger extends Phaser.Physics.Arcade.Sprite implements Target {
   declare body: Phaser.Physics.Arcade.Body;
+  readonly prop = true;
   used = false;
   /** Brilho vermelho pulsante enquanto não foi acionado */
   private aura: Phaser.GameObjects.Image;
@@ -261,7 +264,7 @@ export class KeyPickup extends Floating {
 
 export class WeaponPickup extends Floating {
   constructor(scene: Phaser.Scene, x: number, y: number, readonly weapon: WeaponId) {
-    super(scene, x, y, weaponTexture(weapon), 0xffcd75);
+    super(scene, x, y, weaponTexture(weapon), isGun(weapon) ? 0xffcd75 : WEAPONS[weapon].color);
   }
 }
 

@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
 import type { Hit, Target } from '../combat/types';
+import { PLAYER } from '../config';
 import type { Player } from '../entities/Player';
 import { HIT_MARK, type HitMark } from '../ui/Crosshair';
 import { HEARTBEAT } from '../ui/hud';
@@ -11,12 +12,21 @@ import type { Fx } from './Fx';
 /** Com esta fração da vida ou menos, o coração bate no ouvido: de quanto em quanto (ms), quase morto e no limite */
 const LOW_HP = 0.25;
 const BEAT_MS = [540, 980] as const;
+/** Num arranque, um vulto a cada tanto (ms) */
+const GHOST_EVERY = 42;
 
 /** Liga som, partículas e tremida de tela aos eventos do jogador local e do combate. */
 export function wireJuice(scene: Phaser.Scene, combat: Combat | null, fx: Fx, player: Player) {
   wireBody(player);
   player.on('jump', (double: boolean) => double && fx.dust(player.x, player.y, 4));
-  player.on('dash', () => fx.dust(player.x, player.y, 6));
+  const blur = (ms: number) => {
+    for (let t = 0; t <= ms; t += GHOST_EVERY) scene.time.delayedCall(t, () => player.alive && fx.ghost(player.layers));
+  };
+  player.on('blur', blur);
+  player.on('dash', () => {
+    fx.dust(player.x, player.y, 6);
+    blur(PLAYER.dashTime);
+  });
   player.on('land', (x: number, y: number) => fx.dust(x, y));
   player.on('dry', () => play('dry'));
   player.on('hurt', () => scene.cameras.main.shake(120, 0.006));

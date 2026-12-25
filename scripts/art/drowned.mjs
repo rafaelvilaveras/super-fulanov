@@ -25,7 +25,7 @@ const SAILOR_MATS = {
   alga2: mat(0x344c2a, { shadow: 0x081224 }),
 };
 const SAILOR = { w: 92, h: 72, ox: 46, oy: 66 };
-/** `near`/`far` = pés [passo, altura]; mãos a partir do chão; `ball` = onde a bola de ferro está (x) */
+/** `near`/`far` = pés [passo, altura]; mãos a partir do chão; `ball` e `heave` = onde a bola de ferro está (x e altura) */
 function sailor({
   an = 0,
   lean = 14,
@@ -39,6 +39,7 @@ function sailor({
   nod = 8,
   mouth = 0.35,
   ball = -30,
+  heave = 0,
   sway = 0,
 }) {
   const m = model();
@@ -66,7 +67,7 @@ function sailor({
   const pe = perna(near, 1);
   // grilhão, corrente e bola de ferro
   m.part('ferro', {}, (g) => g.ring(V.add(pe, [0, -1.4, 0]), [0.1, 1, 0], 2.5, 0.9));
-  const bola = [ball, -5, 9];
+  const bola = [ball, -5 - heave, 9];
   const elos = Array.from({ length: 10 }, (_, i) => {
     const t = (i + 0.5) / 10;
     return V.add(V.mix(V.add(pe, [-2.4, -1, 0]), V.add(bola, [5, 1, 0]), t), [0, Math.min(0, S(t * Math.PI) * 3) + S(t * Math.PI) * 2.2, 0]);
@@ -206,6 +207,23 @@ const AFOGADO_POSES = {
     ball: -31,
     sway: 2 + i,
   }),
+  /** No ar (e nadando), com a bola de ferro pendurada */
+  leap: () => ({
+    lean: 20,
+    twist: 8,
+    hip: -3,
+    near: [9, 9],
+    far: [-10, 5],
+    handN: [18, -38, 9],
+    handF: [21, -45, -6],
+    curl: 0.15,
+    nod: -14,
+    mouth: 0.7,
+    ball: -24,
+    heave: 1,
+    sway: 3,
+  }),
+  daze: () => ({ lean: 36, twist: -6, hip: 4, near: [-7, 0], far: [8, 0], handN: [12, -9, 11], handF: [17, -12, -7], nod: 40, mouth: 0.9, sway: 4 }),
 };
 
 // ---------- Caranguejo-sino: um sino de navio que anda ----------
@@ -1032,6 +1050,8 @@ const PESCADOR = {
       ? { an: 1, near: [-9, 0], far: [5, 0], hip: 1, lean: -13, jaw: 1, lure: 1.6, push: -3 }
       : { an: 0, near: [-8, 0], far: [5, 0], hip: 1.6, lean: -7, jaw: 0.6, lure: 0.8, push: -2 },
   bite: (i) => ({ an: 2 + i, near: [-11, 0], far: [9, 0], hip: 2, lean: 9 - i * 4, jaw: i ? 0.14 : 0.04, lure: 3 + i, push: 5 - i * 2 }),
+  leap: () => ({ an: 1, near: [12, 10], far: [-9, 5], hip: -4, lean: -11, jaw: 0.36, lure: 4.4 }),
+  daze: () => ({ an: 3, near: [-9, 0], far: [8, 0], hip: 4.6, lean: 15, jaw: 0.5, lure: 5.6, push: 1 }),
 };
 
 /** Folhas: materiais e quadros na ordem das animações (src/art/anims.ts) */
@@ -1043,6 +1063,8 @@ export const TIDE_BEASTS = {
       ...volta(sailor, AFOGADO_POSES.idle, 4),
       ...ordem(sailor, AFOGADO_POSES.windup, 1),
       ...ordem(sailor, AFOGADO_POSES.grab, 2),
+      ...ordem(sailor, AFOGADO_POSES.leap, 1),
+      ...ordem(sailor, AFOGADO_POSES.daze, 1),
     ],
   },
   crab: {
@@ -1089,6 +1111,8 @@ export const TIDE_BEASTS = {
       ...volta(angler, PESCADOR.idle, 6),
       ...ordem(angler, PESCADOR.open, 2),
       ...ordem(angler, PESCADOR.bite, 2),
+      ...ordem(angler, PESCADOR.leap, 1),
+      ...ordem(angler, PESCADOR.daze, 1),
     ],
   },
 };

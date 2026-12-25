@@ -3,15 +3,15 @@
 //      pnpm gen:sprites efeitos inimigos  →  só essas partes (personagens, efeitos, inimigos, itens)
 //      pnpm gen:sprites crab abomknight  →  só estes inimigos (nomes em MONSTERS, art/bake.mjs)
 //
-// Personagens, armas, magias, inimigos e chefes são esculturas 3D (sculpt.mjs) reveladas em pixel art de poucos tons
+// Personagens, armas, lâminas, inimigos e chefes são esculturas 3D (sculpt.mjs) reveladas em pixel art de poucos tons
 // (develop.mjs), calculadas em paralelo por bake.mjs, assim como os itens (relics.mjs) e os efeitos (projéteis, clarões,
 // explosões, gore: effects.mjs).
 // Os PNGs podem ser retocados no Aseprite, mas rodar o script de novo sobrescreve.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { bounds, crop, pack, sheet, trim } from './art/atlas.mjs';
-import { AIMS, ARSENALS, FRAMES, MONSTERS, SHAPES, shoulderPath } from './art/bake.mjs';
+import { AIMS, ARMS, ARSENALS, BLADES, framesOf, MONSTERS, SHAPES, shoulderPath } from './art/bake.mjs';
 import { EFFECT_SHEETS } from './art/effects.mjs';
-import { HOLDS } from './art/figures.mjs';
+import { HOLDS, REACH_DIRS } from './art/figures.mjs';
 import { RELIC_SIZE, RELICS } from './art/relics.mjs';
 import { spikeFrames } from './art/traps.mjs';
 import { pngSmall } from './lib/png.mjs';
@@ -25,7 +25,7 @@ const save = (name, { w, h, px }) => write(name, pngSmall(w, h, px));
  * Folha com as normais junto, em <nome>-n.png, para a luz por pixel (lista igual a hasNormals em src/art/sprites.ts). As
  * outras cores dos modelos do PvP usam as da primeira.
  */
-const LIT = /^(soldado|fulanov$|fulanov-b|cacador$|templario$|bastiao$|arms-|guns-|monster-|spikes$|items$)/;
+const LIT = /^(soldado|fulanov$|fulanov-b|cacador$|templario$|bastiao$|arms-|guns-|blades$|cursed$|monster-|spikes$|items$)/;
 const saveSheet = (name, { w, h, px, nor }) => {
   save(`${name}.png`, { w, h, px });
   if (LIT.test(name)) save(`${name}-n.png`, { w, h, px: nor });
@@ -44,10 +44,13 @@ const mk = (t) => (t ? `-mk${t + 1}` : '');
 const tasks = [];
 const want = (...task) => tasks.push(task) - 1;
 const guns = !asked('personagens') ? [] : Object.entries(ARSENALS).flatMap(([set, { ids }]) => ids.flatMap((id) => TIERS.map((t) => ({ set, id, t, job: want('weapon', set, id, t) }))));
+const steel = !asked('personagens') ? [] : BLADES.flatMap((id) => TIERS.map((t) => ({ id, t, job: want('bladeSet', id, t) })));
+const flesh = !asked('personagens') ? [] : ARMS.flatMap((id) => TIERS.map((t) => ({ id, t, job: want('armSet', id, t) })));
 const clothes = !asked('personagens') ? [] : SHAPES.map((shape, s) => ({
   ...shape,
-  bodies: range(FRAMES).map((f) => want('body', s, f)),
-  arms: range(AIMS).map((a) => want('arms', s, a)),
+  bodies: range(framesOf(s)).map((f) => want('body', s, f)),
+  arms: shape.family ? range(AIMS).map((a) => want('arms', s, a)) : [],
+  reach: shape.duel ? range(REACH_DIRS).map((i) => want('reach', s, i)) : [],
   // Armadura achada nas fases (níveis 1 a 3): o item é a própria roupa
   suit: /-(a|b)[1-3]$/.test(shape.looks[0][0]) ? want('suit', s) : null,
 }));
@@ -60,13 +63,17 @@ const baked = await runAll(new URL('./art/bake.mjs', import.meta.url), tasks);
 
 // ---------- personagens ----------
 /** O que o jogo precisa para montar as camadas (src/art/rig.ts) */
-const rig = { shoulders: {}, arms: {}, guns: {} };
-const families = Map.groupBy(clothes, (c) => c.family);
+const rig = { shoulders: {}, far: {}, arms: {}, reach: {}, guns: {}, blades: {}, cursed: {} };
+const families = Map.groupBy(
+  clothes.filter((c) => c.family),
+  (c) => c.family,
+);
 clothes.forEach((c, s) => {
   c.looks.forEach(([key], look) => {
     saveSheet(key, sheet(c.bodies.map((job) => baked[job][look])));
     rig.shoulders[key] = shoulderPath(s);
   });
+  if (c.duel) rig.far[c.looks[0][0]] = shoulderPath(s, 'shF');
   if (c.suit !== null) save(`item-suit-${c.looks[0][0]}.png`, trim(baked[c.suit]));
 });
 for (const [family, members] of families) {
@@ -89,6 +96,39 @@ for (const [family, members] of families) {
   saveSheet(`arms-${family}`, atlas);
 }
 
+/** Junta várias listas de quadros num atlas só e devolve os lugares, lista por lista */
+const packLists = (name, lists) => {
+  const atlas = pack(lists.flat(), 2048);
+  saveSheet(name, atlas);
+  let at = 0;
+  return lists.map((list) => atlas.places.slice(at, (at += list.length)));
+};
+/** Ícones (itens no chão, HUD, catálogo): os três níveis no mesmo recorte */
+const saveIcons = (name, icons) => {
+  const boxes = icons.map(bounds);
+  const box = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+  icons.forEach((f, t) => save(`${name}${mk(t)}.png`, crop(f, box)));
+};
+
+// ---------- lâmina e braço (Ato 2) ----------
+if (clothes.length) {
+  const duelists = clothes.filter((c) => c.duel);
+  // Braços soltos: em cada direção, perto do corpo e esticado
+  const near = packLists('arms-duel', duelists.flatMap((c) => [0, 1].map((r) => c.reach.map((job) => baked[job][r]))));
+  duelists.forEach((c, i) => (rig.reach[c.looks[0][0]] = near.slice(i * 2, i * 2 + 2)));
+  packLists('blades', steel.map((b) => baked[b.job].dirs)).forEach((places, i) => {
+    const { id, t, job } = steel[i];
+    rig.blades[`blade-${id}${mk(t)}`] = { dirs: places, tip: baked[job].tip };
+  });
+  const states = flesh.flatMap((a) => baked[a.job].states.map((dirs) => ({ a, dirs })));
+  packLists('cursed', states.map((s) => s.dirs)).forEach((places, i) => {
+    const { id, t } = states[i].a;
+    (rig.cursed[`arm-${id}${mk(t)}`] ??= []).push(places);
+  });
+  for (const id of BLADES) saveIcons(`blade-${id}`, steel.filter((b) => b.id === id).map((b) => baked[b.job].icon));
+  for (const id of ARMS) saveIcons(`arm-${id}`, flesh.filter((a) => a.id === id).map((a) => baked[a.job].icon));
+}
+
 // ---------- armas ----------
 for (const set of guns.length ? Object.keys(ARSENALS) : []) {
   const own = guns.filter((g) => g.set === set);
@@ -98,13 +138,7 @@ for (const set of guns.length ? Object.keys(ARSENALS) : []) {
     const { hold, tip } = baked[g.job];
     rig.guns[`${set}-${g.id}${mk(g.t)}`] = { atlas: `guns-${set}`, frames: atlas.places.slice(i * AIMS, (i + 1) * AIMS), hold, tip };
   });
-  // Ícones (itens no chão, HUD, catálogo): os três níveis no mesmo recorte
-  for (const id of ARSENALS[set].ids) {
-    const icons = TIERS.map((t) => baked[own.find((g) => g.id === id && g.t === t).job].icon);
-    const boxes = icons.map(bounds);
-    const box = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
-    icons.forEach((f, t) => save(`${set}-${id}${mk(t)}.png`, crop(f, box)));
-  }
+  for (const id of ARSENALS[set].ids) saveIcons(`${set}-${id}`, own.filter((g) => g.id === id).map((g) => baked[g.job].icon));
 }
 if (guns.length) write('rig.json', JSON.stringify(rig));
 
@@ -147,7 +181,7 @@ if (asked('inimigos')) saveSheet('spikes', sheet(spikeFrames()));
 
 const count = Object.entries({
   roupas: Object.keys(rig.shoulders).length,
-  'armas e magias': guns.length,
+  'armas e lâminas': guns.length + steel.length + flesh.length,
   inimigos: monsters.length,
   efeitos: effects.reduce((n, e) => n + Object.keys(fx[e.name].effects).length, 0),
   itens: items.length && Object.keys(RELICS).length,

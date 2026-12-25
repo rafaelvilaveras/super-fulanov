@@ -1,6 +1,6 @@
-import { suitTexture, WEAPON_IDS, weaponTexture } from '../art/sprites';
+import { suitTexture, weaponTexture } from '../art/sprites';
 import { mkPowerup } from './campaign';
-import { inAct, MAGIC, weaponName, type WeaponId } from './weapons';
+import { isArm, isGun, WEAPON_IDS, weaponName, type WeaponId } from './weapons';
 // Itens coletáveis. O id é o mesmo usado nos mapas (objeto "powerup", propriedade "id").
 export interface PowerUpDef {
   /** Habilidade liberada (verificada pelo Player) ou upgrade de vida */
@@ -22,11 +22,11 @@ export const POWERUPS: Record<string, PowerUpDef> = {
     color: 0x38b764,
     look: 'doublejump',
   },
-  // Ato 2: investida (Shift ou botão direito); atravessa correntes e quebra paredes de coral
+  // Ato 2: investida (Shift); atravessa correntes e quebra paredes de coral
   dash: {
     kind: 'ability',
     title: 'INVESTIDA',
-    hint: 'Shift ou botão direito: arranca e quebra coral',
+    hint: 'Shift: arranca e quebra coral',
     color: 0x7ff0e0,
     look: 'dash',
   },
@@ -51,31 +51,17 @@ export const POWERUPS: Record<string, PowerUpDef> = {
       { kind: 'armorUp', title: `PATENTE ${['', 'I', 'II', 'III'][n]}`, hint: `-${n * 10}% de dano`, color: 0x7ff0e0, look: suitTexture(n, 2) } satisfies PowerUpDef,
     ]),
   ),
-  // Mk II de cada arma (segredos da fase da arma): +25% de dano e desenho novo
+  // Mk II de cada arma, lâmina e forma do braço (nos segredos da fase dela): +25% de dano e desenho novo
   ...Object.fromEntries(
-    WEAPON_IDS.filter((id) => inAct(id, 1)).map((id) => [
+    WEAPON_IDS.map((id) => [
       mkPowerup(id),
       {
         kind: 'weaponUp',
         weapon: id,
         title: weaponName(id, 1).toUpperCase(),
-        hint: '+25% de dano',
-        color: 0x5ae8ff,
-        look: weaponTexture(id, 1, 1),
-      } satisfies PowerUpDef,
-    ]),
-  ),
-  // Mk II de cada magia do Ato 2 (segredos da fase da magia)
-  ...Object.fromEntries(
-    WEAPON_IDS.filter((id) => inAct(id, 2)).map((id) => [
-      mkPowerup(id, 2),
-      {
-        kind: 'weaponUp',
-        weapon: id,
-        title: `${MAGIC[id].name} Mk II`.toUpperCase(),
-        hint: '+25% de dano',
-        color: 0x7ff0e0,
-        look: weaponTexture(id, 1, 2),
+        hint: isArm(id) ? '+25% de dano, e alcança mais longe' : '+25% de dano',
+        color: isGun(id) ? 0x5ae8ff : 0xff5a3a,
+        look: weaponTexture(id, 1, ''),
       } satisfies PowerUpDef,
     ]),
   ),

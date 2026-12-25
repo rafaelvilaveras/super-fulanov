@@ -1,5 +1,5 @@
 import type { Hit } from '../../../combat/types';
-import { Scripts, type Script } from '../../../systems/Script';
+import { during, Scripts, type Script } from '../../../systems/Script';
 import type { FormBoss } from '../FormBoss';
 
 /** Com que fração do peso concorre o golpe que acabou de sair */
@@ -43,6 +43,22 @@ export abstract class Brain<Move extends string = string> {
     const { boss } = this;
     boss.contactDamage = boss.look.damage;
     boss.still();
+  }
+
+  /** No meio de um golpe */
+  get busy() {
+    return this.script.busy;
+  }
+  /** Aparado: larga o golpe e perde um instante; com `ms`, fica tonto por esse tempo */
+  reel(ms = 0) {
+    this.stop();
+    this.script.run(this.sway(ms || 520, ms > 0));
+  }
+  private *sway(ms: number, stunned: boolean): Script {
+    const { boss } = this;
+    boss.contactDamage = 0;
+    boss.sag(stunned);
+    yield* during(ms, (k) => void boss.body.setVelocityX(-boss.dir * 90 * Math.max(0, 1 - k * (ms / 260))));
   }
 
   /** Larga o que estiver fazendo */

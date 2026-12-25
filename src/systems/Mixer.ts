@@ -3,7 +3,7 @@
 //   mundo ─ água ┬───────── EFEITOS ─ limitador ─┐
 //   menus ───────┤                               ├─ GERAL e mudo ─ proteção ─ saída
 //   eco do lugar ┘                               │
-//   MÚSICA e o eco dela ─ compressor ─ abaixa ───┘
+//   MÚSICA (gravada com eco) ─ limitador ─ abaixa ┘
 
 import { RATE, whenReady } from '../audio/baker';
 import { isTyping } from '../ui/typing';
@@ -18,8 +18,6 @@ export interface Desk {
   /** Entrada do eco do lugar */
   echo: AudioNode;
   music: GainNode;
-  /** Entrada do eco da música */
-  musicEcho: GainNode;
 }
 interface Desks extends Desk {
   water: BiquadFilterNode;
@@ -69,23 +67,6 @@ function guard(ctx: AudioContext) {
   return gain(ctx, 0.5, s);
 }
 
-/** Cauda longa e escura de catedral: o eco da música */
-function cathedral(ctx: AudioContext) {
-  const len = Math.floor(ctx.sampleRate * 3.8);
-  const buffer = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buffer.getChannelData(ch);
-    let low = 0;
-    for (let i = 0; i < len; i++) {
-      low += 0.22 * (Math.random() * 2 - 1 - low);
-      d[i] = i < ctx.sampleRate * 0.012 ? 0 : low * (1 - i / len) ** 2.2;
-    }
-  }
-  const cv = ctx.createConvolver();
-  cv.buffer = buffer;
-  return cv;
-}
-
 function open(): Desks {
   const ctx = new AudioContext({ sampleRate: RATE });
   const out = gain(ctx, 0, guard(ctx));
@@ -95,12 +76,8 @@ function open(): Desks {
   water.frequency.value = 20000;
   water.Q.value = 0.4;
   water.connect(effects);
-  // Os números da música são os do estilo escolhido ("Ritual de guerra"): não mexer
   const duck = gain(ctx, 1, out);
-  const band = gain(ctx, 0.85, squeeze(ctx, -16, 8, 4, 0.003, 0.2, duck));
-  const hall = cathedral(ctx);
-  hall.connect(gain(ctx, 0.6, band));
-  return { ctx, out, effects, water, duck, world: water, flat: effects, echo: gain(ctx, 1, water), music: gain(ctx, 0, band), musicEcho: gain(ctx, 0, hall) };
+  return { ctx, out, effects, water, duck, world: water, flat: effects, echo: gain(ctx, 1, water), music: gain(ctx, 0, squeeze(ctx, -7, 4, 14, 0.004, 0.2, duck)) };
 }
 
 function ensure() {
@@ -122,8 +99,7 @@ const gainOf = (key: 'volMaster' | 'volMusic' | 'volSfx') => (getSetting(key) / 
 export function applyVolumes() {
   if (!desk) return;
   desk.out.gain.value = muted ? 0 : gainOf('volMaster');
-  desk.music.gain.value = 0.42 * gainOf('volMusic');
-  desk.musicEcho.gain.value = gainOf('volMusic');
+  desk.music.gain.value = gainOf('volMusic');
   desk.effects.gain.value = gainOf('volSfx');
 }
 

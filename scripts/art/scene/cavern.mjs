@@ -77,14 +77,20 @@ const DRIP = { step: 31, max: 62 };
 
 /**
  * Rocha: blocos que somem no breu. O contorno sai torto em cima e dos lados (o desenho passa até ~16 px do teto do jogo);
- * o chão continua exato. Do teto pendem estalactites, menores onde a passagem é baixa.
+ * o chão continua exato. Do teto pendem estalactites, menores onde a passagem é baixa. `face` = outra pedra no lugar da
+ * lascada: (x, y) => { h, mat, tone }.
  */
-export function caveRock(R, look, { w, inside, outside, top, above, under }) {
+export function caveRock(R, look, { w, inside, outside, top, above, under }, face = null) {
   const { moss = 0, seed } = look;
   const stone = chipped(seed + 101, { w: 66, h: 40, chip: 0.46 });
   const { win } = R;
   const paint = (x, y, d, edge) => {
-    if (d > DEEP) return R.set(x, y, 0, 'pedra', -0.67);
+    if (d > DEEP) return R.set(x, y, 0, face ? face(x, y).mat : 'pedra', -0.67);
+    if (face) {
+      const s = face(x, y);
+      const shade = -0.17 * smooth(10, 38, d) - 0.5 * smooth(24, DEEP, d);
+      return R.set(x, y, (s.h * (1 - 0.5 * smooth(18, 90, d)) - 6 * (1 - smooth(0, 9, edge))) * (1 - smooth(FLAT - 16, FLAT, d)), s.mat, shade + s.tone);
+    }
     const { h: rise, b, dark: deep } = stone(x, y);
     let h = 4 + rise * 1.15 * (1 - 0.7 * smooth(18, 90, d)) - 6 * (1 - smooth(0, 9, edge));
     let mat = deep ? 'junta' : hash(b.id, 8, seed) < 0.26 ? 'pedraClara' : 'pedra';

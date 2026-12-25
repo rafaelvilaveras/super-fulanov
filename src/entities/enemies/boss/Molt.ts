@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GHOST_ALPHA } from '../../../data/bosses';
-import { duckMusic, play } from '../../../systems/Audio';
+import { bossMusic, play } from '../../../systems/Audio';
 import { fxOf, heatColor } from '../../../systems/Fx';
 import { lightingOf } from '../../../systems/Lighting';
 import { during, FRAME, type Script } from '../../../systems/Script';
@@ -69,7 +69,7 @@ function* curtain(boss: FormBoss): Script {
   cinema.begin(boss);
   combat.hush();
   boss.cry('die');
-  duckMusic(0.25, 3.6);
+  bossMusic.fall();
   glow(boss, 260, 600);
   boss.shock(170, 460);
   boss.shake(420, 0.014);
@@ -149,12 +149,14 @@ function rays(boss: FormBoss, ms: number) {
 /** Acorda: o guerreiro se levanta, urra e o nome aparece */
 export function* awaken(boss: FormBoss): Script {
   boss.ctx.cinema.begin(boss);
+  bossMusic.wake(boss.kind);
   boss.face();
   yield 420;
   boss.pose('wake');
   play(partsOf(boss).crack, boss, { pitch: 0.8 });
   yield 900;
   boss.bellow('roar');
+  bossMusic.open();
   boss.shock(150, 480);
   yield* introduce(boss);
 }
@@ -206,12 +208,13 @@ export function* burst(boss: FormBoss): Script {
   ctx.combat.show({ k: 'boom', ...at, r: 126, h: heat });
   boss.shock(330, 640);
   boss.shake(700, 0.02);
-  ctx.cinema.flash(0xffd8a8, 0.5, 260);
+  fxOf(boss.scene)?.veil(0xffd8a8, 0.5, 260);
   shove(boss);
   yield 340;
   boss.show(cast.molt, born[1]);
   yield 320;
   boss.bellow(roar);
+  bossMusic.form(2);
   yield* introduce(boss);
 }
 
@@ -271,6 +274,7 @@ export function* exhale(boss: FormBoss): Script {
   boss.pose('gather');
   yield 320;
   boss.bellow('cast');
+  bossMusic.form(3);
   boss.shock(280, 620);
   glow(boss, 260, 700);
   yield 220;
@@ -301,10 +305,11 @@ export function* vanish(boss: FormBoss): Script {
   ctx.cinema.freeze(110);
   ctx.combat.show({ k: 'boom', x: Math.round(center.x), y: Math.round(center.y), r: 110, h: heat });
   play('discharge', boss, { pitch: 0.7 });
+  bossMusic.end();
   boss.shock(420, 900);
   boss.shake(900, 0.016);
   glow(boss, 380, 1100);
-  ctx.cinema.flash(heatColor(heat), 0.75, 420);
+  fxOf(boss.scene)?.veil(heatColor(heat), 0.75, 420);
   for (let frame = 2; frame <= 8; frame++) {
     boss.show(cast.end, frame);
     yield* during(120 + frame * 9, (_k, dt) => {

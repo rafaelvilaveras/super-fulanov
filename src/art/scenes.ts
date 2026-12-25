@@ -76,6 +76,40 @@ export interface WaterLight {
   swell?: number;
 }
 
+/** Do que é feito um objeto solto: como se parte e como soa */
+export type Stuff = 'wood' | 'clay' | 'iron' | 'glass' | 'wax' | 'bone' | 'stone' | 'cloth' | 'flesh' | 'plant';
+/** Desenho na folha <fase>/objects (cor) e <fase>/objects-n (normais): x, y, largura, altura e o ponto de apoio nele */
+export type LooseFrame = [x: number, y: number, w: number, h: number, ox: number, oy: number];
+export interface LooseKind {
+  whole: LooseFrame;
+  /** Sem matéria: não quebra (só foi pintado na frente de um que quebra) */
+  stuff?: Stuff;
+  /** Dano que aguenta; sem isto, qualquer golpe basta */
+  tough?: number;
+  /** Harpa, cravo: as cordas cantam a cada golpe */
+  strings?: 1;
+  /** Cores das lascas, da mais clara à mais escura */
+  tones?: number[];
+  /** Sombra na parede */
+  shade?: LooseFrame;
+  /** Cacos: o meio, a partir do apoio, e o lugar na folha (x, y, w, h) do desenho reto e do girado 45° */
+  shards?: [dx: number, dy: number, x: number, y: number, w: number, h: number, tx: number, ty: number, tw: number, th: number][];
+}
+/** Um objeto no lugar: `x, y` = o apoio dele no mundo */
+export interface LooseThing {
+  kind: number;
+  x: number;
+  y: number;
+  flip?: 1;
+  /** Há parede atrás: faz sombra nela */
+  wall?: 1;
+  /** Está em cima deste outro e cai com ele */
+  on?: number;
+  /** As luzes e as chamas dele, em `lights` e `flames` */
+  lights?: number[];
+  flames?: number[];
+}
+
 export interface SceneData {
   look: SceneLook;
   /** Pedaços do cenário: [x, y] do canto; texturas <fase>/c<i> (cor) e <fase>/n<i> (normais) */
@@ -120,12 +154,14 @@ export interface SceneData {
   /** Partes vivas (systems/LivingWalls.ts): x, y do centro e a folha de quadros, <fase>/l<i> e <fase>/ln<i> (normais) */
   living: [number, number, number][];
   livingSheets: { kind: 'eye' | 'heart'; frame: [number, number] }[];
+  /** Objetos que quebram (systems/Clutter.ts), na ordem em que se cobrem */
+  objects?: { kinds: LooseKind[]; things: LooseThing[] };
 }
 
 /** Fases e arenas com cenário pronto (os outros mapas são desenhados com os tiles) */
 const SCENE_ROOMS = [
-  ...['cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil'],
-  ...['porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'],
+  ...['campo', 'cripta', 'masmorras', 'catedral', 'fosso', 'fundicao', 'claustro', 'covil'],
+  ...['ressaca', 'porto', 'canais', 'mercado', 'farol', 'cisternas', 'palacio', 'fenda'],
   ...['ruinas', 'profunda', 'arena-01', 'training'],
 ];
 export const hasScene = (room: string) => SCENE_ROOMS.includes(room);
@@ -158,6 +194,7 @@ function sceneFiles(room: string, data: SceneData) {
   data.patches.forEach((p, i) => p.glow && names.push(`kg${i}`));
   data.mists?.forEach((_, i) => names.push(`m${i}`));
   if (data.deep) names.push('deep');
+  if (data.objects) names.push('objects', 'objects-n');
   if (data.front.length) names.push('front', 'front-n');
   const file = (name: string, frame?: [number, number]) => ({ key: sceneTexture(room, name), url: `assets/scenes/${room}/${name}.png`, frame });
   const sheets = data.livingSheets.flatMap(({ frame }, i) => [file(`l${i}`, frame), file(`ln${i}`, frame)]);

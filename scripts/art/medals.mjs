@@ -1,4 +1,4 @@
-// As medalhas das 14 fases (passagem entre as fases e seletor FASES), a corrente que as liga e o lacre dos 100%. São
+// As medalhas das 16 fases (passagem entre as fases e seletor FASES), a corrente que as liga e o lacre dos 100%. São
 // relevos esculpidos em 3D (sculpt.mjs): ferro rebitado no Ato 1; bronze esverdeado com cordame no Ato 2.
 import { develop, mat } from './develop.mjs';
 import { model, noise3, render, rotM, scale } from './sculpt.mjs';
@@ -17,6 +17,7 @@ export const MATS = {
   breu: mat(0x120e14),
   bronze: mat(0x6f7c58, { spec: 0.5, gloss: 12, light: 0xf0e0a0, shadow: 0x0c2830 }),
   mar: mat(0x14333a, { spec: 0.2, gloss: 8, shadow: 0x04101c }),
+  onda: mat(0x2f9498, { spec: 0.7, gloss: 12, light: 0xd0fff4, shadow: 0x0a3450, warm: 0.1 }),
   corda: mat(0xa8925e),
   nacar: mat(0xc4dcd6, { spec: 0.6, gloss: 10, light: 0xfff0f8, shadow: 0x243850 }),
   coral: mat(0xe0705a, { spec: 0.3 }),
@@ -67,6 +68,19 @@ function bronzeDisc(m) {
 
 // ---------------------------------------------------------------- emblemas (cabem num círculo de 13 px)
 const EMBLEMS = {
+  campo(m) {
+    // O eclipse por trás da lápide, na terra remexida
+    m.part('vela', {}, (g) => {
+      g.ring([0, -4.4, 2.4], [0, 0, 1], 7.4, 1);
+      around(16, (a, i) => g.cone([cos(a) * 7.8, -4.4 + sin(a) * 7.8, 2.2], [cos(a) * (i % 2 ? 9.2 : 10.6), -4.4 + sin(a) * (i % 2 ? 9.2 : 10.6), 2], 0.8, 0.2));
+    });
+    m.part('breu', {}, (g) => g.cyl([0, -4.4, 1], [0, -4.4, 2.8], 6.6, 0.4));
+    m.part('pedra', { bump: [0.4, 0.5] }, (g) => g.box([0, 4, 4], [5, 5.6, 1.7], 0.5).cyl([0, -1.4, 2.4], [0, -1.4, 5.7], 5, 0.5));
+    m.part('breu', {}, (g) => g.box([0, 1.6, 6.2], [0.75, 4.2, 0.8], 0.2).box([0, -0.2, 6.2], [2.7, 0.75, 0.8], 0.2));
+    m.part('ferro', { k: 1.4, bump: [0.8, 0.5] }, (g) =>
+      g.ball([-7, 10, 4], [4.2, 2, 2.6]).ball([0, 10.6, 5], [6, 2, 2.8]).ball([7, 10, 4], [4, 2.2, 2.6]),
+    );
+  },
   cripta(m) {
     m.part('osso', { k: 2.4, bump: [0.3, 0.4] }, (g) =>
       g.ball([0, -3.4, 3], [9.4, 8.6, 6]).ball([0, 4, 3.4], [5.6, 4, 4.4]).ball([-6.2, 1.4, 4], [2.6, 2, 2.6]).ball([6.2, 1.4, 4], [2.6, 2, 2.6]),
@@ -200,6 +214,20 @@ const EMBLEMS = {
         for (const x of [-6, 0, 6]) g.cone([x, s * (8.4 - Math.abs(x) * 0.32), 4], [x * 1.3, s * (12.8 - Math.abs(x) * 0.4), 3], 1, 0.2);
     });
     m.spot([-2, -2, 12], 0xffffff);
+  },
+  ressaca(m) {
+    // A onda que se dobra e a garra que ela deixou na areia
+    const crest = [[-12, 8.4, 3.4], [-9.4, 1.6, 3.6], [-6.4, -4.4, 3.4], [-1.4, -8.6, 3], [4.2, -8.4, 2.4], [7.6, -5, 1.8], [6.4, -1.8, 1.2], [3.6, -2.2, 0.8]];
+    m.part('onda', { k: 1.4, bump: [0.35, 0.5] }, (g) => crest.slice(1).forEach(([x, y, r], i) => g.cone([crest[i][0], crest[i][1], 3.4], [x, y, 3.6], crest[i][2], r)));
+    m.part('nacar', {}, (g) => crest.slice(3).forEach(([x, y, r]) => g.ball([x + 0.6, y - r * 0.6, 5.4], [1.5, 1, 1])));
+    m.part('corda', { k: 1.6, bump: [0.7, 0.4] }, (g) => g.ball([-2, 11, 3.4], [9, 2, 2.4]).ball([7, 10.8, 3.4], [5, 1.8, 2.4]));
+    m.part('carne', { k: 1.4, bump: [0.7, 0.4] }, (g) => {
+      g.ball([3.4, 8.4, 4.6], [4, 2.6, 2.4]);
+      for (const [x, y, x1, y1] of [[0.4, 7.6, -1.8, 3.4], [3.4, 7, 3, 1.8], [6.6, 7.6, 8.2, 3.6]]) g.cone([x, y, 5], [x1, y1, 5.4], 1.6, 1.2);
+    });
+    m.part('osso', {}, (g) => {
+      for (const [x, y, x1, y1] of [[-1.8, 3.4, 0, 0.2], [3, 1.8, 5.2, -0.8], [8.2, 3.6, 10.6, 1.6]]) g.cone([x, y, 5.6], [x1, y1, 6], 1.1, 0.15);
+    });
   },
   porto(m) {
     m.part('ouro', { k: 1.2, bump: [0.2, 0.4] }, (g) => {
@@ -400,10 +428,11 @@ function seal(m) {
   });
 }
 
+const medalsOfAct1 = Object.keys(EMBLEMS).indexOf('covil') + 1;
 const medals = Object.entries(EMBLEMS).map(([room, emblem], i) => [
   room,
   (m) => {
-    (i < 7 ? ironDisc : bronzeDisc)(m);
+    (i < medalsOfAct1 ? ironDisc : bronzeDisc)(m);
     emblem(m);
   },
 ]);

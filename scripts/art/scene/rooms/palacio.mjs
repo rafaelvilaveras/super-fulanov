@@ -138,8 +138,9 @@ for (const [tx, row] of [
   [76, 7],
 ]) {
   const n = tx === 47 ? 4 : 5;
-  for (let i = 0; i < n; i++) s.back.push(['candles', [1, i + tx], px(tx + i + 0.5), px(row + 1)]);
-  s.light((tx + n / 2) * T, (row + 1) * T, 240, 'candle', 1.1);
+  const lit = Array.from({ length: n }, (_, i) => ['candles', [1, i + tx], px(tx + i + 0.5), px(row + 1)]);
+  s.back.push(...lit);
+  s.light((tx + n / 2) * T, (row + 1) * T, 240, 'candle', 1.1).fedBy(...lit);
 }
 rail(38.6, 43.4, 14);
 // O coral entrou por onde o vidro cedeu

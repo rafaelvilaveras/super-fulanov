@@ -7,7 +7,7 @@ import { fbm, hash, smooth } from '../noise.mjs';
  * Navio de três mastros visto de lado, com o casco de `long` px boiando na linha `sea`: castelo na popa, gurupés na proa,
  * velas ferradas nas vergas e o cordame. `dir` = 1 com a proa para a direita; `lean` = inclinação dos mastros; `lit` = janelas acesas.
  */
-function ship(ink, x, sea, long, { dir = 1, lean = 0, tone = 0.16, seed = 1, lit = true, sunk = 0, torn = 0 } = {}) {
+export function ship(ink, x, sea, long, { dir = 1, lean = 0, tone = 0.16, seed = 1, lit = true, sunk = 0, torn = 0 } = {}) {
   const at = (u, up) => [x + dir * u * long, sea - up * long + sunk];
   const deck = (u) => 0.1 + 0.16 * (u - 0.42) ** 2 * 2;
   const wood = (px, py) => tone + (Math.floor((py - sea) / 5) % 2 ? 0.015 : 0) + (fbm(px, py * 3, 22, seed) - 0.5) * 0.04;

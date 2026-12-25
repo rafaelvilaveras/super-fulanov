@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ITEMS_SHEET, showItem } from '../art/items';
 import { weaponTexture } from '../art/sprites';
 import { ITEMS, POWER_DURATION, POWERS, type ItemDef } from '../data/items';
-import { ammoPackAmount, randomWeapon, weaponAct, WEAPONS, type WeaponId } from '../data/weapons';
+import { ammoPackAmount, randomWeapon, WEAPONS, type WeaponId } from '../data/weapons';
 import { GLOW_DEPTH, lightingOf } from '../systems/Lighting';
 import { addAura } from './Floating';
 import type { Player } from './Player';
@@ -20,8 +20,8 @@ export function applyItem(def: ResolvedItem, player: Player): boolean {
     case 'weapon': {
       const isNew = !player.arsenal.has(def.weapon);
       const took = player.arsenal.give(def.weapon);
-      // Arma nova vai direto para a mão (exceto a Serra, que é corpo a corpo)
-      if (isNew && took && WEAPONS[def.weapon].kind !== 'melee') player.arsenal.select(def.weapon);
+      // Arma nova vai direto para a mão
+      if (isNew && took) player.arsenal.select(def.weapon);
       return took;
     }
     case 'ammo':
@@ -29,7 +29,18 @@ export function applyItem(def: ResolvedItem, player: Player): boolean {
     case 'power':
       player.givePower(def.power, POWER_DURATION);
       return true;
+    case 'fury':
+      if (!player.duelist || player.duelist.furious) return false;
+      player.duelist.rouse(def.amount);
+      return true;
+    case 'meat': {
+      const { duelist, vitals } = player;
+      if (!duelist || (duelist.hunger < 1 && vitals.hp >= vitals.maxHp)) return false;
+      duelist.feed(null, def.amount, def.heal);
+      return true;
+    }
     case 'ammoAll': {
+      if (player.duelist) return player.duelist.feast();
       // Só as armas que já tem; cada uma ganha um sorteio próprio
       let took = false;
       for (const id of Object.keys(WEAPONS) as WeaponId[]) {
@@ -42,11 +53,13 @@ export function applyItem(def: ResolvedItem, player: Player): boolean {
   }
 }
 
-const ITEM_SOUNDS: Record<ItemDef['kind'], string> = { health: 'heal', armor: 'armor', weapon: 'weapon', ammo: 'ammo', ammoAll: 'ammo', power: 'power' };
-export const itemSound = (def: ItemDef) => `item.${ITEM_SOUNDS[def.kind]}`;
+const ITEM_SOUNDS: Record<ItemDef['kind'], string> = {
+  health: 'heal', armor: 'armor', weapon: 'weapon', ammo: 'ammo', ammoAll: 'ammo', power: 'power', fury: 'fury', meat: 'meat',
+};
+export const itemSound = (def: ItemDef, act = 1) => `item.${def.kind === 'ammoAll' && act === 2 ? 'fury' : ITEM_SOUNDS[def.kind]}`;
 
 /** Nome mostrado ao pegar */
-export function itemName(def: ResolvedItem) {
+export function itemName(def: ResolvedItem, act = 1) {
   switch (def.kind) {
     case 'health':
       return def.amount === 100 ? 'MEGA VIDA' : `VIDA +${def.amount}`;
@@ -59,15 +72,16 @@ export function itemName(def: ResolvedItem) {
     case 'power':
       return POWERS[def.power].name;
     case 'ammoAll':
-      return 'MUNIÇÃO GERAL';
+      return act === 2 ? 'BANQUETE' : 'MUNIÇÃO GERAL';
+    case 'fury':
+      return 'FÚRIA';
+    case 'meat':
+      return 'CARNE';
   }
 }
 
-/** Munição: uma caixa por arma; no Ato 2, uma oferenda por magia */
-const ammoLook = (id: WeaponId | 'all') => (weaponAct() === 2 ? `offering-${id}` : `ammo-${id}`);
-
 /** Desenho (item do atlas ou ícone da arma: art/items.ts) e cor do brilho */
-function lookOf(def: ResolvedItem): [look: string, color: number] {
+function lookOf(def: ResolvedItem, act: number): [look: string, color: number] {
   switch (def.kind) {
     case 'health':
       return [def.amount <= 5 ? 'vial' : def.amount >= 100 ? 'mega' : def.amount >= 50 ? 'flasks' : 'flask', 0xff4a50];
@@ -76,9 +90,13 @@ function lookOf(def: ResolvedItem): [look: string, color: number] {
     case 'weapon':
       return [weaponTexture(def.weapon), 0xffcd75];
     case 'ammo':
-      return [ammoLook(def.weapon), 0xffa04a];
+      return [`ammo-${def.weapon}`, 0xffa04a];
     case 'ammoAll':
-      return [ammoLook('all'), 0xffcd75];
+      return [act === 2 ? 'feast' : 'ammo-all', 0xffcd75];
+    case 'fury':
+      return ['fury', 0xff6a3a];
+    case 'meat':
+      return ['meat', 0xff8a7a];
     case 'power':
       return [def.power, POWERS[def.power].color];
   }
@@ -96,6 +114,7 @@ export class Pickup extends Phaser.GameObjects.Sprite {
   available = true;
   /** Arma sorteada (só em `w-random`) */
   rolled: WeaponId | null = null;
+  private act = 1;
   private aura: Phaser.GameObjects.Image;
   /** O brilho próprio: o mesmo desenho, somado por cima da luz */
   private shine?: Phaser.GameObjects.Sprite;
@@ -105,13 +124,14 @@ export class Pickup extends Phaser.GameObjects.Sprite {
     x: number,
     y: number,
     readonly id: string,
-    shiny = false,
+    { shiny = false, act = 1 } = {},
   ) {
     // Apoiado no ponto do mapa (pés no fundo da célula), flutuando um pouco
     super(scene, x, y - 17, ITEMS_SHEET);
     this.base = ITEMS[id];
     if (this.isRandom) this.rolled = randomWeapon();
-    const [, color] = lookOf(this.def);
+    this.act = act;
+    const [, color] = lookOf(this.def, act);
     this.aura = addAura(scene, this.x, this.y, color);
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
@@ -142,7 +162,7 @@ export class Pickup extends Phaser.GameObjects.Sprite {
   }
 
   private applyLook() {
-    const [look] = lookOf(this.def);
+    const [look] = lookOf(this.def, this.act);
     showItem(this, look);
     if (this.shine) showItem(this.shine, look);
   }

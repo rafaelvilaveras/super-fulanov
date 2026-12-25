@@ -2,15 +2,17 @@ import Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
 import { TILE, tileFrame, tileSheet } from '../data/tiles';
 import { TILE_SIZE as TS } from '../config';
-import { weaponPhase, WEAPON_PHASE } from '../data/campaign';
+import { ARM_HINTS } from '../data/arm';
+import { BLADES } from '../data/blades';
+import { WEAPON_PHASE } from '../data/campaign';
 import { actOf } from '../data/rooms';
-import { inAct, weaponName, WEAPONS, type WeaponId } from '../data/weapons';
+import { inAct, isArm, isBlade, weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { applyWeaponLevels } from './State';
 import { addCrackedGlow, addPool, addSecretVeil, addSpikes, addTorch, FAKE_WALL_DEPTH, Gate, isPool, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
 import { HUD_PHASE, type HudPhase } from '../ui/hud';
 import { TOAST } from '../ui/Toasts';
-import { play } from './Audio';
+import { inKey, play, sting } from './Audio';
 import type { Fx } from './Fx';
 import type { Area, Room } from './Rooms';
 import type { LevelSave } from './Save';
@@ -87,12 +89,15 @@ export interface LevelStats {
   prize: string;
 }
 
-/** Armas pegas na campanha: { id → munição }, para continuarem com o jogador depois de morrer */
-/** Armas pegas na campanha (ignora as que não existem mais, ex.: o Blaster de saves antigos) */
+/** Armas pegas na campanha, dos dois atos: { id → munição } (ignora as que não existem mais, de saves antigos) */
 export const campaignArsenal = (registry: Phaser.Data.DataManager) =>
   Object.fromEntries(
     Object.entries((registry.get('arsenal') as Record<string, number | null> | undefined) ?? {}).filter(([id]) => id in WEAPONS),
   );
+
+/** O que a arma recém-achada faz, no aviso; a primeira de todas ainda não tem com que trocar */
+const hintOf = (id: WeaponId, first: boolean) =>
+  isArm(id) ? ARM_HINTS[id] : isBlade(id) ? BLADES[id].hint : first ? 'A mira segue o mouse; a munição não acaba' : `Tecla ${WEAPONS[id].slot} ou Q/E troca de arma`;
 
 /** Monta e opera as mecânicas de nível de uma sala (campanha). */
 export class Level {
@@ -107,6 +112,17 @@ export class Level {
   markTaken(id: string) {
     if (!this.isTaken(id)) this.state.taken.push(id);
   }
+  /** Piso em que algo que caia de (x, y) pode parar, até 300 px abaixo (null: nenhum, ou lava, espinhos, abismo) */
+  landing(x: number, y: number) {
+    const { ground, level } = this.room;
+    const size = ground.tilemap.tileHeight;
+    for (let fy = y; fy < y + 300; fy += size) {
+      const tile = ground.getTileAtWorldXY(x, fy);
+      if (level.hazards.some((h) => x >= h.x && x <= h.x + h.w && fy >= h.y && fy <= h.y + h.h) || tile?.index === TILE.SPIKES) return null;
+      if (tile?.collides && fy > y) return tile.pixelY;
+    }
+    return null;
+  }
   /** Paredes de coral de pé (a investida quebra): área, blocos e, sem cenário desenhado, o desenho deles */
   private corals: { area: Area; tiles: [number, number][]; images: Phaser.GameObjects.Image[] }[] = [];
   /** Correntes que ainda correm; `calm` apaga os riscos */
@@ -117,6 +133,8 @@ export class Level {
   /** Golpes seguidos dos espinhos (o dano cresce com eles) */
   private spikeStreak = 0;
   private lastSpikeAt = -Infinity;
+  /** Aumenta quando o caminho muda (portão, parede, coral, segredo achado): os monstros refazem as rotas */
+  revision = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -162,6 +180,7 @@ export class Level {
         if (gate.key && st.keys.includes(gate.key)) this.openGate(gate.id);
         else gate.rattle();
       });
+      gate.on('moved', () => this.revision++);
     }
 
     // Alavancas e runas: acionam ao levar tiro (são alvos do combate); a alavanca também ao encostar
@@ -222,11 +241,13 @@ export class Level {
         if (!item.body.enable) return;
         item.collect();
         st.taken.push(id);
+        const first = !player.arsenal.list().length;
         player.arsenal.give(weapon);
         player.arsenal.select(weapon);
         this.rememberArsenal();
         play('item.weapon');
-        scene.game.events.emit(TOAST, WEAPONS[weapon].name.toUpperCase(), `Tecla ${WEAPONS[weapon].slot} ou Q/E troca de arma`);
+        sting('weapon');
+        scene.game.events.emit(TOAST, WEAPONS[weapon].name.toUpperCase(), hintOf(weapon, first));
       });
     }
     player.arsenal.on('change', () => this.rememberArsenal());
@@ -324,11 +345,13 @@ export class Level {
       physics.add.overlap(player, zone, () => {
         if (st.secrets.includes(id)) return;
         st.secrets.push(id);
+        this.revision++;
         if (veil) liftSecretVeil(scene, veil);
         scenery?.unveil(id);
         hint?.();
         reveal();
-        play('secret');
+        play('secret', null, { pitch: inKey() });
+        sting('secret');
         scene.game.events.emit(TOAST, 'SEGREDO ENCONTRADO', `${st.secrets.length} de ${level.secrets.length}`);
         // o aviso dos 100% vem depois do aviso do segredo
         scene.time.delayedCall(COMPLETE_DELAY_MS, () => this.checkComplete());
@@ -395,14 +418,26 @@ export class Level {
   }
   /** Nomes das armas desta fase, no nível de agora */
   private get prize() {
-    const act = actOf(this.roomKey);
-    const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => inAct(id, act) && weaponPhase(id, act) === this.roomKey);
+    const weapons = (Object.keys(WEAPON_PHASE) as WeaponId[]).filter((id) => WEAPON_PHASE[id] === this.roomKey);
     return weapons.map((id) => weaponName(id, this.player.arsenal.levelOf(id))).join(' e ');
   }
 
   /** Portões ainda fechados, para o mapa: área (px) e cor da chave que os abre */
   get barriers() {
     return [...this.gates.values()].filter((g) => !g.opened).map((g) => ({ x: g.x - g.width / 2, y: g.y - g.height / 2, w: g.width, h: g.height, key: g.key }));
+  }
+
+  /** O que os monstros precisam saber e a planta não diz: portões fechados, onde se morre e os segredos ainda não achados */
+  get obstacles() {
+    const { secrets, fakeWalls, hazards } = this.room.level;
+    const hidden = secrets.filter((s) => !this.state.secrets.includes(`${s.x},${s.y}`));
+    // A parede falsa de um segredo não achado também: um monstro que a atravessasse o entregaria
+    const guards = (w: Area) => hidden.some((s) => w.x < s.x + s.w + TS && w.x + w.w > s.x - TS && w.y < s.y + s.h + TS && w.y + w.h > s.y - TS);
+    return { barriers: this.barriers, deadly: hazards as Area[], hidden: [...hidden, ...fakeWalls.filter(guards)] };
+  }
+
+  wet(x: number, y: number) {
+    return this.water.any(x, y);
   }
 
   stats(): LevelStats {
@@ -500,6 +535,7 @@ export class Level {
         this.fx.burst((tx + 0.5) * TS, (ty + 0.5) * TS, CORAL_COLOR);
       }
       this.state.broken.push(...tiles.map(String));
+      this.revision++;
       this.hooks.scenery?.crumble(tiles.map(String));
       images.forEach((im) => im.destroy());
       this.corals.splice(i, 1);
@@ -520,14 +556,18 @@ export class Level {
       this.crackedGlows.get(`${t.x},${t.y}`)?.destroy();
       this.fx.burst(t.getCenterX(), t.getCenterY(), CRACKED_COLOR);
     }
+    this.revision++;
     this.hooks.scenery?.crumble(tiles.map((t) => `${t.x},${t.y}`));
     play('collapse', { x: tiles[0].getCenterX(), y: tiles[0].getCenterY() });
     this.scene.cameras.main.shake(250, 0.006);
   }
 
+  /** As do outro ato continuam guardadas: FASES volta a ele com elas */
   private rememberArsenal() {
-    const arsenal: Record<string, number> = {};
-    for (const w of this.player.arsenal.list()) arsenal[w.id] = w.ammo;
-    this.scene.registry.set('arsenal', arsenal);
+    const { registry } = this.scene;
+    const act = actOf(this.roomKey);
+    const kept = Object.entries(campaignArsenal(registry)).filter(([id]) => !inAct(id as WeaponId, act));
+    const now = this.player.arsenal.list().map((w) => [w.id, w.ammo]);
+    registry.set('arsenal', Object.fromEntries([...kept, ...now]));
   }
 }

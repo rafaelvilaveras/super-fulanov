@@ -1,8 +1,12 @@
 import type Phaser from 'phaser';
 import type { WeaponId } from '../data/weapons';
+import type { Missile } from '../entities/Missile';
 
 /** Do que um alvo ou parede é feito: o som do golpe nele (sons `hit.*` do audio/bank.ts) */
 export type Matter = 'flesh' | 'rotten' | 'bone' | 'metal' | 'shield' | 'bronze' | 'shell' | 'jelly' | 'mist' | 'wood' | 'stone';
+
+/** Forma do corpo, para medir um golpe de perto: o de um alvo ou o de um objeto do cenário (systems/Clutter.ts) */
+export type Shape = Pick<Phaser.Physics.Arcade.Body, 'x' | 'y' | 'left' | 'top' | 'right' | 'bottom' | 'halfWidth' | 'center'>;
 
 /** Um golpe: dano + empurrão (px/s) + quem causou. */
 export interface Hit {
@@ -18,6 +22,10 @@ export interface Hit {
   splash?: boolean;
   /** Acertou a cabeça (dano dobrado) */
   head?: boolean;
+  /** Quebra casca, sino e escudo: a defesa não conta */
+  crush?: boolean;
+  /** Golpe fundo: quem não é chefe cambaleia por este tempo (ms) */
+  stun?: number;
 }
 
 /** Qualquer coisa que pode levar tiro: jogadores, inimigos, alvos de treino. */
@@ -36,8 +44,14 @@ export interface Target {
   readonly matter?: Matter;
   /** Time: tiros e explosões não ferem alvos do mesmo time (ex.: monstros entre si) */
   readonly team?: string;
+  /** Peça da fase (alavanca, olho): bater nela não enche a fúria */
+  readonly prop?: boolean;
   /** Aplica o golpe. Retorna true se isso matou o alvo. */
   takeHit(hit: Hit): boolean;
+  /** Fica aberto por este tempo (ms): sem ação, à mercê da execução */
+  daze?(ms: number): void;
+  /** O tiro que ia acertá-lo foi aparado ou segurado: quem o fez já deu fim nele */
+  deflect?(m: Missile): boolean;
 }
 
 /** Mesmo time (e com time definido): um não fere o outro */

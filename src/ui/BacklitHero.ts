@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { FIGHTER_ORIGIN } from '../art/sprites';
+import { BLADES } from '../data/blades';
+import { isBlade } from '../data/weapons';
 import { ArmRig } from '../entities/ArmRig';
+import { BladeRig } from '../entities/duel/BladeRig';
 import { play } from '../systems/Audio';
 
 /** Quadros da corrida e px andados em cada um; um pé toca o chão no 1º e o outro no 5º (art/anims.ts) */
@@ -14,6 +17,18 @@ export interface HeroLook {
   /** Folha do corpo (art/sprites.ts: armorKey...) e desenho da arma (weaponTexture) */
   sheet: string;
   weapon: string;
+  /** Ato 2: a forma do braço (weaponTexture); aí `weapon` é a lâmina. Vazio: ainda não tem */
+  arm?: string;
+}
+
+/** Braços e arma da figura, do jeito de cada ato */
+function equip(scene: Phaser.Scene, { sheet, weapon, arm }: HeroLook) {
+  if (arm === undefined) return new ArmRig(scene, sheet).hold(weapon).setVisible(true);
+  const rig = new BladeRig(scene, sheet);
+  rig.wield(weapon, arm);
+  const id = weapon.split('-')[1] ?? '';
+  if (isBlade(id)) [rig.blade, rig.hand] = BLADES[id].rest;
+  return rig;
 }
 
 /**
@@ -22,21 +37,21 @@ export interface HeroLook {
  */
 export class BacklitHero {
   /** O fio de luz (deslocado) e o corpo, cada um com os braços e a arma dele */
-  private figures: { body: Phaser.GameObjects.Sprite; rig: ArmRig; dx: number; dy: number }[];
+  private figures: { body: Phaser.GameObjects.Sprite; rig: ArmRig | BladeRig; dx: number; dy: number }[];
   private walked = 0;
   private stood = 0;
 
   constructor(
     scene: Phaser.Scene,
     into: Phaser.GameObjects.Container,
-    { sheet, weapon }: HeroLook,
+    look: HeroLook,
     /** Cor do fio de luz, a que escurece o corpo e o lado da luz */
     { rim, shade, from = [-1, -1] }: { rim: number; shade: number; from?: [number, number] },
     private wet = false,
   ) {
     this.figures = [true, false].map((edge) => {
-      const body = scene.add.sprite(0, 0, sheet, 0).setOrigin(...FIGHTER_ORIGIN);
-      const rig = new ArmRig(scene, sheet).hold(weapon).setVisible(true);
+      const body = scene.add.sprite(0, 0, look.sheet, 0).setOrigin(...FIGHTER_ORIGIN);
+      const rig = equip(scene, look);
       const layers = rig.around<Phaser.GameObjects.Sprite>(body);
       for (const part of layers) part.setTint(edge ? rim : shade).setTintMode(edge ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY);
       into.add(layers);

@@ -1,19 +1,20 @@
 // Sons do corpo dos jogadores: passos, pulos, pousos, dor, morte e a arma que vem para a mão. No Ato 2 a roupa é de
 // mergulho e tudo pinga.
 
-import { weaponAct, type WeaponId } from '../data/weapons';
+import { BLADES } from '../data/blades';
+import { isArm, isBlade, weaponAct, type GunId, type WeaponId } from '../data/weapons';
 import type { Player } from '../entities/Player';
 import { play, type Spot, type Touch } from './Audio';
 
 /** Queda (px/s) a partir da qual o pouso sai pesado */
 export const HARD_LANDING = 700;
 
-const DRAWS: Record<WeaponId, 'light' | 'heavy' | 'energy'> = {
-  pistol: 'light', mg: 'light', saw: 'light', shotgun: 'heavy', dshotgun: 'heavy', grenade: 'heavy', rocket: 'heavy', lightning: 'energy', rail: 'energy', plasma: 'energy',
+const DRAWS: Record<GunId, 'light' | 'heavy' | 'energy'> = {
+  pistol: 'light', mg: 'light', shotgun: 'heavy', dshotgun: 'heavy', grenade: 'heavy', rocket: 'heavy', lightning: 'energy', rail: 'energy', plasma: 'energy',
   disintegrator: 'energy',
 };
-/** A arma vindo para a mão */
-export const drawSound = (id: WeaponId) => `draw.${weaponAct() === 2 ? 'magic' : DRAWS[id]}`;
+/** A arma vindo para a mão, ou a carne mudando de forma */
+export const drawSound = (id: WeaponId) => `draw.${isArm(id) ? 'flesh' : isBlade(id) ? `steel.${BLADES[id].heft}` : DRAWS[id]}`;
 
 /** Um som do corpo (`step`, `jump`, `airjump`, `land`, `landhard`, `hurt`, `death`), com a roupa do ato */
 export const bodySound = (name: string, at?: Spot | null, touch?: Touch) => play(`${name}.${weaponAct() === 2 ? 'wet' : 'dry'}`, at, touch);
@@ -30,10 +31,10 @@ export function wireBody(player: Player, far = false) {
   player.on('died', () => bodySound('death', at));
   // Troca de arma de qualquer jeito: tecla, munição que acabou, arma achada, correção do host
   const { arsenal } = player;
-  let inHand = arsenal.current;
+  let { current, arm } = arsenal;
   arsenal.on('change', () => {
-    if (arsenal.current === inHand) return;
-    inHand = arsenal.current;
-    play(drawSound(inHand), at);
+    const fresh = arsenal.current !== current ? arsenal.current : arsenal.arm !== arm ? arsenal.arm : null;
+    ({ current, arm } = arsenal);
+    if (fresh) play(drawSound(fresh), at);
   });
 }

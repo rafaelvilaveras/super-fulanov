@@ -3,6 +3,8 @@ import { angleIndex, armsOf, farFrame, gunFrame, gunOf, gunPoint, nearFrame, rel
 import { weaponTexture } from '../art/sprites';
 import type { WeaponId } from '../data/weapons';
 
+/** De mãos vazias, os braços pendem: o desenho deles com a mira a pino para baixo */
+const HANGING = 18;
 /** Coice: recuo da arma ao atirar (px) e em quanto tempo ela volta (ms) */
 const KICK_PX = 2.4;
 const KICK_MS = 90;
@@ -46,7 +48,7 @@ export class ArmRig {
   setWeapon(id: WeaponId, level = 0) {
     return this.hold(weaponTexture(id, level));
   }
-  /** A arma pelo nome do desenho (art/sprites.ts: weaponTexture) */
+  /** A arma pelo nome do desenho (art/sprites.ts: weaponTexture); vazio = nenhuma */
   hold(weapon: string) {
     this.weapon = weapon;
     return this;
@@ -74,11 +76,12 @@ export class ArmRig {
   follow(body: Phaser.GameObjects.Sprite, aim: number) {
     const gun = gunOf(this.scene, this.weapon);
     const arms = armsOf(this.scene, this.sheet);
-    if (!gun || !arms) return this.setVisible(false);
+    if (!arms || (this.weapon && !gun)) return this.setVisible(false);
     const facing = body.flipX ? -1 : 1;
-    const a = angleIndex(relativeAim(aim, facing));
-    this.far.setTexture(arms.atlas, farFrame(this.sheet, gun.hold, a));
-    this.gun.setTexture(gun.atlas, gunFrame(this.weapon, a));
+    const a = gun ? angleIndex(relativeAim(aim, facing)) : HANGING;
+    this.far.setTexture(arms.atlas, farFrame(this.sheet, gun?.hold ?? 0, a));
+    if (gun) this.gun.setTexture(gun.atlas, gunFrame(this.weapon, a));
+    else this.gun.setVisible(false);
     this.near.setTexture(arms.atlas, nearFrame(this.sheet, a));
     const [x, y] = this.shoulder(body);
     // Passos inteiros: a arma recua junto com os pixels do corpo

@@ -41,8 +41,8 @@ export class TitleScene extends Phaser.Scene {
       this.scene.start('Lobby', { code });
       return;
     }
-    startMusic();
     const save = loadSave();
+    startMusic(save?.cleared ? 'epilogue' : 'title');
     readyMenus((save ?? START).room);
 
     this.cover = new Cover(this, !!save?.cleared);

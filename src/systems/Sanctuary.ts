@@ -8,7 +8,7 @@ import type { Area } from './Rooms';
 const REACH = { side: 176, up: 144, down: 40 };
 
 export class Sanctuary {
-  private zones: Area[];
+  readonly zones: Area[];
 
   constructor(saves: { x: number; y: number }[]) {
     this.zones = saves.map(({ x, y }) => ({ x: x - REACH.side, y: y - REACH.up, w: REACH.side * 2, h: REACH.up + REACH.down }));

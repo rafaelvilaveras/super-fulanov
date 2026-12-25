@@ -96,7 +96,7 @@ export function rune(r: Rng): Stereo {
 export function secret(r: Rng): Stereo {
   const out = rune(r);
   for (const side of out) debris(side, r, 'stone', { dur: 0.7, count: 22, size: [0.6, 1.6], g: 0.14 });
-  for (const [i, hz] of [440, 523.3, 659.3, 880].entries()) place(out, bell(hz, 1.6), 0.5 + i * 0.13, 0.16, i * 0.4 - 0.6);
+  for (const [i, hz] of [440, 587.3, 698.5, 880].entries()) place(out, bell(hz, 1.6), 0.5 + i * 0.13, 0.16, i * 0.4 - 0.6);
   return out;
 }
 

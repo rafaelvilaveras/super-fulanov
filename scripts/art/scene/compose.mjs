@@ -7,6 +7,7 @@ import { scaffold } from './decks.mjs';
 import { BEAT, EYE_FRAMES, eyeball, heart } from './flesh.mjs';
 import { lattice } from './ironwork.mjs';
 import { rock, slabs, weather } from './layers.mjs';
+import { FRAGILE } from './loose.mjs';
 import { seaGrowth } from './marine.mjs';
 import { glowMask, PATCHES, patchBox } from './patches.mjs';
 import { TILE } from './plan.mjs';
@@ -35,6 +36,9 @@ function carved(look, name, args) {
   if (!known.has(key)) known.set(key, prop(name, args, look.mats.props));
   return known.get(key);
 }
+
+/** O objeto sai da pintura e quebra no jogo (loose.mjs)? */
+const isLoose = (scene, [name]) => scene.loose && name in FRAGILE;
 
 /** Máscara de sombra da janela: marca os objetos e borra; devolve (x, y) => 0 a 1 */
 class ShadowMask {
@@ -73,7 +77,8 @@ export function paintWindow(scene, plan, win) {
   const fields = plan.fields();
 
   const near = ([, , x, y]) => x + PROP_REACH > win.x && x - PROP_REACH < win.x + win.w && y + PROP_REACH > win.y && y - PROP_REACH < win.y + win.h;
-  const [back, front] = [scene.back.filter(near), scene.front.filter(near)];
+  const painted = (item) => near(item) && !isLoose(scene, item);
+  const [back, front] = [scene.back.filter(painted), scene.front.filter(painted)];
   const [planks, frame] = [relief(), relief()];
   scaffold(planks, frame, plan, look);
   for (const { box, draw } of scene.solids ?? []) if (planks.touches(...box)) draw(planks);
@@ -196,16 +201,56 @@ export function paintVeil({ look }, plan, secret) {
 }
 
 /**
- * Chamas dos objetos com velas: [x, y da base, 0, grupo]. O grupo diz quando elas acendem: o altar, ao salvar
- * ("cp-<coluna>-<linha>", o ponto de volta dele); dentro de um segredo, quando ele é achado ("x,y").
+ * Chamas dos objetos com velas: { item, at: [x, y da base, 0, grupo] }. O grupo diz quando elas acendem: o altar, ao
+ * salvar ("cp-<coluna>-<linha>", o ponto de volta dele); dentro de um segredo, quando ele é achado ("x,y").
  */
 export function propFlames(scene, plan) {
-  return [...scene.back, ...scene.front].flatMap(([name, args, x, y, flip]) =>
-    (carved(scene.look, name, args).fire ?? []).map(([fx, fy]) => {
-      const { ox, oy } = carved(scene.look, name, args);
-      return [Math.round(x + (fx - ox) * (flip ? -1 : 1)), Math.round(y + fy - oy), 0, groupAt(plan, x, y, name)];
-    }),
-  );
+  return [...scene.back, ...scene.front].flatMap((item) => {
+    const [name, args, x, y, flip] = item;
+    const { ox, oy, fire = [] } = carved(scene.look, name, args);
+    return fire.map(([fx, fy]) => ({ item, at: [Math.round(x + (fx - ox) * (flip ? -1 : 1)), Math.round(y + fy - oy), 0, groupAt(plan, x, y, name)] }));
+  });
+}
+
+/** Folga entre o pé de um objeto e o tampo do que o segura (px) */
+const PERCH = 8;
+/**
+ * Objetos soltos da fase, na ordem em que se cobrem: { item, plane, o (o desenho), left, top, cover, on }. `cover` = não
+ * quebra, mas foi pintado por cima de um que quebra e por isso é desenhado de novo na frente dele; `on` = está em cima
+ * deste outro da lista e cai com ele.
+ */
+export function looseThings(scene, plan) {
+  const all = [...scene.back.map((item) => [item, PLANE.mid]), ...scene.front.map((item) => [item, PLANE.ground])].map(([item, plane]) => {
+    const [name, args, x, y, flip] = item;
+    const o = carved(scene.look, name, args);
+    return { item, plane, o, left: flip ? Math.round(x + o.ox) - o.w + 1 : Math.round(x - o.ox), top: Math.round(y - o.oy), loose: isLoose(scene, item) };
+  });
+  /** O objeto tem cor neste ponto do mundo? */
+  const solid = ({ item, o, left, top }, x, y) => o.color[y - top]?.[item[4] ? o.w - 1 - (x - left) : x - left] != null;
+  const touching = (a, b) => {
+    const [x0, x1] = [Math.max(a.left, b.left), Math.min(a.left + a.o.w, b.left + b.o.w)];
+    const [y0, y1] = [Math.max(a.top, b.top), Math.min(a.top + a.o.h, b.top + b.o.h)];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (solid(a, x, y) && solid(b, x, y)) return true;
+    return false;
+  };
+  const things = [];
+  for (const it of all) {
+    if (!it.loose && !things.some((below) => touching(below, it))) continue;
+    things.push({ ...it, cover: !it.loose });
+  }
+  for (const it of things) {
+    const [, , x, y] = it.item;
+    if (it.cover || plan.rock(Math.floor(x / TILE), Math.floor(y / TILE)) || plan.gid(Math.floor(x / TILE), Math.floor(y / TILE))) continue;
+    const under = things.findIndex((b) => b !== it && !b.cover && x > b.left && x < b.left + b.o.w && Math.abs(topAt(b, x, solid) - y) <= PERCH);
+    if (under >= 0) it.on = under;
+  }
+  return things;
+}
+/** Linha do tampo do objeto na coluna `x` do mundo */
+function topAt(it, x, solid) {
+  let y = it.top;
+  while (y < it.top + it.o.h && !solid(it, x, y)) y++;
+  return y;
 }
 export function groupAt(plan, x, y, name = '') {
   if (name === 'altar') return `cp-${Math.floor(x / 32)}-${y / 32 - 1}`;

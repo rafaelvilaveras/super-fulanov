@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import type { Heat } from '../art/heat';
 import type { Player } from '../entities/Player';
 import { heatColor } from './Fx';
-import { OVERLAY_DEPTH } from './Lighting';
 
 // Cenas no meio do jogo (o chefe acordando, trocando de forma, morrendo): a câmera enquadra quem está em cena sem perder o
 // jogador, que continua livre; as faixas pretas e o cartão com o nome são desenhados pela UIScene.
@@ -66,16 +65,6 @@ export class Cinema {
 
   card(title: string, line: string, heat: Heat) {
     this.scene.game.events.emit(CARD, { title, line, color: heatColor(heat) } satisfies Card);
-  }
-
-  /** Clarão na tela inteira; `force` = opacidade no começo (abaixo de 1, a cena continua aparecendo por trás) */
-  flash(color: number, force: number, ms: number) {
-    const { centerX, centerY, width, height } = this.scene.cameras.main.worldView;
-    const sheet = this.scene.add
-      .rectangle(centerX, centerY, width + 240, height + 240, color, force)
-      .setDepth(OVERLAY_DEPTH + 1)
-      .setBlendMode(Phaser.BlendModes.ADD);
-    this.scene.tweens.add({ targets: sheet, alpha: 0, duration: ms, ease: 'Quad.easeOut', onComplete: () => sheet.destroy() });
   }
 
   update(delta: number) {

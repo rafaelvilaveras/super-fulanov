@@ -2,7 +2,9 @@ import type Phaser from 'phaser';
 import type { MonsterKind } from '../../data/monsters';
 import { Abomination } from './Abomination';
 import type { Enemy, EnemyContext } from './Enemy';
-import { Brute, Carcass, Ghoul, Larva, Spitter } from './Monsters';
+import { Ghoul } from './Ghoul';
+import { Brute, Carcass, Larva } from './Monsters';
+import { Spitter } from './Spitter';
 import { Angler, Banshee, Barnacle, BellCrab, Drowned, Eel, Jelly } from './Drowned';
 import { TideMother } from './TideMother';
 import { Fallen, Shooter, Wraith } from './Undead';
@@ -40,3 +42,4 @@ export function createEnemy(kind: string, scene: Phaser.Scene, x: number, y: num
 
 export { FORM, FormBoss, HUD_BOSS, type HudBoss } from './FormBoss';
 export { Enemy, type EnemyContext } from './Enemy';
+export { Pack } from './Pack';

@@ -109,25 +109,9 @@ const TRAILS = {
     drop: (fx, f) =>
       fx.pixels.mote({ kind: 'drop', colors: [0xeafffb, 0x68dace], size: int(1, 2), x: f.x + between(-10, 10), y: f.y - between(0, 12), vx: f.vx * 0.3 + between(-50, 50), vy: between(-150, -40), gravity: 620, life: 900 }),
   },
-  bubbles: {
-    every: 80,
-    drop(fx, f) {
-      const [x, y] = f.back(6);
-      fx.pixels.mote({ kind: 'bubble', heat: f.heat, x, y, vx: between(-14, 14), vy: between(-46, -18), size: between(1, 2.4), life: between(420, 900) });
-    },
-  },
-  /** Tinta: nuvem escura que fica na água */
-  ink: {
-    every: 34,
-    drop(fx, f) {
-      const [x, y] = f.back(10);
-      fx.puff('p', 'hex', x + between(-2, 2), y + between(-2, 2), { depth: 10, vx: between(-8, 8), vy: between(-10, 6), alpha: 0.8, speed: 0.8 });
-      if (f.level === 2) mote(fx, 'hex', x, y, between(-20, 20), between(-20, 20), 420, 0.85, 2);
-    },
-  },
 } satisfies Record<string, Trail>;
 
-/** Jeito de cada projétil; o desenho vem das folhas de efeitos (scripts/art/shots.mjs e tideShots.mjs) */
+/** Jeito de cada projétil; o desenho vem das folhas de efeitos (scripts/art/shots.mjs) */
 const STYLES: Record<string, Style> = {
   // Armas do Ato 1
   tgrenade: { heat: ['fire', 'fire', 'arc'], glow: [12, 0.2], light: 15, trail: TRAILS.fuse, bounce: 'bounce.steel' },
@@ -139,17 +123,13 @@ const STYLES: Record<string, Style> = {
   plasma: { heat: ['hex'], glow: [26, 0.36], light: 40, trail: TRAILS.wisp },
   acid: { heat: ['acid'], glow: [16, 0.24], light: 25, trail: TRAILS.drip },
   rock: { heat: ['steel'], trail: TRAILS.grit },
+  boulder: { heat: ['steel'], trail: TRAILS.grit },
   shock: { heat: ['fire'], glow: [38, 0.3], light: 60, trail: TRAILS.embers },
   crescent: { heat: ['fire'], glow: [34, 0.3], light: 55, trail: TRAILS.embers },
   spine: { heat: ['coral'], glow: [10, 0.16], light: 16 },
   shriek: { heat: ['tide'], glow: [26, 0.2], light: 30 },
   wave: { heat: ['tide'], glow: [38, 0.28], light: 60, trail: TRAILS.spray },
   geyser: { heat: ['tide'], glow: [30, 0.28], light: 50, trail: TRAILS.spray },
-  // Magias do Ato 2
-  bubble: { heat: ['tide', 'tide', 'acid'], glow: [18, 0.24], light: 25, trail: TRAILS.bubbles, bounce: 'bounce.bubble' },
-  ink: { heat: ['hex'], glow: [20, 0.28], light: 30, trail: TRAILS.ink, hum: 'fly.ink' },
-  orb: { heat: ['tide', 'tide', 'gold'], glow: [26, 0.34], light: 40, trail: TRAILS.wake },
-  vortex: { heat: ['tide'], glow: [44, 0.36], light: 60, trail: TRAILS.orbit, hum: 'fly.vortex' },
 };
 /** "trocket-mk2" → ['trocket', 1] */
 function split(texture: string): [base: string, level: number] {

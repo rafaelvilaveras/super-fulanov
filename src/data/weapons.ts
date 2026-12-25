@@ -1,17 +1,22 @@
 // Arsenal do Fulanov. Números na escala de 100 de vida; distâncias em px do mundo (1 tile = 32 px).
+// Ato 1, PvP e treino: armas de fogo. Ato 2: uma lâmina na mão direita (golpes em data/blades.ts) e a carne da Abominação no
+// braço esquerdo, que muda de forma (data/arm.ts).
 
-export type WeaponId =
-  | 'pistol'
-  | 'saw'
-  | 'mg'
-  | 'shotgun'
-  | 'dshotgun'
-  | 'grenade'
-  | 'rocket'
-  | 'lightning'
-  | 'rail'
-  | 'plasma'
-  | 'disintegrator';
+export const GUN_IDS = ['pistol', 'mg', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'] as const;
+export const BLADE_IDS = ['greatsword', 'twins', 'maul', 'partisan', 'scythe', 'roundel'] as const;
+export const ARM_IDS = ['claw', 'tentacle', 'maw', 'stolen'] as const;
+export type GunId = (typeof GUN_IDS)[number];
+export type BladeId = (typeof BLADE_IDS)[number];
+export type ArmId = (typeof ARM_IDS)[number];
+export type WeaponId = GunId | BladeId | ArmId;
+export const WEAPON_IDS: WeaponId[] = [...GUN_IDS, ...BLADE_IDS, ...ARM_IDS];
+
+const among = <T extends string>(ids: readonly T[]) => (id: string): id is T => (ids as readonly string[]).includes(id);
+export const isGun = among(GUN_IDS);
+export const isBlade = among(BLADE_IDS);
+export const isArm = among(ARM_IDS);
+/** A arma existe neste ato? */
+export const inAct = (id: WeaponId, act: number) => isGun(id) === (act === 1);
 
 export interface WeaponDef {
   id: WeaponId;
@@ -19,10 +24,10 @@ export interface WeaponDef {
   /** Tecla numérica que seleciona a arma (0 vem depois do 9) */
   slot: number;
   /**
-   * projectile: objeto que voa (pode explodir); hitscan: acerta na hora, em linha reta;
-   * beam: feixe contínuo de curto alcance; melee: corpo a corpo
+   * projectile: objeto que voa (pode explodir); hitscan: acerta na hora, em linha reta; beam: feixe contínuo;
+   * blade e arm: lâmina e braço do Ato 2, que têm golpes próprios (entities/duel/)
    */
-  kind: 'projectile' | 'hitscan' | 'beam' | 'melee';
+  kind: 'projectile' | 'hitscan' | 'beam' | 'blade' | 'arm';
   /** Dano direto (por projétil/raio/tique) */
   damage: number;
   /** Tempo entre disparos (ms); segurar o botão atira no ritmo da arma */
@@ -34,13 +39,8 @@ export interface WeaponDef {
   color: number;
   /** Nível de upgrade (campanha): 1 Mk II, 2 Mk III; muda o dano, a cor e o desenho dos tiros */
   level?: number;
-  /** Cor para onde os tiros puxam com o upgrade (padrão: brasa; magias do Ato 2: turquesa) */
-  mkColor?: number;
-  /** Alcance (hitscan, feixe e corpo a corpo) */
+  /** Alcance (hitscan e feixe) */
   range?: number;
-  /** Chicote (corpo a corpo): acerta tudo numa linha à frente até `range`, que cresce `reachUp` px por nível */
-  whip?: boolean;
-  reachUp?: number;
   /** Projéteis/raios por disparo (escopeta) */
   pellets?: number;
   /** Abertura do disparo em graus (±) */
@@ -56,7 +56,8 @@ export interface WeaponDef {
   // Projéteis
   texture?: string;
   speed?: number;
-  gravity?: boolean;
+  /** Cai em arco: com o peso do mundo, ou com uma fração dele */
+  gravity?: boolean | number;
   bounce?: number;
   lifetime?: number;
   hitbox?: number;
@@ -64,21 +65,19 @@ export interface WeaponDef {
   splash?: { damage: number; radius: number };
 }
 
+/** Lâmina ou forma do braço: não gasta munição; `damage` é o do primeiro golpe, o resto está em data/blades.ts e data/arm.ts */
+const own = (kind: 'blade' | 'arm', id: WeaponId, name: string, slot: number, damage: number, color: number): WeaponDef => ({
+  id, name, slot, kind, damage, cooldown: 0, startAmmo: Infinity, maxAmmo: Infinity, knockback: 1, color,
+});
+
 // Balanceamento: contra quem acabou de nascer (125 de vida), quase toda arma precisa de 2-3 acertos
 // ou ~1,5-2 s de fogo contínuo, para dar tempo de reagir e trocar tiro. Só o Desintegrador mata de uma vez.
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  // Pistola: arma reserva (DPS 25, bem abaixo da Metralhadora, ~89), munição infinita; inicial do Ato 1, do treino e do PvP.
-  // No Ato 2 não existe (o Chicote faz o papel).
+  // Pistola: arma reserva (DPS 25, bem abaixo da Metralhadora, ~89), munição infinita; inicial do Ato 1, do treino e do PvP
   pistol: {
     id: 'pistol', name: 'Pistola', slot: 1, kind: 'hitscan',
     damage: 10, cooldown: 400, startAmmo: Infinity, maxAmmo: Infinity, knockback: 0.6, color: 0xffe0a0,
     range: 640, spread: 1.5, barrel: 23,
-  },
-  // Serra: saiu do jogo (2026-12-10). O id ficou só para o Chicote de Maré do Ato 2 (MAGIC.saw, ACT2_ONLY)
-  saw: {
-    id: 'saw', name: 'Serra', slot: 1, kind: 'melee',
-    damage: 9, cooldown: 100, startAmmo: Infinity, maxAmmo: Infinity, knockback: 0.3, color: 0xf4f4f4,
-    range: 32, barrel: 20,
   },
   mg: {
     id: 'mg', name: 'Metralhadora', slot: 4, kind: 'hitscan',
@@ -134,54 +133,30 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     barrel: 26, texture: 'tglob', speed: 520, lifetime: 2500, hitbox: 24, instakill: true, singleUse: true,
     splash: { damage: 100, radius: 192 },
   },
+  // Ato 2: lâminas nas teclas 1 a 6, formas do braço em 7, 8, 9 e 0
+  greatsword: own('blade', 'greatsword', 'Montante', 1, 26, 0xc8d0d8),
+  twins: own('blade', 'twins', 'Degoladoras', 2, 9, 0xc8d0d8),
+  maul: own('blade', 'maul', 'Malho', 3, 48, 0xc8d0d8),
+  partisan: own('blade', 'partisan', 'Partasana', 4, 20, 0xc8d0d8),
+  scythe: own('blade', 'scythe', 'Ceifadeira', 5, 22, 0xc8d0d8),
+  roundel: own('blade', 'roundel', 'Rodela', 6, 18, 0xc8d0d8),
+  claw: own('arm', 'claw', 'Garra', 7, 30, 0xd8604e),
+  tentacle: own('arm', 'tentacle', 'Tentáculo', 8, 24, 0xd8604e),
+  maw: own('arm', 'maw', 'Bocarra', 9, 34, 0xd8604e),
+  stolen: own('arm', 'stolen', 'Poder roubado', 0, 30, 0xd8604e),
 };
 
-/** Cor dos upgrades das magias (pérolas acesas, veias turquesa) */
-const TIDE = 0x7ff0e0;
-/**
- * Magias do Ato 2 (Cidade afogada): cada arma do Ato 1 vira uma magia de coral na mesma tecla e com o mesmo
- * papel, um pouco mais forte (o Fulanov recomeça o ato sem upgrades). Só na campanha (Arsenal.useDefs).
- */
-export const MAGIC: Record<WeaponId, WeaponDef> = {
-  // A Pistola não existe no Ato 2 (ACT1_ONLY); a entrada só completa o tipo
-  pistol: { ...WEAPONS.pistol },
-  // Chicote de verdade: golpe que estala à frente e pega tudo na linha (Mk II/III: mais longe e mais forte)
-  saw: {
-    ...WEAPONS.saw, name: 'Chicote de Maré', damage: 26, cooldown: 420, knockback: 1.4, range: 112, reachUp: 32, whip: true,
-    color: 0x7ff0e0, mkColor: TIDE,
-  },
-  shotgun: { ...WEAPONS.shotgun, name: 'Leque de Gelo', barrel: 22, damage: 8, range: 560, spread: 5, color: 0xa8f0ff, mkColor: TIDE },
-  dshotgun: { ...WEAPONS.dshotgun, name: 'Rajada de Granizo', damage: 9, range: 380, color: 0xc8f4ff, mkColor: TIDE },
-  mg: { ...WEAPONS.mg, name: 'Agulhas de Coral', barrel: 33, damage: 9, cooldown: 95, range: 820, color: 0xf08a7a, mkColor: TIDE },
-  grenade: {
-    ...WEAPONS.grenade, name: 'Bolhas Abissais', damage: 85, color: 0x7ff0e0, mkColor: TIDE,
-    barrel: 25, texture: 'bubble', speed: 400, bounce: 0.7, splash: { damage: 75, radius: 88 },
-  },
-  rocket: {
-    ...WEAPONS.rocket, name: 'Torpedo de Tinta', damage: 95, color: 0x9a7ae0, mkColor: TIDE,
-    barrel: 27, texture: 'ink', speed: 640, splash: { damage: 75, radius: 88 },
-  },
-  lightning: { ...WEAPONS.lightning, name: 'Enguia', barrel: 31, damage: 5, pierce: 0.6, color: 0x9af0ff, mkColor: TIDE },
-  rail: { ...WEAPONS.rail, name: 'Arpão de Corrente', barrel: 36, damage: 100, cooldown: 1400, color: 0x7ff0e0, mkColor: TIDE },
-  plasma: {
-    ...WEAPONS.plasma, name: 'Orbe Bioluminescente', damage: 12, cooldown: 115, color: 0x7ff0e0, mkColor: TIDE,
-    barrel: 25, texture: 'orb', splash: { damage: 8, radius: 30 },
-  },
-  disintegrator: { ...WEAPONS.disintegrator, name: 'Vórtice', barrel: 25, color: 0x7ff0e0, mkColor: TIDE, texture: 'vortex' },
-};
-
-// Ato da campanha em jogo (a GameScene põe ao montar a sala e volta a 1 ao sair): decide nomes e desenhos
+// Ato da campanha em jogo (a GameScene põe ao montar a sala e volta a 1 ao sair): decide sons (pés secos ou molhados) e textos
 let act = 1;
 export const setWeaponAct = (a: number) => (act = a);
 export const weaponAct = () => act;
 /** Skin das armas do Ato 1 (cheat MARINE): '' = normal; a cena que liga desliga no SHUTDOWN */
 let skin: '' | 'marine' = '';
 export const setWeaponSkin = (s: '' | 'marine') => (skin = s);
-export const weaponSkin = () => (act === 2 ? '' : skin);
+export const weaponSkin = () => skin;
 /** Nomes das armas com a skin do fuzileiro (scripts/art/marine.mjs) */
-const MARINE_NAMES: Record<WeaponId, string> = {
+const MARINE_NAMES: Record<GunId, string> = {
   pistol: 'Pistola de Projéteis',
-  saw: 'Espada-serra',
   mg: 'Fuzil de Projéteis',
   shotgun: 'Escopeta de Assalto',
   dshotgun: 'Escopeta Gêmea',
@@ -192,8 +167,6 @@ const MARINE_NAMES: Record<WeaponId, string> = {
   plasma: 'Fuzil de Plasma',
   disintegrator: 'Fuzil Térmico',
 };
-/** Definições do ato atual (Ato 1 / PvP: WEAPONS; Ato 2: MAGIC) */
-export const activeWeapons = () => (act === 2 ? MAGIC : WEAPONS);
 
 /**
  * "Força" da arma para o sorteio: o maior entre dano por disparo (num alvo só) e dano por segundo.
@@ -209,7 +182,7 @@ export function weaponPower(def: WeaponDef) {
  * Pacote de munição geral (salas secretas da campanha): quanto cada arma ganha, sempre sorteado. A base cai com o
  * dano por disparo (cada bala de foguete vale muito) e um pouco mais com o DPS alto; sai entre ~200 e ~450 de dano
  * em munição, então metralhadora e raio ganham dezenas e foguete/trilho poucas unidades. A arma de um tiro só
- * (Desintegrador/Vórtice) às vezes ganha a carga.
+ * (Desintegrador) às vezes ganha a carga.
  */
 export function ammoPackAmount(def: WeaponDef): number {
   if (def.maxAmmo === Infinity) return 0;
@@ -221,9 +194,9 @@ export function ammoPackAmount(def: WeaponDef): number {
   return Math.max(1, Math.round((budget / perShot) * factor));
 }
 
-/** Sorteia uma arma (sem a Serra, que todos já têm): quanto mais forte, mais rara (peso = 1 / força). */
-export function randomWeapon(): WeaponId {
-  const pool = Object.values(WEAPONS).filter((w) => w.id !== 'saw' && w.id !== 'pistol');
+/** Sorteia uma arma de fogo entre `ids` (sem a Pistola, que todos já têm): quanto mais forte, mais rara (peso = 1 / força). */
+export function randomWeapon(ids: readonly WeaponId[] = GUN_IDS): WeaponId {
+  const pool = ids.map((id) => WEAPONS[id]).filter((w) => w.id !== 'pistol');
   const weights = pool.map((w) => 1 / weaponPower(w));
   let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) {
@@ -233,36 +206,28 @@ export function randomWeapon(): WeaponId {
   return pool[0].id;
 }
 
-/** Armas que só existem no Ato 1 (e no PvP/treino): no Ato 2 saem do arsenal */
-export const ACT1_ONLY: WeaponId[] = ['pistol'];
-/** Armas que só existem no Ato 2: o id 'saw' é o Chicote de Maré (a Serra saiu do jogo) */
-export const ACT2_ONLY: WeaponId[] = ['saw'];
-/** A arma existe neste ato? */
-export const inAct = (id: WeaponId, act: number) => !(act === 2 ? ACT1_ONLY : ACT2_ONLY).includes(id);
-
 /** Teclas na ordem do teclado: 1..9 e depois o 0 */
 export const SLOT_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
 /** Posição da tecla na fila (o 0 é a última) */
 export const slotRank = (slot: number) => (slot === 0 ? 10 : slot);
 
 /** Ordem de preferência ao trocar de arma automaticamente (munição acabou) */
-export const WEAPON_ORDER: WeaponId[] = [
-  'disintegrator', 'rocket', 'rail', 'lightning', 'plasma', 'dshotgun', 'shotgun', 'grenade', 'mg', 'pistol', 'saw',
-];
+export const WEAPON_ORDER: GunId[] = ['disintegrator', 'rocket', 'rail', 'lightning', 'plasma', 'dshotgun', 'shotgun', 'grenade', 'mg', 'pistol'];
 
 /** Níveis de upgrade (campanha): 0 = normal, 1 = Mk II, 2 = Mk III */
 export const MAX_WEAPON_LEVEL = 2;
 /** Multiplicador de dano de cada nível */
 export const WEAPON_LEVEL_MULT = [1, 1.25, 1.5];
-/** Cor dos tiros em cada nível: o Mk II puxa a cor da arma para o ciano das armas modernas (as magias usam mkColor), o Mk III é a cor pura */
-export function levelColor(color: number, level: number, ember = 0x5ae8ff) {
+/** Cor da arma em cada nível: as de fogo vão para o ciano; as lâminas e o braço, para o sangue (Mk II) e a brasa (Mk III) */
+export function levelColor({ id, color }: WeaponDef, level: number) {
   if (!level) return color;
+  const to = isGun(id) ? 0x5ae8ff : level === 1 ? 0xff4a3a : 0xffa04a;
   const t = level === 1 ? 0.6 : 1;
   const ch = (c: number, s: number) => (c >> s) & 255;
-  const mixed = (s: number) => Math.round(ch(color, s) + (ch(ember, s) - ch(color, s)) * t);
+  const mixed = (s: number) => Math.round(ch(color, s) + (ch(to, s) - ch(color, s)) * t);
   return (mixed(16) << 16) | (mixed(8) << 8) | mixed(0);
 }
 const MK_LABEL = ['', ' Mk II', ' Mk III'];
 /** Nome da arma com o nível (ex.: "Escopeta Mk II") */
 export const weaponName = (id: WeaponId, level = 0) =>
-  (weaponSkin() === 'marine' ? MARINE_NAMES[id] : activeWeapons()[id].name) + (MK_LABEL[level] ?? '');
+  (weaponSkin() === 'marine' && isGun(id) ? MARINE_NAMES[id] : WEAPONS[id].name) + (MK_LABEL[level] ?? '');

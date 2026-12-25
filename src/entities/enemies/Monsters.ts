@@ -1,167 +1,79 @@
 import Phaser from 'phaser';
-import type { Hit } from '../../combat/types';
-import { GRAVITY } from '../../config';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
 import { play } from '../../systems/Audio';
-import { Enemy, type EnemyContext } from './Enemy';
+import { fxOf } from '../../systems/Fx';
+import { during, type Script } from '../../systems/Script';
+import { TELL_MS, type EnemyContext } from './Enemy';
+import { Hunter } from './Hunter';
+import { Walker } from './Walker';
 
-/** Larva Pútrida: rasteja e, com o jogador perto e na mesma altura, dá um bote curto. */
-export class Larva extends Enemy {
-  private lungeCd = 0;
-  private lunging = false;
+const { FloatBetween: between } = Phaser.Math;
 
+/** Larva Pútrida: rasteja atrás do jogador, cai das plataformas, salta degraus e dá botes, às vezes dois seguidos. */
+export class Larva extends Walker {
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'larva', ctx);
     this.play('larva-crawl');
   }
 
-  protected think(_t: number, delta: number) {
-    const s = MONSTERS.larva;
-    this.lungeCd -= delta;
-    if (this.lunging) {
-      if (this.onFloor && this.body.velocity.y >= 0) {
-        this.lunging = false;
-        this.play('larva-crawl');
-      }
-      return;
-    }
-    const p = this.player;
-    if (this.lungeCd <= 0 && this.onFloor && Math.abs(p.x - this.x) < s.lungeRange && Math.abs(p.y - this.y) < 40 && !this.playerGone) {
-      this.face();
-      this.lunging = true;
-      this.lungeCd = 1600;
-      this.body.setVelocity(this.dir * s.lunge, -260);
-      this.play('larva-lunge');
-      this.cry('attack');
-      return;
-    }
-    this.patrol(s.speed);
-  }
-}
-
-/** Distância em que o Carniçal ergue as garras */
-const CLAW_RANGE = 42;
-
-/** Carniçal: corre atrás do jogador quando o vê e pula paredes baixas e buracos. */
-export class Ghoul extends Enemy {
-  private lostTimer = 0;
-  private snarlIn = 0;
-
-  constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
-    super(scene, x, y, 'ghoul', ctx);
-    this.play('ghoul-idle');
-  }
-
-  protected think(_t: number, delta: number) {
-    const s = MONSTERS.ghoul;
-    // Continua perseguindo um pouco depois de perder de vista
-    if (this.seesPlayer(s.sight)) this.lostTimer = 1500;
-    else this.lostTimer = this.playerGone ? 0 : this.lostTimer - delta;
-
-    if (this.lostTimer <= 0) return this.rest();
-    if (Math.abs(this.player.x - this.x) > 6) this.face();
-    if (this.onFloor) {
-      this.body.setVelocityX(this.dir * s.speed);
-      // Pula a parede da frente ou o buraco (se o jogador não estiver lá embaixo)
-      const playerBelow = this.player.y > this.y + 40;
-      if (this.hitWall || (this.edgeAhead && !playerBelow)) this.body.setVelocityY(-s.jump);
-      const near = Math.abs(this.player.x - this.x) < CLAW_RANGE && Math.abs(this.player.y - this.y) < CLAW_RANGE;
-      this.play(near ? 'ghoul-claw' : 'ghoul-run', true);
-      this.snarlIn -= delta;
-      if (near && this.snarlIn <= 0) {
-        this.snarlIn = 900;
-        this.cry('attack');
-      }
-    } else this.play('ghoul-leap', true);
-  }
-
-  /** Sem ninguém à vista: volta andando para onde estava e espera */
-  private rest() {
-    if (!this.onFloor) return;
-    const back = this.homeX - this.x;
-    const stuck = this.hitWall || this.edgeAhead || this.wardAhead;
-    if (Math.abs(back) > 24) this.dir = back > 0 ? 1 : -1;
-    const walk = Math.abs(back) > 24 && !stuck;
-    this.body.setVelocityX(walk ? this.dir * MONSTERS.ghoul.speed * 0.4 : 0);
-    this.play(walk ? 'ghoul-run' : 'ghoul-idle', true);
-    this.anims.timeScale = walk ? 0.4 : 1;
-  }
-
-  protected onHurt(hit: Hit) {
-    this.lostTimer = 2500; // apanhou: vai atrás de quem atirou
-    this.body.velocity.x += hit.kx * 0.4;
-  }
-}
-
-/** Cuspidor: anda devagar até ficar a uma distância boa e cospe ácido em arco. */
-export class Spitter extends Enemy {
-  private cooldown = 1000;
-  private spitting = false;
-  /** Boca aberta por um instante depois do disparo (ms) */
-  private spat = 0;
-
-  constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
-    super(scene, x, y, 'spitter', ctx);
-    this.play('spitter-idle');
-  }
-
-  protected think(_t: number, delta: number) {
-    const s = MONSTERS.spitter;
-    this.cooldown -= delta;
-    this.spat -= delta;
-    if (this.spitting) return;
-    const sees = this.seesPlayer(s.range, 220);
-    if (!sees) {
-      this.patrol(s.speed);
-      this.pose();
-      return;
-    }
-    this.face();
-    const dist = Math.abs(this.player.x - this.x);
-    // Chega perto até ~260 px; mais perto que isso, fica parado cuspindo
-    this.body.setVelocityX(dist > 260 && !this.edgeAhead ? this.dir * s.speed : 0);
+  protected stare(delta: number) {
+    this.halt(delta);
     this.pose();
-    // Só cospe de dentro da tela e na sua vez (no máximo 2 monstros atacando ao mesmo tempo)
-    if (this.cooldown <= 0 && this.onScreen && this.claimAttack()) this.spit(dist);
+  }
+
+  protected live(_t: number, delta: number) {
+    const s = MONSTERS.larva;
+    const { dx, above } = this.gap;
+    if (this.sees && this.steady && this.rest <= 0 && dx < s.lungeRange && Math.abs(above) < 80) return this.moves.run(this.lunge());
+    if (this.tracking) this.stalk(s.rush * this.pace, delta);
+    else this.prowl(delta, s.speed, s.rush);
+    this.pose();
   }
 
   private pose() {
-    if (this.spat <= 0) this.play(this.body.velocity.x ? 'spitter-walk' : 'spitter-idle', true);
+    if (this.onFloor) this.stride('larva-crawl', MONSTERS.larva.speed);
+    else this.play('larva-lunge', true);
   }
 
-  private spit(dist: number) {
-    const s = MONSTERS.spitter;
-    this.spitting = true;
-    this.cooldown = s.cooldown;
-    this.body.setVelocityX(0);
-    this.play('spitter-swell');
-    this.cry('windup');
-    this.scene.time.delayedCall(280, () => {
-      this.spitting = false;
-      this.releaseAttack();
-      if (this.dead) return;
-      this.play('spitter-spit');
+  private *lunge(): Script {
+    const s = MONSTERS.larva;
+    for (let i = 0; i < 2 && !this.playerGone; i++) {
+      this.body.setVelocityX(0);
+      this.face();
+      this.play('larva-coil');
+      this.cry('windup');
+      this.warn(10, 12, 'acid', 7);
+      yield s.lungeUp;
+      const to = this.ctx.pack.lead(380, 0.7);
+      if (!this.pounce({ x: to.x, y: this.player.y }, 34, s.lunge)) break;
+      this.play('larva-lunge');
       this.cry('attack');
-      this.spat = 220;
-      // Arco de 45°: alcance d = v²/g → v = √(d·g)
-      const speed = Phaser.Math.Clamp(Math.sqrt(dist * GRAVITY), 260, 560);
-      const angle = this.dir > 0 ? -Math.PI / 4 : (-3 * Math.PI) / 4;
-      this.ctx.combat.launch(this, MONSTER_ATTACKS.acid, this.x + this.dir * 18, this.y - 26, angle, speed);
-    });
+      yield* this.landing();
+      this.body.setVelocityX(0);
+      this.play('larva-crawl');
+      yield 90;
+      if (Math.random() > s.again || this.gap.dx > s.lungeRange || Math.abs(this.gap.above) > 60) break;
+    }
+    this.spent(s.rest);
   }
 }
 
-/** Carcaça Alada: voa, se aproxima por cima, avisa (treme) e mergulha no jogador. */
-export class Carcass extends Enemy {
-  private mode: 'hover' | 'warn' | 'dive' | 'recover' = 'hover';
-  private timer = 0;
-  private cooldown = 800;
-  private readonly home: Phaser.Math.Vector2;
+/** De onde a Carcaça espreita: para o lado e acima do jogador (px) */
+const ROOSTS = [[88, 104], [-88, 104], [132, 58], [-132, 58], [0, 120]];
+
+/** O quanto o voo dela serpenteia (px) */
+const WEAVE = { x: 28, y: 18 };
+
+/** Carcaça Alada: contorna a rocha até o jogador, avisa (treme), mergulha para onde ele vai e, errando, volta por cima dele. */
+export class Carcass extends Hunter {
+  override floats = true;
+  private side = Math.random() < 0.5 ? -1 : 1;
+  /** O mergulho acabou na rocha */
+  private crashed = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y - 80, 'carcass', ctx);
     this.body.setAllowGravity(false);
-    this.home = new Phaser.Math.Vector2(this.x, this.y);
     this.play('carcass-fly');
   }
 
@@ -169,128 +81,256 @@ export class Carcass extends Enemy {
     this.body.setAllowGravity(false);
   }
 
-  protected think(time: number, delta: number) {
-    const s = MONSTERS.carcass;
-    const p = this.player;
-    this.timer -= delta;
-    this.cooldown -= delta;
-    switch (this.mode) {
-      case 'hover': {
-        const sees = this.seesPlayer(s.sight, 260);
-        // Paira sobre o jogador (ou em volta de casa), balançando
-        const tx = sees ? p.x : this.home.x + Math.sin(time / 900) * 60;
-        const ty = (sees ? p.y - 130 : this.home.y) + Math.sin(time / 300) * 8;
-        const dx = tx - this.x;
-        const dy = ty - this.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const v = Math.min(s.speed * 1.6, len * 3);
-        this.body.setVelocity((dx / len) * v, (dy / len) * v);
-        if (Math.abs(dx) > 4) this.dir = dx > 0 ? 1 : -1;
-        if (sees && this.cooldown <= 0 && Math.abs(p.x - this.x) < 180) {
-          this.mode = 'warn';
-          this.timer = 450;
-          this.body.setVelocity(0, 0);
-          this.setTint(0xff6a6a);
-          this.cry('windup');
-        }
-        break;
-      }
-      case 'warn':
-        this.x += Math.sin(time / 20) * 1.2; // treme antes de mergulhar
-        if (this.timer <= 0) {
-          this.restoreTint();
-          this.mode = 'dive';
-          this.timer = 900;
-          this.face();
-          const a = Math.atan2(p.body.center.y - this.y, p.x - this.x);
-          this.body.setVelocity(Math.cos(a) * s.dive, Math.sin(a) * s.dive);
-          this.play('carcass-dive');
-          this.cry('attack');
-        }
-        break;
-      case 'dive':
-        if (this.timer <= 0 || this.body.blocked.down || this.body.blocked.left || this.body.blocked.right) {
-          this.mode = 'recover';
-          this.timer = 650;
-          this.body.setVelocity(-this.dir * 40, -150);
-          this.play('carcass-fly');
-        }
-        break;
-      case 'recover':
-        if (this.timer <= 0) {
-          this.mode = 'hover';
-          this.cooldown = 1500;
-        }
-        break;
-    }
+  protected override interrupted() {
+    this.restoreTint();
+    this.setOrigin(0.5, this.originY);
+    this.play('carcass-fly', true);
   }
 
-  protected onHurt(hit: Hit) {
-    this.body.velocity.x += hit.kx * 0.6;
-    this.body.velocity.y += hit.ky * 0.6;
+  protected stare(delta: number) {
+    this.hover(delta);
+  }
+
+  protected live(time: number, delta: number) {
+    const s = MONSTERS.carcass;
+    if (!this.tracking) return this.roam(time, delta, this.mood === 'calm' ? s.speed : s.rush * 0.8);
+    const c = this.player.body.center;
+    const spot = this.perch(ROOSTS.map(([x, up]) => ({ x: c.x + x * this.side, y: c.y - up })));
+    // Voa em zigue-zague: não para na mira
+    const [sway, bob] = [Math.sin(time / 320 + this.homeX) * WEAVE.x, Math.sin(time / 440 + this.homeX) * WEAVE.y];
+    this.glide(spot ? { x: spot.x + sway, y: spot.y + bob } : { x: c.x, y: c.y - 40 }, s.rush * this.pace, delta);
+    this.face();
+    const { x, y } = this.body.center;
+    if (this.rest <= 0 && this.sees && this.onScreen && Math.hypot(c.x - x, c.y - y) < 290 && this.bites(220) && this.turn('strike'))
+      this.moves.run(this.swoop());
+  }
+
+  private *swoop(): Script {
+    const s = MONSTERS.carcass;
+    yield* this.dive(s.diveUp);
+    if (this.crashed || this.playerGone || !this.sees || Math.random() > s.again) return this.spent(s.rest);
+    yield* this.dive(s.diveAgain);
+    this.spent(s.rest);
+  }
+
+  private *dive(windup: number): Script {
+    const s = MONSTERS.carcass;
+    const { body } = this;
+    this.setTint(0xff6a6a);
+    this.cry('windup');
+    this.warn(14, 8, 'coral');
+    yield* during(windup, (_k, dt) => {
+      this.hover(dt);
+      this.face();
+      this.setOrigin(0.5 + between(-1.4, 1.4) / this.width, this.originY);
+    });
+    this.interrupted();
+    const { x, y } = body.center;
+    const c = this.player.body.center;
+    const to = this.ctx.pack.lead((Math.hypot(c.x - x, c.y - y) / s.dive) * 1000, 0.65);
+    const angle = Math.atan2(to.y - y, to.x - x);
+    const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
+    this.face();
+    this.play('carcass-dive');
+    this.cry('attack');
+    this.crashed = false;
+    yield* during(900, () => {
+      body.setVelocity(ux * s.dive, uy * s.dive);
+      const { left, right, up, down } = body.blocked;
+      this.crashed = left || right || up || down;
+      // Passou do ponto: arremete
+      return !this.crashed && (to.x - body.center.x) * ux + (to.y - body.center.y) * uy > -46;
+    });
+    this.play('carcass-fly');
+    this.side = -this.side;
+    // Errou e bateu no chão: demora mais a se refazer
+    if (this.crashed) {
+      body.setVelocity(-ux * 60, -90);
+      yield* during(420, (_k, dt) => this.hover(dt));
+    } else {
+      body.setVelocity(ux * 300, -330);
+      yield* during(300, (_k, dt) => this.hover(dt));
+    }
   }
 }
 
-/** Brutamontes: patrulha devagar; ao ver o jogador, prepara e investe. Batendo na parede, fica tonto. */
-export class Brute extends Enemy {
-  private mode: 'walk' | 'windup' | 'charge' | 'stun' = 'walk';
-  private timer = 0;
-  private cooldown = 0;
+/** Pedra do Brutamontes: sai de cima da cabeça (à frente e acima dos pés, px) */
+const BOULDER = { ahead: 10, up: 78 };
+
+/**
+ * Brutamontes: segue o jogador de piso em piso; investe quando há chão corrido até ele (batendo na parede, fica tonto; passando
+ * reto, dá meia-volta e investe de novo), cai em cima dele com os dois punhos, esmurra o chão de perto e arremessa pedras em
+ * quem está onde ele não alcança.
+ */
+export class Brute extends Walker {
+  protected override grip = 900;
+  protected override spring = 200;
 
   constructor(scene: Phaser.Scene, x: number, y: number, ctx: EnemyContext) {
     super(scene, x, y, 'brute', ctx);
+    this.contactDamage = MONSTERS.brute.touch;
     this.play('brute-walk');
   }
 
-  protected think(time: number, delta: number) {
-    const s = MONSTERS.brute;
-    this.timer -= delta;
-    this.cooldown -= delta;
-    switch (this.mode) {
-      case 'walk':
-        this.patrol(s.speed);
-        this.play('brute-walk', true);
-        if (this.cooldown <= 0 && this.seesPlayer(s.sight, 70)) {
-          this.face();
-          this.mode = 'windup';
-          this.timer = 650;
-          this.body.setVelocityX(0);
-          this.play('brute-windup');
-          this.cry('windup');
-        }
-        break;
-      case 'windup':
-        this.x += Math.sin(time / 25) * 0.8;
-        if (this.timer <= 0) {
-          this.mode = 'charge';
-          this.timer = 1800;
-          this.play('brute-charge');
-          this.cry('attack');
-          this.contactDamage = Math.round(s.damage * 1.25);
-        }
-        break;
-      case 'charge':
-        this.body.setVelocityX(this.dir * s.charge);
-        if (this.hitWall) {
-          // Pancada na parede: tonto (bom momento para atirar)
-          this.mode = 'stun';
-          this.timer = s.stun;
-          this.body.setVelocityX(0);
-          this.play('brute-stun');
-          play('slam.1', this);
-          this.scene.cameras.main.shake(220, 0.008);
-        } else if (this.timer <= 0 || this.edgeAhead || this.wardAhead) this.endCharge();
-        break;
-      case 'stun':
-        if (this.timer <= 0) this.endCharge();
-        break;
-    }
+  protected override interrupted() {
+    super.interrupted();
+    this.contactDamage = MONSTERS.brute.touch;
+    this.setOrigin(0.5, this.originY);
+    this.play('brute-stun', true);
   }
 
-  private endCharge() {
-    this.mode = 'walk';
-    this.cooldown = 1500;
-    this.contactDamage = MONSTERS.brute.damage;
+  protected override landed() {
+    play('slam.1', this);
+    fxOf(this.scene)?.dust(this.x, this.y, 8);
+    if (this.onScreen) this.scene.cameras.main.shake(120, 0.004);
+  }
+
+  protected stare(delta: number) {
+    this.halt(delta);
+    this.pose();
+  }
+
+  protected live(_t: number, delta: number) {
+    const s = MONSTERS.brute;
+    if (!this.tracking) this.prowl(delta, s.speed, s.rush);
+    else {
+      const { dx, above } = this.gap;
+      const level = Math.abs(above) < 36;
+      const { nav } = this.ctx.pack;
+      // Pesado, dá tempo de respirar: só arma outro golpe quando o jogador já pode ser ferido de novo
+      if (this.steady && this.rest <= 0 && this.bites(0)) {
+        if (this.sees && level && dx < s.pound && this.turn('strike', true)) return this.moves.run(this.poundGround());
+        const side = this.player.x > this.x ? 1 : -1;
+        const open = this.sees && level && dx < s.chargeRange && nav.runway(this.instinct.build, this.footing, side, dx) >= dx - 40;
+        // Aberto, ora investe, ora salta; sem chão corrido, salta
+        const drop = this.sees && dx > 90 && dx < s.crushRange && above < 90 && above > -160 && (!open || Math.random() < 0.4);
+        if ((open || drop) && this.turn('strike', true)) return this.moves.run(drop ? this.crush() : this.charge());
+        if (!open && (dx > 80 || above > 60) && this.onScreen && this.lob(this.hands, this.ctx.pack.lead(600, 0.5), s.hurl) && this.turn('shot'))
+          return this.moves.run(this.hurl());
+      }
+      if (this.sees && level && dx < s.pound * 0.7) this.halt(delta);
+      else this.stalk(s.rush * this.pace, delta);
+      if (this.sees && this.steady) this.face();
+    }
+    this.pose();
+  }
+
+  private pose() {
+    if (!this.onFloor) this.play('brute-leap', true);
+    else this.stride('brute-walk', MONSTERS.brute.speed);
+  }
+
+  private get hands() {
+    return { x: this.x + this.dir * BOULDER.ahead, y: this.y - BOULDER.up };
+  }
+
+  /** `again`: já passou reto uma vez */
+  private *charge(again = false): Script {
+    const s = MONSTERS.brute;
     this.body.setVelocityX(0);
+    this.face();
+    this.play('brute-windup');
+    this.cry('windup');
+    const shake = () => void this.setOrigin(0.5 + between(-1, 1) / this.width, this.originY);
+    yield* during((again ? s.chargeAgain : s.chargeUp) - TELL_MS, shake);
+    this.warn(18, 34, 'coral', 11);
+    yield* during(TELL_MS, shake);
+    this.setOrigin(0.5, this.originY);
+    this.play('brute-charge');
+    this.cry('attack');
+    this.contactDamage = s.damage;
+    const { dir } = this;
+    let crashed = false;
+    yield* during(1600, () => {
+      this.body.setVelocityX(dir * s.charge);
+      crashed = this.hitWall;
+      // Passou do jogador: finca os pés antes de se perder (quem o quer tonto precisa levá-lo até a parede)
+      return !crashed && !this.edgeAhead && !this.wardAhead && (this.x - this.player.x) * dir < 110;
+    });
+    this.contactDamage = s.touch;
+    if (crashed) {
+      this.body.setVelocityX(0);
+      this.play('brute-stun');
+      play('slam.1', this);
+      this.scene.cameras.main.shake(220, 0.008);
+      yield s.stun;
+    } else {
+      this.play('brute-skid');
+      fxOf(this.scene)?.dust(this.x + dir * 16, this.y, 8);
+      yield* during(320, (k) => void this.body.setVelocityX(this.edgeAhead || this.wardAhead ? 0 : dir * s.charge * (1 - k) ** 2));
+      this.body.setVelocityX(0);
+      const { dx, above } = this.gap;
+      if (!again && !this.playerGone && this.sees && Math.abs(above) < 36 && dx < s.chargeRange && Math.random() < s.again)
+        return yield* this.charge(true);
+      yield 100;
+    }
+    this.spent(s.rest);
+  }
+
+  /** Salta e cai com os dois punhos onde o jogador vai estar */
+  private *crush(): Script {
+    const s = MONSTERS.brute;
+    this.body.setVelocityX(0);
+    this.face();
+    this.play('brute-rear');
+    this.cry('windup');
+    yield s.crushUp - TELL_MS;
+    this.warn(8, 70, 'coral', 11);
+    yield TELL_MS;
+    const to = this.ctx.pack.lead(700, 0.6);
+    if (!this.pounce({ x: to.x, y: this.player.y }, 92, s.crush, true)) return this.spent([200, 500]);
+    this.play('brute-leap');
+    this.cry('attack');
+    this.contactDamage = s.damage;
+    fxOf(this.scene)?.dust(this.x, this.y, 8);
+    yield* this.landing();
+    this.contactDamage = s.touch;
+    this.body.setVelocityX(0);
+    yield* this.slam();
+    this.spent(s.rest);
+  }
+
+  /** Os dois punhos no chão: pega dos dois lados quem não pular */
+  private *poundGround(): Script {
+    const s = MONSTERS.brute;
+    this.body.setVelocityX(0);
+    this.face();
+    this.play('brute-rear');
+    this.cry('windup');
+    yield s.poundUp - TELL_MS;
+    this.warn(8, 70, 'coral', 11);
+    yield TELL_MS;
+    yield* this.slam();
+    this.spent(s.rest);
+  }
+
+  private *slam(): Script {
+    const s = MONSTERS.brute;
+    this.play('brute-slam');
+    play('slam.2', this);
+    this.scene.cameras.main.shake(240, 0.01);
+    const fx = fxOf(this.scene);
+    for (const side of [-1, 1]) for (const d of [22, 46, 70]) fx?.puff(d < 40 ? 'm' : 'p', 'dust', this.x + side * d, this.y - 6, { vx: side * 60, vy: -14, delay: d });
+    if (this.player.onGround) this.blow(s.damage, s.pound + 10, { behind: s.pound + 10, high: 40 });
+    yield 340;
+  }
+
+  private *hurl(): Script {
+    const s = MONSTERS.brute;
+    this.body.setVelocityX(0);
+    this.face();
+    this.play('brute-lift');
+    this.cry('windup');
+    play('lever', this);
+    fxOf(this.scene)?.dust(this.x + this.dir * 20, this.y, 8);
+    yield* during(s.hurlUp - TELL_MS, () => this.face());
+    this.warn(BOULDER.ahead, BOULDER.up, 'coral', 11);
+    yield* during(TELL_MS, () => this.face());
+    const shot = this.lob(this.hands, this.ctx.pack.lead(720, 0.6), s.hurl);
+    this.play('brute-throw');
+    this.cry('attack');
+    if (shot) this.ctx.combat.launch(this, MONSTER_ATTACKS.boulder, this.hands.x, this.hands.y, shot.angle, shot.speed);
+    yield 420;
+    this.spent(s.rest);
   }
 }

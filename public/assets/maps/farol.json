@@ -11631,7 +11631,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "dshotgun",
+          "name": "scythe",
           "point": true,
           "x": 304,
           "y": 2368,
@@ -11641,7 +11641,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "dshotgun"
+              "value": "scythe"
             }
           ]
         },
@@ -11662,7 +11662,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mkm-dshotgun",
+          "name": "mk-scythe",
           "point": true,
           "x": 176,
           "y": 2176,
@@ -11672,7 +11672,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mkm-dshotgun"
+              "value": "mk-scythe"
             }
           ]
         },
@@ -11803,7 +11803,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-dshotgun",
+          "name": "fury",
           "point": true,
           "x": 400,
           "y": 2016,
@@ -11813,7 +11813,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-dshotgun"
+              "value": "fury"
             }
           ]
         },
@@ -11911,7 +11911,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "rocket",
+          "name": "maw",
           "point": true,
           "x": 208,
           "y": 1664,
@@ -11921,7 +11921,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "rocket"
+              "value": "maw"
             }
           ]
         },
@@ -11930,7 +11930,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-rocket",
+          "name": "meat",
           "point": true,
           "x": 176,
           "y": 1664,
@@ -11940,7 +11940,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-rocket"
+              "value": "meat"
             }
           ]
         },
@@ -11973,7 +11973,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mkm-rocket",
+          "name": "mk-maw",
           "point": true,
           "x": 48,
           "y": 1664,
@@ -11983,7 +11983,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mkm-rocket"
+              "value": "mk-maw"
             }
           ]
         },
@@ -12148,7 +12148,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-dshotgun",
+          "name": "fury",
           "point": true,
           "x": 400,
           "y": 1024,
@@ -12158,7 +12158,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-dshotgun"
+              "value": "fury"
             }
           ]
         },
@@ -12186,7 +12186,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-rocket",
+          "name": "meat",
           "point": true,
           "x": 528,
           "y": 1312,
@@ -12196,7 +12196,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-rocket"
+              "value": "meat"
             }
           ]
         },

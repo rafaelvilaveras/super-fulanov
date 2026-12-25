@@ -1,3 +1,6 @@
+import { ACT2 } from '../data/rooms';
+import { WEAPONS, type WeaponId } from '../data/weapons';
+
 const KEY = 'super-fulanov:save';
 /** Versão do formato. Saves de outra versão são descartados (com aviso no título). */
 export const SAVE_VERSION = 3;
@@ -21,6 +24,8 @@ export interface LevelSave {
   complete?: boolean;
   /** Tempo jogado na fase (ms) */
   timeMs: number;
+  /** Lições da fase (systems/Signs.ts): cumprida, ou ainda à espera no canto da tela */
+  lessons?: Record<string, boolean>;
 }
 
 export interface SaveData {
@@ -30,8 +35,8 @@ export interface SaveData {
   spawn: string;
   maxHp: number;
   powerups: string[];
-  /** Armas pegas na campanha: id → munição */
-  arsenal: Record<string, number>;
+  /** Armas pegas na campanha, dos dois atos: id → munição (infinita vira null no JSON) */
+  arsenal: Record<string, number | null>;
   levels: Record<string, LevelSave>;
   /** Blocos descobertos de cada sala (minimapa), codificados com encodeExplored */
   explored?: Record<string, string>;
@@ -39,6 +44,33 @@ export interface SaveData {
   ngPlus?: number;
   /** Venceu o jogo nesta volta (libera o NOVO JOGO+ no título) */
   cleared?: boolean;
+  /** Já é do tempo das lâminas; sem esta marca, o Ato 2 do save ainda tem magias (fromSpells) */
+  blades?: true;
+}
+
+/** Magias do Ato 2 até a v0.13 (usavam os ids das armas de fogo) e o que ficou no lugar de cada uma nos mapas */
+const SPELLS: Record<string, WeaponId> = {
+  saw: 'greatsword', shotgun: 'claw', mg: 'twins', grenade: 'maul', lightning: 'tentacle', rail: 'partisan',
+  dshotgun: 'scythe', rocket: 'maw', plasma: 'stolen', disintegrator: 'roundel',
+};
+/** Save de antes das lâminas: as magias viram o que ficou no lugar delas, e as armas do Ato 1, que ele perdia ao mudar de ato, voltam */
+function fromSpells(save: SaveData): SaveData {
+  const inAct2 = ACT2.includes(save.room) && save.powerups.includes('act2');
+  const arsenal: SaveData['arsenal'] = {};
+  const give = (id: string | undefined, ammo: number | null = null) => {
+    if (id && id in WEAPONS) arsenal[id] = ammo ?? arsenal[id] ?? (Number.isFinite(WEAPONS[id as WeaponId].startAmmo) ? WEAPONS[id as WeaponId].startAmmo : null);
+  };
+  for (const [room, level] of Object.entries(save.levels)) {
+    const spells = ACT2.includes(room);
+    level.taken = level.taken.map((taken) => {
+      const [, id, at] = taken.match(/^weapon:(.+)@(.+)$/) ?? [];
+      if (!id) return taken;
+      give(spells ? SPELLS[id] : id);
+      return spells ? `weapon:${SPELLS[id] ?? id}@${at}` : taken;
+    });
+  }
+  for (const [id, ammo] of Object.entries(save.arsenal)) if (inAct2) give(SPELLS[id]); else give(id, ammo);
+  return { ...save, arsenal, powerups: save.powerups.map((id) => (id.startsWith('mkm-') ? `mk-${SPELLS[id.slice(4)]}` : id)), blades: true };
 }
 
 let discardedOld = false;
@@ -52,12 +84,13 @@ export function loadSave(): SaveData | null {
       discardedOld = true; // de outra versão (ou corrompido): vale como jogo novo
       return null;
     }
-    return {
+    const save = {
       ...data,
       spawn: typeof data.spawn === 'string' ? data.spawn : 'save',
       arsenal: data.arsenal ?? {},
       levels: data.levels ?? {},
     } as SaveData;
+    return save.blades ? save : fromSpells(save);
   } catch {
     return null; // save corrompido ou localStorage indisponível
   }
@@ -71,9 +104,9 @@ export function takeDiscardNotice() {
   return was;
 }
 
-export function writeSave(data: Omit<SaveData, 'v'>) {
+export function writeSave(data: Omit<SaveData, 'v' | 'blades'>) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ v: SAVE_VERSION, ...data }));
+    localStorage.setItem(KEY, JSON.stringify({ ...data, v: SAVE_VERSION, blades: true }));
   } catch {
     // Sem localStorage (modo privado etc.): o jogo segue sem salvar
   }

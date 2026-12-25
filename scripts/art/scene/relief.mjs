@@ -78,7 +78,7 @@ export class Relief {
 
 // ---------- pedra ----------
 /** Até onde a alvenaria é montada (px): a fase inteira, para os pedaços combinarem */
-const EXTENT = { w: 5300, h: 2500 };
+const EXTENT = { w: 6300, h: 2500 };
 /**
  * Alvenaria de pedras irregulares: fiadas de alturas variadas, pedras de larguras variadas, juntas tortas.
  * Devolve (x, y, end) => a pedra naquele ponto: d = distância até a junta, id, u/v = posição nela (0 a 1), w/h = tamanho.

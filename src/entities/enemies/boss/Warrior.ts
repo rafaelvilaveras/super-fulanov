@@ -4,6 +4,7 @@ import type { Warrior as Stats } from '../../../data/bosses';
 import { play } from '../../../systems/Audio';
 import { fxOf } from '../../../systems/Fx';
 import { during, FRAME, type Script } from '../../../systems/Script';
+import { TELL_MS } from '../Enemy';
 import type { FormBoss } from '../FormBoss';
 import { Brain } from './Brain';
 
@@ -79,7 +80,7 @@ export class Warrior extends Brain<Move> {
   override guard(hit: Hit) {
     const { boss, stats } = this;
     if (stats.weakTo && hit.weapon === stats.weakTo.weapon) hit.damage *= stats.weakTo.mult;
-    else if (this.cover !== 'none' && !hit.splash && !hit.instakill) {
+    else if (this.cover !== 'none' && !boss.exposed && !hit.splash && !hit.instakill && !hit.crush) {
       const front = hit.kx !== 0 && Math.sign(hit.kx) === -boss.dir;
       if (!front && this.cover === 'front') return hit;
       hit.damage *= stats.block;
@@ -109,7 +110,9 @@ export class Warrior extends Brain<Move> {
       boss.face();
       boss.pose('windup', true);
       boss.cry('windup');
-      yield 420;
+      yield 420 - TELL_MS;
+      boss.tell(36, 66);
+      yield TELL_MS;
       boss.pose('slash', true);
       boss.body.setVelocityX(boss.dir * 320);
       this.swipe();
@@ -134,7 +137,9 @@ export class Warrior extends Brain<Move> {
     const { damage, height } = stats.rise!;
     boss.pose('crouch');
     boss.cry('windup');
-    yield 340;
+    yield 340 - TELL_MS;
+    boss.tell(18, 84);
+    yield TELL_MS;
     boss.pose('rise', true);
     this.swipe(-30);
     boss.cry('attack');
@@ -197,8 +202,13 @@ export class Warrior extends Brain<Move> {
     boss.pose('brace');
     boss.cry('windup');
     // Treme no lugar, arranhando o chão
+    let told = false;
     yield* during(RUSH.warn, (k, dt) => {
       boss.tremble(1 + k);
+      if (!told && (1 - k) * RUSH.warn <= TELL_MS) {
+        told = true;
+        boss.tell(30, 40);
+      }
       if (Math.random() < dt / 60) {
         fx?.puff('p', 'dust', boss.x - boss.dir * Phaser.Math.Between(6, 26), boss.y - 4, { vx: -boss.dir * Phaser.Math.Between(20, 70), vy: -14 });
         fx?.sparks(boss.x + boss.dir * 14, boss.y - 2, stats.heat, 1, { angle: boss.dir > 0 ? Math.PI : 0, spread: 0.6, speed: [60, 180] });

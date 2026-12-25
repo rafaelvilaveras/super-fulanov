@@ -1,7 +1,7 @@
 // Roteiros: golpes de chefe e cenas escritos em sequência, com as pausas no meio do texto (funções geradoras):
 //   *slash() { this.pose('windup'); yield 420; this.pose('slash'); yield () => this.onFloor; }
 // `yield 420` espera 420 ms; `yield () => ...` espera até dar verdadeiro, conferindo uma vez por quadro. Interromper é
-// largar o roteiro: nada fica agendado para depois, e ele congela junto com quem o toca.
+// largar o roteiro: nada fica agendado para depois (só o `finally` dele roda), e ele congela junto com quem o toca.
 
 /** Pausa: tantos ms, ou até a condição valer */
 export type Beat = number | (() => boolean);
@@ -25,6 +25,8 @@ export class Scripts {
   private script: Script | null = null;
   private wait = 0;
   private until: (() => boolean) | null = null;
+  /** O que está rodando neste instante: um roteiro pode parar o próprio tocador ou pôr outro no lugar */
+  private running: Script | null = null;
 
   get busy() {
     return !!this.script;
@@ -32,6 +34,7 @@ export class Scripts {
 
   /** Começa um roteiro (o que estava tocando para onde estiver); o primeiro trecho roda já */
   run(script: Script) {
+    this.stop();
     this.script = script;
     this.wait = 0;
     this.until = null;
@@ -39,7 +42,9 @@ export class Scripts {
   }
 
   stop() {
+    const { script } = this;
     this.script = null;
+    if (script !== this.running) script?.return();
   }
 
   update(delta: number) {
@@ -55,11 +60,13 @@ export class Scripts {
   }
 
   private step(delta: number) {
-    const { script } = this;
-    const { value, done } = script!.next(delta);
-    // O próprio roteiro pode ter parado tudo ou posto outro no lugar
-    if (this.script !== script) return;
-    if (done) this.script = null;
+    const script = this.script!;
+    const before = this.running;
+    this.running = script;
+    const { value, done } = script.next(delta);
+    this.running = before;
+    if (this.script !== script) script.return();
+    else if (done) this.script = null;
     else if (typeof value === 'number') this.wait += Math.max(1, value);
     else this.until = value;
   }

@@ -2,10 +2,12 @@
 // em tiles), com o piso que combina. O contorno do jogo não muda.
 import { adrift } from './aloft.mjs';
 import { basaltRock, causeway } from './basalt.mjs';
-import { caveRock } from './cavern.mjs';
+import { loam } from './burial.mjs';
+import { caveRock, earthFloor } from './cavern.mjs';
 import { veined } from './manueline.mjs';
 import { fbm, hash, noise, smooth } from './noise.mjs';
 import { TILE as T } from './plan.mjs';
+import { beach, bluff, strand } from './shoreline.mjs';
 
 /** Escurece para dentro, como a pedra (layers.mjs) */
 const DEEP = 92;
@@ -397,6 +399,15 @@ export const SKINS = {
   hull: { rock: hull, floor: 'planks' },
   house: { rock: house, floor: null },
   cave: { rock: cave, floor: 'sand' },
+  /** Falésia de giz: com capim em cima, ou com o fundo de areia (grutas) */
+  bluff: { rock: bluff, floor: 'earth' },
+  seacave: { rock: bluff, floor: 'sand' },
+  /** Praia, com o que o mar enterrou nela (`buried`) */
+  strand: { rock: strand, floor: 'beach' },
+  /** Terra de cemitério, com o que está enterrado nela (`buried`) */
+  loam: { rock: loam, floor: 'earth' },
+  /** A mesma, no fundo de uma cova aberta há pouco: sem capim */
+  grave: { rock: loam, floor: 'dug' },
   brick: { rock: brick, floor: 'tiles' },
   /** O mesmo tijolo com assoalho de tábuas */
   loft: { rock: brick, floor: 'planks' },
@@ -517,7 +528,9 @@ function carpet(R, x0, x1, y0, seed) {
     R.set(x, y, 7.6 + Math.sin(x * 0.4) * 0.3, v === 4 || motif ? 'dourado' : worn ? 'pedraUmida' : 'pano', v < 1 ? 0.18 : 0.06);
   });
 }
-export const FLOORS = { planks, sand, tiles, inlay, carpet, causeway };
+/** Terra remexida */
+const dug = (R, x0, x1, y0, seed) => earthFloor(R, x0, x1, y0, { seed: seed + 5, ground: 'terra' });
+export const FLOORS = { planks, sand, beach, tiles, inlay, carpet, causeway, dug };
 
 /** O trecho (look.regions) em que a coluna e a linha (tiles) caem, ou undefined; vale o último da lista */
 export const regionAt = (look, tx, ty) => look.regions?.findLast((r) => tx >= r.x0 && tx < r.x1 && ty >= r.y0 && ty < r.y1);

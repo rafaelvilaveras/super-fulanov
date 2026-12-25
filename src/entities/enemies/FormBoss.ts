@@ -14,11 +14,15 @@ import { awaken, burst, exhale, vanish } from './boss/Molt';
 import { Phantom } from './boss/Phantom';
 import { Warrior } from './boss/Warrior';
 import { Enemy, type EnemyContext } from './Enemy';
+import { Hunter } from './Hunter';
 
 const { Clamp: clamp, FloatBetween: between } = Phaser.Math;
 
 /** HUD do chefe (registry): nome e vida; null quando não há luta (ou durante uma cena) */
 export const HUD_BOSS = 'hudBoss';
+/** Golpes aparados até ele perder o equilíbrio, e por quanto tempo fica aberto (ms) */
+const POSTURE = 3;
+const BROKEN_MS = 2300;
 /** Evento do chefe ao mudar de forma (2 ou 3) */
 export const FORM = 'form';
 export interface HudBoss {
@@ -61,6 +65,8 @@ export abstract class FormBoss extends Enemy {
   private readonly scenes = new Scripts();
   private awake = false;
   private minions: Enemy[] = [];
+  /** Quantos golpes dele já foram aparados nesta forma */
+  private shaken = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: BossKind, ctx: EnemyContext, beast: (boss: FormBoss) => Brain) {
     super(scene, x, y, kind, ctx);
@@ -113,6 +119,38 @@ export abstract class FormBoss extends Enemy {
     return false;
   }
 
+  // ---------- aparado ----------
+  override get attacking() {
+    return this.awake && !this.scenes.busy && this.brain.busy && !this.exposed;
+  }
+  override stagger() {}
+  override rebuff() {}
+  /** Cada golpe aparado o para um instante; no terceiro, perde o equilíbrio e fica aberto */
+  override parried() {
+    if (!this.awake || this.scenes.busy || this.exposed) return;
+    this.shaken++;
+    const broken = this.shaken >= POSTURE;
+    if (broken) {
+      this.shaken = 0;
+      super.daze(BROKEN_MS);
+    }
+    this.brain.reel(broken ? BROKEN_MS : 0);
+  }
+  /** Um tiro dele que volta conta como um golpe aparado */
+  override daze() {
+    this.parried();
+  }
+  /** Quantos golpes aparados faltam para ele se abrir */
+  get posture() {
+    return POSTURE - this.shaken;
+  }
+  /** Pose de quem levou o troco: tonto, se a folha tiver; senão, a de descanso */
+  sag(stunned: boolean) {
+    const { anim } = this.look;
+    const has = (name: string) => this.scene.anims.exists(`${anim}-${name}`);
+    this.pose(stunned && has('stun') ? 'stun' : has('guard') ? 'guard' : has('idle') ? 'idle' : 'float');
+  }
+
   /** Só clareia: um corpo deste tamanho todo branco a cada tiro cega */
   protected override flash() {
     this.setTint(0x6a625a).setTintMode(Phaser.TintModes.ADD);
@@ -142,7 +180,9 @@ export abstract class FormBoss extends Enemy {
   /** Bicho que ele chamou: morre com a forma */
   summon(kind: Enemy['kind'], x: number, y: number) {
     const m = this.ctx.spawn(kind, x, y);
-    if (m) this.minions.push(m);
+    if (!m) return;
+    this.minions.push(m);
+    if (m instanceof Hunter) m.told();
   }
   get followers() {
     return this.minions.filter((m) => m.alive).length;
@@ -175,6 +215,7 @@ export abstract class FormBoss extends Enemy {
     this.matter = matter;
     this.maxHp = this.hp = Math.round(hp * Enemy.hpMult);
     this.contactDamage = 0;
+    this.shaken = 0;
     this.show(anim, 0);
     this.setAlpha(form === 3 ? GHOST_ALPHA : 1);
     this.floats = form === 3;
@@ -225,7 +266,7 @@ export abstract class FormBoss extends Enemy {
     const p = this.player;
     const ahead = (p.body.center.x - this.x) * this.dir;
     if (p.dead || ahead < -behind || ahead > reach || p.body.bottom < this.y - high || p.body.y > this.y - low) return false;
-    p.takeHit({ damage, kx: this.dir * kx, ky, attacker: null, weapon: 'contact' });
+    p.contactHit(this.x, damage, this, kx, ky);
     return true;
   }
 
@@ -233,12 +274,17 @@ export abstract class FormBoss extends Enemy {
     this.scene.cameras.main.shake(ms, force);
   }
 
-  /** Urra: a tela treme e a música se encolhe */
+  /** Urra: a tela treme e a música se encolhe (nas cenas, é ela que entra com o urro) */
   bellow(pose: string) {
     this.shake(600, 0.01);
     this.cry('alert');
-    duckMusic(0.4, 1.6);
+    if (!this.scenes.busy) duckMusic(0.4, 1.6);
     this.pose(pose, true);
+  }
+
+  /** O brilho que anuncia um golpe de perto: sai `TELL_MS` antes */
+  tell(ahead: number, up: number) {
+    this.warn(ahead, up, 'steel', 15);
   }
 
   /** Peso batendo: treme e levanta poeira dos dois lados */

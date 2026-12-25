@@ -4,9 +4,10 @@
 import type { Arsenal } from '../combat/Arsenal';
 import type { MonsterKind } from '../data/monsters';
 import { actOf } from '../data/rooms';
-import { inAct, WEAPONS, weaponAct, type WeaponId } from '../data/weapons';
+import { GUN_IDS, inAct, isGun, weaponAct, type GunId, type WeaponId } from '../data/weapons';
 import { prepare } from './Audio';
 import { airOf, type Air } from './Ambience';
+import { drawSound } from './BodySounds';
 
 const BODY = ['step', 'jump', 'airjump', 'land', 'landhard', 'hurt', 'death'];
 /** Armas de fogo dos mortos armados e as outras vozes dos chefes */
@@ -19,7 +20,7 @@ const KIT: Partial<Record<MonsterKind, string[]>> = {
   tidemother: ['beast.tidecarapace', 'beast.tidelament', 'slam', 'near.current', 'vent', 'buildup', 'discharge'],
 };
 /** Voo, quique e cápsula de cada arma */
-const GUN_KIT: Partial<Record<WeaponId, (lv: number) => string[]>> = {
+const GUN_KIT: Partial<Record<GunId, (lv: number) => string[]>> = {
   pistol: () => ['case.brass'],
   mg: () => ['case.brass'],
   shotgun: () => ['case.shell'],
@@ -28,19 +29,15 @@ const GUN_KIT: Partial<Record<WeaponId, (lv: number) => string[]>> = {
   rocket: (lv) => [`fly.rocket.${lv}`],
   disintegrator: () => ['fly.orb'],
 };
-const MAGIC_KIT: typeof GUN_KIT = { grenade: () => ['bounce.bubble'], rocket: () => ['fly.ink'], disintegrator: () => ['fly.vortex'] };
-
+/** Lâminas e braço dividem os mesmos sons: eles vão juntos, com o corpo (`sceneSounds`) */
 function weaponSounds(id: WeaponId, lv: number): string[] {
-  const magic = weaponAct() === 2;
-  if (id === 'lightning') {
-    const voice = magic ? 'eel' : 'arc';
-    return [`${voice}.loop.${lv}`, `${voice}.start.${lv}`, `${voice}.end`];
-  }
-  return [`${magic ? 'magic' : 'gun'}.${id}.${lv}`, ...((magic ? MAGIC_KIT : GUN_KIT)[id]?.(lv) ?? [])];
+  if (!isGun(id)) return [drawSound(id)];
+  if (id === 'lightning') return [`arc.loop.${lv}`, `arc.start.${lv}`, 'arc.end'];
+  return [`gun.${id}.${lv}`, ...(GUN_KIT[id]?.(lv) ?? [])];
 }
 
 /** Todas as armas do PvP */
-export const arenaGuns = () => (Object.keys(WEAPONS) as WeaponId[]).filter((id) => inAct(id, 1)).flatMap((id) => weaponSounds(id, 0));
+export const arenaGuns = () => GUN_IDS.flatMap((id) => weaponSounds(id, 0));
 
 /** O que não é arma do jogador: corpo, impactos, monstros, explosões, peças da fase, ar do lugar */
 export function sceneSounds(act: number, monsters: string[], air: Air): string[] {
@@ -48,8 +45,8 @@ export function sceneSounds(act: number, monsters: string[], air: Air): string[]
   const kinds = [...new Set(monsters)] as MonsterKind[];
   return [
     ...BODY.map((name) => `${name}.${suffix}`),
-    'hit', 'draw', 'gibs',
-    ...(act === 2 ? ['dash', 'plunge', 'surface', 'stroke'] : []),
+    'hit', 'gibs',
+    ...(act === 2 ? ['blade', 'flesh', 'parry', 'dash', 'execute', 'fury', 'slam', 'plunge', 'surface', 'stroke'] : ['draw.light', 'draw.heavy', 'draw.energy']),
     ...kinds.flatMap((kind) => [`beast.${kind}`, ...(KIT[kind] ?? [])]),
     'stomp', 'swing', 'slam.1', `bed.${air.place}`, 'near.torch',
     ...(act === 2 ? ['blast.tide', 'blast.hex', 'blast.acid', 'blast.coral', 'near.current', 'near.ventColumn', 'near.cascade'] : ['blast.fire', 'blast.arc', 'blast.acid.0', 'blast.steel', 'near.lava']),

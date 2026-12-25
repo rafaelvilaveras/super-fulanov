@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { UI_WIDTH } from '../config';
 import { mapName } from '../data/rooms';
+import { levelState } from '../systems/Level';
 import { getSetting } from '../systems/Settings';
 import { initState } from '../systems/State';
 import { fixedCamera } from '../systems/View';
@@ -42,13 +43,21 @@ export class GameOverScene extends Phaser.Scene {
           label: 'CONTINUAR',
           action: () => {
             this.scene.stop();
-            this.scene.get('Game').scene.restart(initState(this.registry));
+            this.scene.get('Game').scene.restart(this.rewind(phase?.room));
           },
         },
         { label: 'TELA DE TÍTULO', back: true, action: () => backToTitle(this) },
       ];
       new Menu(this, cx, 112, items, 0, { accent: INK.blood, align: 0.5 });
     });
+  }
+
+  /** Volta ao último save. Morrer desfaz o que veio depois dele, menos as lições: o que se aprendeu continua aprendido */
+  private rewind(room?: string) {
+    const lessons = room && levelState(this.registry, room).lessons;
+    const target = initState(this.registry);
+    if (room && lessons) levelState(this.registry, room).lessons = lessons;
+    return target;
   }
 
   update(_time: number, delta: number) {

@@ -16975,7 +16975,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "mg",
+          "name": "twins",
           "point": true,
           "x": 368,
           "y": 320,
@@ -16985,7 +16985,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mg"
+              "value": "twins"
             }
           ]
         },
@@ -17006,7 +17006,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-mg",
+          "name": "meat",
           "point": true,
           "x": 528,
           "y": 448,
@@ -17016,7 +17016,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-mg"
+              "value": "meat"
             }
           ]
         },
@@ -17281,7 +17281,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mkm-mg",
+          "name": "mk-twins",
           "point": true,
           "x": 2608,
           "y": 544,
@@ -17291,7 +17291,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mkm-mg"
+              "value": "mk-twins"
             }
           ]
         },
@@ -17387,7 +17387,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "grenade",
+          "name": "maul",
           "point": true,
           "x": 336,
           "y": 1056,
@@ -17397,7 +17397,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "grenade"
+              "value": "maul"
             }
           ]
         },
@@ -17406,7 +17406,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-grenade",
+          "name": "fury",
           "point": true,
           "x": 400,
           "y": 1056,
@@ -17416,7 +17416,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-grenade"
+              "value": "fury"
             }
           ]
         },
@@ -17526,7 +17526,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-mg",
+          "name": "fury",
           "point": true,
           "x": 2832,
           "y": 352,
@@ -17536,7 +17536,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-mg"
+              "value": "fury"
             }
           ]
         },
@@ -17664,7 +17664,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mkm-grenade",
+          "name": "mk-maul",
           "point": true,
           "x": 3472,
           "y": 160,
@@ -17674,7 +17674,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mkm-grenade"
+              "value": "mk-maul"
             }
           ]
         },

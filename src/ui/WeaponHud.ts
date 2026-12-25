@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { weaponTexture } from '../art/sprites';
 import { UI_HEIGHT, UI_WIDTH } from '../config';
-import { activeWeapons, MAX_WEAPON_LEVEL, SLOT_ORDER, slotRank, weaponName, WEAPONS } from '../data/weapons';
+import { isGun, MAX_WEAPON_LEVEL, SLOT_ORDER, slotRank, weaponName, WEAPONS } from '../data/weapons';
 import type { HudArsenal } from './hud';
 import { diamond } from './ornaments';
 import { INK, piece, PX, write } from './type';
@@ -20,7 +20,7 @@ type Held = HudArsenal['weapons'][number];
 
 /** Largura do que está desenhado numa textura (os três níveis de uma arma dividem a mesma caixa, com folga) */
 const widths = new Map<string, number>();
-function drawnWidth(scene: Phaser.Scene, key: string) {
+export function drawnWidth(scene: Phaser.Scene, key: string) {
   const known = widths.get(key);
   if (known) return known;
   const source = scene.textures.get(key).getSourceImage() as HTMLImageElement;
@@ -35,6 +35,25 @@ function drawnWidth(scene: Phaser.Scene, key: string) {
   return right;
 }
 
+/** Um losango por nível (Mk II, Mk III), embaixo do desenho */
+export function levelPips(g: Phaser.GameObjects.Graphics, x: number, y: number, level: number, color: number) {
+  for (let i = 0; i < Math.min(level, MAX_WEAPON_LEVEL); i++) {
+    g.fillStyle(0x08060a);
+    diamond(g, x + i * 5, y, 2.5);
+    g.fillStyle(color);
+    diamond(g, x + i * 5, y, 1.5);
+  }
+}
+
+/** Sombra atrás de uma linha do HUD, que some para a direita */
+export function shade(g: Phaser.GameObjects.Graphics, from: number, to: number, y: number, force = 0.55) {
+  for (let x = from; x < to + 12; x += 1) {
+    const k = Math.min(1, (x - from + 1) / 6, (to + 12 - x) / 18);
+    g.fillStyle(0x08060a, force * k).fillRect(x, y - 6.5, 1, 13);
+  }
+}
+
+/** A arma de fogo em mãos com a munição e, para as duas famílias, os tracinhos das teclas e o aviso de quando se troca */
 export class WeaponHud {
   private g: Phaser.GameObjects.Graphics;
   private ticks: Phaser.GameObjects.Graphics;
@@ -47,7 +66,9 @@ export class WeaponHud {
   private popKey: Phaser.GameObjects.BitmapText;
   private popName: Phaser.GameObjects.BitmapText;
   private popTimer?: Phaser.Time.TimerEvent;
-  private look = '';
+  private popped?: Held['id'];
+  /** Desenho do que estava em cada mão */
+  private looks: { hand?: string; arm?: string } = {};
   private warn = false;
   private t = 0;
 
@@ -69,41 +90,41 @@ export class WeaponHud {
   }
 
   show(a: HudArsenal | undefined) {
-    const held = a?.weapons.find((w) => w.id === a.current) ?? null;
+    const owned = (id: HudArsenal['arm'] | HudArsenal['current'] | undefined) => a?.weapons.find((w) => w.id === id);
+    const held = owned(a?.current);
     this.drawTicks(a);
-    this.icon.setVisible(!!held);
-    this.ammo.setVisible(!!held && held.ammo !== Infinity);
-    this.endless.setVisible(held?.ammo === Infinity);
+    this.track('hand', held);
+    this.track('arm', owned(a?.arm));
+    // A lâmina e o braço têm o lugar deles (DuelHud)
+    const gun = held && isGun(held.id) ? held : null;
+    this.icon.setVisible(!!gun);
+    this.ammo.setVisible(!!gun && gun.ammo !== Infinity);
+    this.endless.setVisible(gun?.ammo === Infinity);
     this.g.clear();
-    if (!held) {
-      this.look = '';
-      return;
-    }
+    if (gun) this.drawGun(gun);
+  }
+
+  /** Trocou, ou o desenho mudou (nível, visual)? Mostra o nome; ao entrar no mapa ou ganhar a primeira, não */
+  private track(where: 'hand' | 'arm', held: Held | undefined) {
+    const texture = held && weaponTexture(held.id, held.level);
+    const was = this.looks[where];
+    this.looks[where] = texture;
+    if (!held || !texture) return;
+    if (was && was !== texture) this.popUp(held, texture);
+    else if (this.pop.alpha > 0 && this.popped === held.id) this.popName.setText(this.label(held));
+  }
+
+  private drawGun(held: Held) {
     const texture = weaponTexture(held.id, held.level);
     this.icon.setTexture(texture);
     this.icon.setScale(Math.min(PX, 30 / this.icon.width, 10 / this.icon.height));
     const right = HELD.x + Math.round(drawnWidth(this.scene, texture) * this.icon.scaleX) + 5;
     this.ammo.setText(String(held.ammo)).setX(right);
     this.endless.setX(right + 5);
-    // Sombra atrás, que some para a direita
-    const end = right + (held.ammo === Infinity ? 12 : this.ammo.width + 6);
-    for (let x = HELD.x - 5; x < end + 12; x += 1) {
-      const k = Math.min(1, (x - HELD.x + 6) / 6, (end + 12 - x) / 18);
-      this.g.fillStyle(0x08060a, 0.55 * k).fillRect(x, HELD.y - 6.5, 1, 13);
-    }
-    // Um losango por nível (Mk II, Mk III)
-    for (let i = 0; i < Math.min(held.level, MAX_WEAPON_LEVEL); i++) {
-      this.g.fillStyle(0x08060a);
-      diamond(this.g, HELD.x + 2 + i * 5, HELD.y + 8, 2.5);
-      this.g.fillStyle(0x5ae8ff);
-      diamond(this.g, HELD.x + 2 + i * 5, HELD.y + 8, 1.5);
-    }
-    const { startAmmo, singleUse } = activeWeapons()[held.id];
+    shade(this.g, HELD.x - 5, right + (held.ammo === Infinity ? 12 : this.ammo.width + 6), HELD.y);
+    levelPips(this.g, HELD.x + 2, HELD.y + 8, held.level, 0x5ae8ff);
+    const { startAmmo, singleUse } = WEAPONS[held.id];
     this.warn = held.ammo !== Infinity && !singleUse && held.ammo <= Math.max(1, Math.ceil(startAmmo * LOW_AMMO));
-    // Trocou de arma, ou o desenho dela mudou (nível, ato, visual); ao entrar no mapa, não
-    if (this.look && this.look !== texture) this.popUp(held, texture);
-    else if (this.pop.alpha > 0) this.popName.setText(this.label(held));
-    this.look = texture;
   }
 
   update(delta: number) {
@@ -121,22 +142,24 @@ export class WeaponHud {
       const group = a.weapons.filter((w) => WEAPONS[w.id].slot === slot);
       const w = group.find((o) => o.id === a.current) ?? group[0];
       const x = x0 + (slotRank(slot) - 1) * TICK.gap;
-      const on = w?.id === a.current;
+      const arm = !!w && w.id === a.arm;
+      const on = arm || w?.id === a.current;
       const h = on ? 3 : w ? 1.5 : 0.5;
       const y = TICK.y + 1.5 - h;
       g.fillStyle(0x08060a, w ? 0.8 : 0.4).fillRect(x - 0.5, y - 0.5, TICK.w + 1, h + 1);
-      g.fillStyle(on ? INK.gold : w ? (w.ammo > 0 ? 0xb4a798 : 0x7a2a30) : INK.iron, w ? 1 : 0.5).fillRect(x, y, TICK.w, h);
-      if (on) g.fillStyle(0xfff0c0).fillRect(x, y, TICK.w, 0.5);
+      g.fillStyle(arm ? INK.blood : on ? INK.gold : w ? (w.ammo > 0 ? 0xb4a798 : 0x7a2a30) : INK.iron, w ? 1 : 0.5).fillRect(x, y, TICK.w, h);
+      if (on) g.fillStyle(arm ? 0xffb0a0 : 0xfff0c0).fillRect(x, y, TICK.w, 0.5);
     }
   }
 
   /** A arma escolhida: tecla, desenho e nome, por um instante */
   private popUp(w: Held, texture: string) {
     const { scene, pop, popBack, popIcon, popKey, popName } = this;
+    this.popped = w.id;
     popIcon.setTexture(texture);
     popIcon.setScale(Math.min(PX, 40 / popIcon.width, 14 / popIcon.height));
     popName.setText(this.label(w));
-    popKey.setText(String(activeWeapons()[w.id].slot));
+    popKey.setText(String(WEAPONS[w.id].slot));
     const parts = [9, Math.ceil(popIcon.displayWidth), popName.width];
     const total = parts[0] + parts[1] + parts[2] + 12;
     const left = Math.round(-total / 2);

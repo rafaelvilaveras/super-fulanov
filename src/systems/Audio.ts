@@ -8,7 +8,7 @@ import { mixer, setPlace, submerge, type Desk } from './Mixer';
 
 export { prepare } from '../audio/baker';
 export { applyVolumes, duckMusic, initAudio, submerge } from './Mixer';
-export { setMusicIntensity, startMusic, stopMusic } from './Music';
+export { bossMusic, inKey, readyMusic, setMood, startMusic, sting, stopMusic } from './Music';
 
 export interface Spot {
   x: number;

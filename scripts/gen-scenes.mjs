@@ -5,7 +5,7 @@
 // O cenário segue a planta de public/assets/maps/<fase>.json: depois de mexer num mapa, rode antes `pnpm gen:assets`.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { pack } from './art/atlas.mjs';
-import { facts, SCENES } from './art/scene/bake.mjs';
+import { SCENES, walled } from './art/scene/bake.mjs';
 import { fittings } from './art/scene/fittings.mjs';
 import { candleSheet, flameSheet } from './art/scene/flames.mjs';
 import { acidSheet, FALLS, fallSheet, lavaSheet, splashSheet } from './art/scene/liquids.mjs';
@@ -24,6 +24,8 @@ const saveLit = (path, { w, h, px, nor }) => {
   save(`${path}-n.png`, { w, h, px: nor });
 };
 const range = (n) => Array.from({ length: n }, (_, i) => i);
+/** Parede atrás de ao menos tanto do objeto: ele faz sombra nela */
+const SHADED = 0.45;
 /** Folhas das partes vivas de uma fase: uma por tipo e tamanho */
 const livingSheets = (room) => [...new Set((SCENES[room].living ?? []).map(([kind, , , r]) => `${kind} ${r}`))].map((id) => id.split(' '));
 
@@ -44,6 +46,8 @@ const jobs = rooms.map((room) => ({
   deep: SCENES[room].deep ? want('deep', room) : null,
   mists: (SCENES[room].mists ?? []).map((_, i) => want('mist', room, i)),
   card: SCENES[room].card ? want('card', room) : null,
+  loose: SCENES[room].loose ? want('loose', room) : null,
+  facts: want('facts', room),
   front: [...new Set(SCENES[room].silhouettes.map(([name]) => name))].map((name) => [name, want('front', room, name)]),
 }));
 const done = await runAll(new URL('./art/scene/bake.mjs', import.meta.url), tasks);
@@ -116,8 +120,18 @@ for (const job of jobs) {
   );
   if (sheet) saveLit(`${dir}front`, sheet);
 
+  const loose = job.loose === null ? null : done[job.loose];
+  if (loose) {
+    pair('objects', 'objects-n', loose);
+    const chunks = job.chunks.map((t) => done[t]);
+    loose.objects.things.forEach((it, i) => {
+      if (walled(chunks, loose.boxes[i]) >= SHADED) it.wall = 1;
+    });
+  }
+
   saveJson(`${dir}scene.json`, {
-    ...facts(job.room),
+    ...done[job.facts],
+    ...(loose ? { objects: loose.objects } : {}),
     chunks: job.chunks.map((t) => [done[t].x, done[t].y]),
     veils: job.veils.map((t) => ({ at: done[t].at, x: done[t].x, y: done[t].y, cells: done[t].cells })),
     patches: job.patches.map((t) => ({ x: done[t].x, y: done[t].y, cells: done[t].cells, glow: !!done[t].glow })),

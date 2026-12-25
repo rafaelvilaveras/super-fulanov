@@ -1,7 +1,7 @@
-// Fase 11 — Farol Afundado. Magias: Rajada de Granizo (Escopeta Dupla) e Torpedo de Tinta (Lança-foguetes).
+// Farol Afundado. A Ceifadeira e a Bocarra.
 // Só a lanterna do farol ficou fora d'água. Ao entrar na torre o mar arromba as vigias, e a maré sobe atrás de quem sobe:
 // casa da caldeira, depósito de óleo, quarto dos faroleiros e a casa das máquinas, cada andar com o buraco para o de cima
-// no lado oposto. No alto, o olho rúnico dentro da lente (as grades deixam passar tiros) acende o farol e abre a varanda.
+// no lado oposto. No alto, o olho rúnico dentro da lente (as grades deixam passar o braço) acende o farol e abre a varanda.
 import { createMap } from './lib.mjs';
 
 export default function farol() {
@@ -11,9 +11,9 @@ export default function farol() {
   m.carve(1, 69, 10, 5);
   m.spawn('start', 3, 73);
   m.checkpoint(6, 73);
-  m.weapon('dshotgun', 9, 73);
-  // Câmara no teto do cais: Mk II da Rajada de Granizo
-  m.beam(3, 71, 3).carve(2, 66, 5, 2).beam(4, 68, 2).secret(2, 66, 5, 2).powerup('mkm-dshotgun', 5, 67);
+  m.weapon('scythe', 9, 73);
+  // Câmara no teto do cais: Ceifadeira Mk II
+  m.beam(3, 71, 3).carve(2, 66, 5, 2).beam(4, 68, 2).secret(2, 66, 5, 2).powerup('mk-scythe', 5, 67);
 
   // Torre (x 11 a 37), da linha 6 ao fundo do poço (linha 77)
   m.carve(11, 6, 27, 71);
@@ -31,18 +31,18 @@ export default function farol() {
   floor(63, 34);
   m.solid(24, 60, 5, 3).solid(17, 58, 6, 5).solid(16, 61, 1, 2).beam(12, 55, 4);
   m.enemy('barnacle', 26, 59).enemy('drowned', 19, 57);
-  m.item('a-dshotgun', 12, 62);
+  m.item('fury', 12, 62);
 
-  // Quarto dos faroleiros (piso na linha 52), com o cais de cima a oeste: Torpedo de Tinta
+  // Quarto dos faroleiros (piso na linha 52), com o cais de cima a oeste: a Bocarra
   floor(52, 12);
   m.beam(20, 49, 6).beam(27, 46, 5).beam(33, 44, 5);
   m.enemy('crab', 31, 51).enemy('jelly', 28, 43, { air: true });
   m.item('health25', 23, 48);
   m.carve(4, 47, 7, 5);
   m.checkpoint(8, 51);
-  m.weapon('rocket', 6, 51);
-  m.item('a-rocket', 5, 51);
-  m.fakewall(3, 50, 1, 2).carve(1, 50, 2, 2).secret(1, 50, 2, 2).powerup('mkm-rocket', 1, 51);
+  m.weapon('maw', 6, 51);
+  m.item('meat', 5, 51);
+  m.fakewall(3, 50, 1, 2).carve(1, 50, 2, 2).secret(1, 50, 2, 2).powerup('mk-maw', 1, 51);
   // Tanque de vida: parede falsa na parede leste
   m.fakewall(38, 50, 1, 2).carve(39, 50, 3, 2).secret(39, 50, 3, 2).powerup('hpUp8', 40, 51);
 
@@ -54,7 +54,7 @@ export default function farol() {
   m.beam(23, 21, 5).beam(14, 20, 5);
   m.enemy('barnacle', 22, 40).enemy('drowned', 13, 31).enemy('banshee', 24, 31, { air: true });
   m.enemy('crab', 34, 22).enemy('barnacle', 29, 25);
-  m.item('a-dshotgun', 12, 31).item('health25', 36, 22).item('a-rocket', 16, 40);
+  m.item('fury', 12, 31).item('health25', 36, 22).item('meat', 16, 40);
 
   // Sala da lente (piso na linha 17): o olho no meio dela; patente II no forro da cúpula
   floor(17, 15);

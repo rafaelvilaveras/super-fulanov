@@ -1,6 +1,6 @@
 import type { Visual } from '../combat/visuals';
 import { POWERS, type PowerId } from '../data/items';
-import { WEAPONS, type WeaponId } from '../data/weapons';
+import { GUN_IDS, type WeaponId } from '../data/weapons';
 import type { InputState } from '../systems/Input';
 
 // Mensagens entre host e clientes. Tudo em JSON, com números arredondados e listas no lugar
@@ -24,7 +24,8 @@ export const TIME_LIMIT_S = 10 * 60;
 /** Snapshots por segundo */
 export const SNAP_RATE = 20;
 
-export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+/** Armas do PvP, na ordem em que vão pela rede */
+export const WEAPON_IDS: readonly WeaponId[] = GUN_IDS;
 export const POWER_IDS = Object.keys(POWERS) as PowerId[];
 
 // ---------- Input ----------

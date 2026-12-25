@@ -1,375 +1,409 @@
-// Música sintetizada na hora: "Ritual de guerra", 76 BPM, Ré menor harmônico (Dm - Bb - Gm - A), com tambores de
-// guerra, coro, órgão, metais graves e guitarras doom. Introdução, depois em ciclo: tambores → marcha pesada → coro
-// com a melodia. Duas camadas: exploração (calma) e combate (completa).
+// A música do jogo. Ela vem gravada em trechos (scripts/music/, pnpm gen:music) e aqui é montada ao vivo: os trechos se
+// emendam no compasso, com a cauda de um soando por cima do começo do outro, e o clima escolhe quais se ouvem.
+//
+//   fase      calma em camadas (bed = a base, song1 e song2 = a melodia, pulse = a tensão) e a luta (war1, war2)
+//   chefe     intro, uma dupla por forma (m1a e m1b, m2a e m2b, m3a e m3b), break = o tombo entre elas e end = a morte
+//   título    title e epilogue (a, b)
+//   frases    signs1 e signs2, por ato: segredo, arma, fase vencida e morte, no tom da fase
+//
+// Tudo aqui pode ser pedido antes de o navegador liberar o som: começa a tocar quando ele deixar.
 
+import { cutOf, measure, shelfReport, stock, TAIL, themeOf, type Cut } from '../audio/records';
+import { CAMPAIGN } from '../data/rooms';
 import { mixer, type Desk } from './Mixer';
 
-/** A mesa enquanto as notas são marcadas */
-let desk: Desk;
-const noiseBuf: Record<'w' | 'p' | 'b', AudioBuffer> = {} as never;
-const curves = new Map<number, Float32Array<ArrayBuffer>>();
+/** Descanso no altar, calma, alguém procura o jogador, luta */
+export type Mood = 'rest' | 'calm' | 'tense' | 'war';
+const SIGNS = ['secret', 'weapon', 'clear', 'death'] as const;
+export type Sign = (typeof SIGNS)[number];
 
-const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
-const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+/** Os trechos de cada tipo de música, do mais urgente para o menos */
+const PARTS = {
+  tour: ['bed', 'song1', 'pulse', 'war1', 'war2', 'song2'],
+  reel: ['a', 'b'],
+  duel: ['intro', 'm1a', 'm1b', 'break', 'm2a', 'm2b', 'm3a', 'm3b', 'end'],
+};
+const REELS = ['title', 'epilogue'];
+/** Lugares que não são fase: de quem é a música deles */
+const GUESTS: Record<string, string> = { ruinas: 'cripta', profunda: 'masmorras', 'arena-01': 'fundicao' };
 
-function G(v = 1) {
-  const g = desk.ctx.createGain();
-  g.gain.value = v;
-  return g;
+/** O volume de cada camada da calma: `echo` é a melodia nas voltas em que ela descansaria */
+const LAYERS: Record<Mood, { bed: number; song: number; echo: number; pulse: number }> = {
+  rest: { bed: 0.45, song: 1, echo: 1, pulse: 0 },
+  calm: { bed: 1, song: 1, echo: 0, pulse: 0 },
+  tense: { bed: 1, song: 0.35, echo: 0, pulse: 1 },
+  war: { bed: 1, song: 0.35, echo: 0, pulse: 1 }, // só até a luta entrar
+};
+
+/** O relógio (ms), e até quantos segundos à frente os trechos ficam marcados: aba escondida só acorda de segundo em segundo */
+const TICK = 200;
+const AHEAD = 2.6;
+/** Folga (s) para o que começa agora */
+const SOON = 0.05;
+/** Segundos para sumir: a luta que acabou, a música que dá lugar a outra */
+const FALL = 2.2;
+const CROSS = 1.1;
+/** Quanto sobra da música enquanto soa uma frase */
+const UNDER = 0.35;
+
+let mood: Mood = 'calm';
+let playing: Program | null = null;
+/** Trechos que logo vão fazer falta (a próxima fase, o chefe) */
+let soon: Cut[] = [];
+let clock = 0;
+
+// ------------------------------------------------------------------ o prato
+
+/** Uma fila de trechos, um depois do outro */
+interface Line {
+  /** O trecho de cada volta (null = acabou) */
+  pick: (turn: number) => string | null;
+  /** O volume de cada volta, que pode mudar com ela soando */
+  level?: (turn: number) => number;
 }
-function BQ(type: BiquadFilterType, f: number, q = 0.7) {
-  const b = desk.ctx.createBiquadFilter();
-  b.type = type;
-  b.frequency.value = f;
-  b.Q.value = q;
-  return b;
+interface Slot {
+  line: Line;
+  turn: number;
+  cut: Cut;
+  at: number;
+  end: number;
+  voice: { src: AudioBufferSourceNode; out: GainNode; level: number } | null;
 }
-function curve(k: number) {
-  k = Math.max(0.5, Math.round(k * 2) / 2);
-  let c = curves.get(k);
-  if (!c) {
-    const n = 2048, d = Math.tanh(k);
-    c = new Float32Array(n);
-    for (let i = 0; i < n; i++) c[i] = Math.tanh(k * ((i / (n - 1)) * 2 - 1)) / d;
-    curves.set(k, c);
+
+/** Toca filas que começam juntas, com um volume só */
+class Deck {
+  private readonly fader: GainNode;
+  private readonly queue: { line: Line; edge: number; turn: number }[];
+  private slots: Slot[] = [];
+
+  /** `rise` = segundos até chegar ao volume cheio */
+  constructor(
+    private desk: Desk,
+    private theme: string,
+    start: number,
+    lines: Line[],
+    rise = 0,
+  ) {
+    this.fader = desk.ctx.createGain();
+    this.fader.connect(busOf(desk));
+    if (rise) {
+      this.fader.gain.value = 0;
+      this.fade(1, start, rise);
+    }
+    this.queue = lines.map((line) => ({ line, edge: start, turn: 0 }));
+    this.fill();
   }
-  return c;
-}
 
-/** Dois segundos de ruído branco, rosa e marrom, reaproveitados por todas as notas */
-function makeNoise() {
-  const sr = desk.ctx.sampleRate, len = sr * 2;
-  for (const kind of ['w', 'p', 'b'] as const) {
-    const buf = desk.ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0, br = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      if (kind === 'w') d[i] = w;
-      else if (kind === 'p') {
-        b0 = 0.997 * b0 + w * 0.029591;
-        b1 = 0.985 * b1 + w * 0.032534;
-        b2 = 0.95 * b2 + w * 0.048056;
-        d[i] = (b0 + b1 + b2 + w * 0.05) * 2.2;
-      } else {
-        br = (br + 0.02 * w) / 1.02;
-        d[i] = br * 3.5;
+  /** Marca o que vem a seguir; trecho que só agora ficou pronto entra no meio, no ponto certo */
+  fill() {
+    const now = this.desk.ctx.currentTime;
+    for (const q of this.queue)
+      while (q.edge < now + AHEAD) {
+        const part = q.line.pick(q.turn);
+        if (!part) q.edge = Infinity;
+        else {
+          const cut: Cut = [this.theme, part];
+          const at = q.edge;
+          q.edge += measure(cut).length;
+          this.slots.push({ line: q.line, turn: q.turn++, cut, at, end: q.edge, voice: null });
+        }
+      }
+    this.slots = this.slots.filter((s) => s.end + TAIL > now);
+    for (const s of this.slots) {
+      const level = s.line.level?.(s.turn) ?? 1;
+      if (!s.voice) this.start(s, level, now);
+      else if (s.voice.level !== level) {
+        s.voice.out.gain.setTargetAtTime(level, now, 0.35);
+        s.voice.level = level;
       }
     }
-    noiseBuf[kind] = buf;
+  }
+
+  private start(s: Slot, level: number, now: number) {
+    const sound = cutOf(s.cut);
+    const at = Math.max(s.at, now + 0.02);
+    if (!sound || at >= s.end) return;
+    const { ctx } = this.desk;
+    const src = ctx.createBufferSource();
+    const out = ctx.createGain();
+    src.buffer = sound;
+    src.connect(out).connect(this.fader);
+    out.gain.value = at > s.at ? 0 : level;
+    if (at > s.at) out.gain.setTargetAtTime(level, at, 0.25);
+    src.start(at, at - s.at);
+    s.voice = { src, out, level };
+  }
+
+  /** O próximo tempo ou compasso desta música depois de `t` */
+  next(unit: 'beat' | 'bar', t: number) {
+    const s = this.slots.filter((o) => o.at <= t).at(-1) ?? this.slots[0];
+    const step = measure(s.cut)[unit];
+    return s.at + Math.max(0, Math.ceil((t - s.at) / step - 1e-6)) * step;
+  }
+
+  fade(to: number, at: number, seconds: number) {
+    const { gain } = this.fader;
+    gain.cancelScheduledValues(at);
+    gain.setTargetAtTime(to, at, seconds / 4);
+  }
+
+  /** Some e para */
+  close(at: number, seconds: number) {
+    this.fade(0, at, seconds);
+    for (const { voice } of this.slots) voice?.src.stop(at + seconds * 1.6);
   }
 }
 
-// ------------------------------------------------------------------ vozes
+// ------------------------------------------------------------------ programas
 
-interface Voice {
-  t: number;
-  /** Duração da queda depois do ataque (e da sustentação) */
-  dur: number;
-  vol: number;
-  a?: number;
-  hold?: number;
-  /** Saturação (tanh) */
-  drive?: number;
-  /** Realce/corte de médios: [frequência, dB] */
-  peak?: [number, number];
-  lp?: number;
-  lpTo?: number;
-  lpTime?: number;
-  pan?: number;
-  /** Quanto vai para o eco de catedral */
-  send?: number;
-}
-interface NoiseVoice extends Voice {
-  color?: 'w' | 'p' | 'b';
-  f: number;
-  ft?: BiquadFilterType;
-  q?: number;
-}
-interface OscVoice extends Voice {
-  type?: OscillatorType;
-  f: number;
-  f2?: number;
-  glide?: number;
+/** O que toca num lugar */
+interface Program {
+  readonly name: string;
+  readonly parts: string[];
+  update(desk: Desk, now: number): void;
+  leave(now: number, seconds: number): void;
 }
 
-/** Envelope + efeitos + saída de uma voz. Devolve o instante em que ela acaba. */
-function route(n: AudioNode, p: Voice) {
-  const c = desk.ctx;
-  if (p.drive) {
-    const s = c.createWaveShaper();
-    s.curve = curve(p.drive);
-    s.oversample = '2x';
-    n.connect(s);
-    n = s;
-  }
-  if (p.peak) {
-    const f = BQ('peaking', p.peak[0], 1.2);
-    f.gain.value = p.peak[1];
-    n.connect(f);
-    n = f;
-  }
-  if (p.lp) {
-    const f = BQ('lowpass', p.lp, 0.8);
-    if (p.lpTo) {
-      f.frequency.setValueAtTime(p.lp, p.t);
-      f.frequency.exponentialRampToValueAtTime(p.lpTo, p.t + (p.lpTime ?? 0.1));
+/** Uma fase: a calma em camadas e a luta, que entra no próximo tempo e sai no próximo compasso */
+class Tour implements Program {
+  readonly parts = PARTS.tour;
+  private calm: Deck | null = null;
+  private war: Deck | null = null;
+  /** Quando a luta que está de saída acaba de sumir (0 = não está saindo) */
+  private gone = 0;
+  private calms = 0;
+  private wars = 0;
+
+  constructor(readonly name: string) {}
+
+  update(desk: Desk, now: number) {
+    if (this.gone && now > this.gone) {
+      this.war?.close(now, 0.1);
+      this.war = null;
+      this.gone = 0;
     }
-    n.connect(f);
-    n = f;
+    const inWar = this.war && !this.gone;
+    const fight = mood === 'war' && this.battles().length > 0;
+    if (fight && !inWar) this.charge(desk, now);
+    else if (!fight && inWar) this.settle(desk, now);
+    else if (!this.calm && !this.war && cutOf([this.name, 'bed'])) this.calm = this.rounds(desk, now + SOON, 1);
+    this.calm?.fill();
+    this.war?.fill();
   }
-  const e = c.createGain(), t = p.t, a = p.a ?? 0.002, h = p.hold ?? 0;
-  const vol = Math.max(0.0002, p.vol);
-  e.gain.setValueAtTime(0.0001, t);
-  e.gain.linearRampToValueAtTime(vol, t + a);
-  if (h) e.gain.setValueAtTime(vol, t + a + h);
-  e.gain.exponentialRampToValueAtTime(0.0001, t + a + h + p.dur);
-  n.connect(e);
-  let out: AudioNode = e;
-  if (p.pan) {
-    const sp = c.createStereoPanner();
-    sp.pan.value = p.pan;
-    e.connect(sp);
-    out = sp;
+
+  leave(now: number, seconds: number) {
+    this.calm?.close(now, seconds);
+    this.war?.close(now, seconds);
   }
-  out.connect(desk.music);
-  if (p.send) out.connect(G(p.send)).connect(desk.musicEcho);
-  return t + a + h + p.dur;
-}
 
-/** Ruído filtrado */
-function N(p: NoiseVoice) {
-  const s = desk.ctx.createBufferSource();
-  s.buffer = noiseBuf[p.color ?? 'w'];
-  s.loop = true;
-  const f = BQ(p.ft ?? 'bandpass', p.f, p.q ?? 1);
-  s.connect(f);
-  const end = route(f, p);
-  s.start(p.t, Math.random() * 1.5);
-  s.stop(end + 0.05);
-}
-
-/** Oscilador com queda de altura */
-function O(p: OscVoice) {
-  const o = desk.ctx.createOscillator();
-  o.type = p.type ?? 'sine';
-  o.frequency.setValueAtTime(p.f, p.t);
-  if (p.f2) o.frequency.exponentialRampToValueAtTime(p.f2, p.t + (p.glide ?? p.dur));
-  const end = route(o, p);
-  o.start(p.t);
-  o.stop(end + 0.05);
-}
-
-/** FM: metal, clangor */
-function FM(p: Voice & { f: number; ratio: number; index: number }) {
-  const c = desk.ctx.createOscillator(), m = desk.ctx.createOscillator(), mg = desk.ctx.createGain();
-  c.frequency.value = p.f;
-  m.frequency.value = p.f * p.ratio;
-  mg.gain.setValueAtTime(p.f * p.index, p.t);
-  mg.gain.exponentialRampToValueAtTime(p.f * p.index * 0.05 + 1, p.t + p.dur);
-  m.connect(mg).connect(c.frequency);
-  const end = route(c, p);
-  c.start(p.t);
-  m.start(p.t);
-  c.stop(end + 0.05);
-  m.stop(end + 0.05);
-}
-
-/** Sino de igreja (parciais inarmônicos) */
-function bell(t: number, note: number, vol: number) {
-  const f = midi(note);
-  const partials = [[0.5, 0.6, 1], [1, 1, 0.8], [1.183, 0.7, 0.6], [1.506, 0.5, 0.5], [2, 0.4, 0.4], [2.514, 0.25, 0.3], [2.662, 0.2, 0.25], [3.011, 0.15, 0.2]];
-  for (const [r, a, d] of partials) O({ t, f: f * r, dur: 4 * d, vol: vol * a * 0.3, send: 0.5 });
-  N({ t, f: f * 4, q: 3, dur: 0.03, vol: vol * 0.3 });
-}
-
-// ------------------------------------------------------------------ instrumentos
-
-function kick(t: number, v: number) {
-  O({ t, f: 150, f2: 42, glide: 0.07, dur: 0.35, vol: v, drive: 2 });
-  N({ t, f: 4000, ft: 'highpass', dur: 0.006, vol: 0.4 * v });
-}
-function snare(t: number, v: number, send = 0.25) {
-  N({ t, f: 1900, q: 0.7, dur: 0.17, vol: 0.8 * v, send });
-  O({ t, type: 'triangle', f: 200, f2: 150, dur: 0.07, vol: 0.5 * v });
-}
-function hat(t: number, v: number) {
-  N({ t, f: 8000, ft: 'highpass', dur: 0.025, vol: 0.25 * v });
-}
-function crash(t: number, v: number) {
-  N({ t, f: 5000, ft: 'highpass', dur: 1.6, vol: 0.35 * v, send: 0.3 });
-  FM({ t, f: 450, ratio: 3.7, index: 4, dur: 1.2, vol: 0.05 * v });
-}
-/** Tambor de guerra */
-function taiko(t: number, v: number) {
-  O({ t, f: 95, f2: 52, glide: 0.15, dur: 0.9, vol: 1.1 * v, drive: 1.5, send: 0.5 });
-  N({ t, color: 'b', f: 250, ft: 'lowpass', dur: 0.3, vol: 0.6 * v });
-  N({ t, f: 800, dur: 0.015, vol: 0.3 * v });
-}
-
-/** Liga vários osciladores num nó e dispara/encerra todos com a voz */
-function stack(oscs: OscillatorNode[], into: AudioNode, t: number, voice: Voice) {
-  const end = route(into, voice);
-  for (const o of oscs) {
-    o.start(t);
-    o.stop(end + 0.05);
+  private battles() {
+    return ['war1', 'war2'].filter((part) => cutOf([this.name, part]));
   }
-}
-function osc(type: OscillatorType, f: number, detune: number, into: AudioNode, gain = 1) {
-  const o = desk.ctx.createOscillator();
-  o.type = type;
-  o.frequency.value = f;
-  o.detune.value = detune;
-  if (gain === 1) o.connect(into);
-  else o.connect(G(gain)).connect(into);
-  return o;
-}
 
-function bass(t: number, n: number, len: number, v: number, filt: number, drive: number) {
-  const sum = G(0.5);
-  stack([osc('sawtooth', midi(n), 0, sum), osc('square', midi(n) / 2, 0, sum)], sum, t, { t, a: 0.005, hold: len * 0.8, dur: 0.12, vol: v, drive, lp: filt, send: 0.02 });
-}
-/** Guitarra distorcida dobrada (esquerda/direita) */
-function guitar(t: number, notes: number[], len: number, mute: boolean, v: number) {
-  [-0.65, 0.65].forEach((pan, side) => {
-    const sum = G(0.5), hp = BQ('highpass', 100);
-    sum.connect(hp);
-    const oscs = notes.map((n) => osc('sawtooth', midi(n), (side ? 7 : -7) + rnd(-3, 3), sum));
-    stack(oscs, hp, t, { t, a: 0.003, hold: mute ? 0 : Math.max(0, len - 0.08), dur: mute ? 0.11 : 0.14, vol: v * 0.16, drive: 28, peak: [750, -6], lp: mute ? 950 : 3000, send: 0.12, pan });
-  });
-}
-/** Coro por formantes */
-function choir(t: number, notes: number[], len: number, v: number, vowel: 'a' | 'u') {
-  const F = vowel === 'a' ? [[730, 1], [1090, 0.5], [2440, 0.22]] : [[440, 1], [1020, 0.3], [2240, 0.15]];
-  const sum = G(0.3), lfo = desk.ctx.createOscillator(), lg = G(9);
-  lfo.frequency.value = 4.8;
-  lfo.connect(lg);
-  const oscs = [lfo];
-  for (const n of notes)
-    for (const d of [-11, 0, 10]) {
-      const o = osc('sawtooth', midi(n), d + rnd(-3, 3), sum);
-      lg.connect(o.detune);
-      oscs.push(o);
+  /** As voltas da calma: a melodia aparece volta sim, volta não, e as duas se revezam */
+  private rounds(desk: Desk, at: number, rise: number) {
+    const first = this.calms++;
+    return new Deck(
+      desk,
+      this.name,
+      at,
+      [
+        { pick: () => 'bed', level: () => LAYERS[mood].bed },
+        { pick: (turn) => `song${1 + (((turn >> 1) + first) % 2)}`, level: (turn) => LAYERS[mood][turn % 2 ? 'echo' : 'song'] },
+        { pick: () => 'pulse', level: () => LAYERS[mood].pulse },
+      ],
+      rise,
+    );
+  }
+
+  private charge(desk: Desk, now: number) {
+    if (this.war) {
+      // Ainda estava saindo: volta a subir de onde está
+      this.war.fade(1, now, 0.5);
+      this.gone = 0;
+      this.calm?.close(now, 0.8);
+    } else {
+      const at = this.calm?.next('beat', now + SOON) ?? now + SOON;
+      const first = this.wars++;
+      this.calm?.close(at, 0.9);
+      this.war = new Deck(desk, this.name, at, [
+        {
+          pick: (turn) => {
+            const ready = this.battles();
+            return ready[(turn + first) % ready.length] ?? 'war1';
+          },
+        },
+      ]);
     }
-  const form = G();
-  for (const [ff, gg] of F) {
-    const b = BQ('bandpass', ff, 8);
-    sum.connect(b);
-    b.connect(G(gg * 3)).connect(form);
+    this.calm = null;
   }
-  stack(oscs, form, t, { t, a: Math.min(0.9, len * 0.4), hold: len * 0.6, dur: Math.max(0.6, len * 0.5), vol: v, send: 0.6 });
-}
-function organ(t: number, notes: number[], len: number, v: number) {
-  const sum = G(0.15), oscs: OscillatorNode[] = [];
-  for (const n of notes)
-    for (const [h, a] of [[1, 1], [2, 0.7], [3, 0.5], [4, 0.4], [6, 0.2], [8, 0.15]]) oscs.push(osc('sine', midi(n) * h, 0, sum, a));
-  stack(oscs, sum, t, { t, a: 0.08, hold: len, dur: 0.4, vol: v, send: 0.4 });
-}
-/** Metais graves: ataque que abre o filtro */
-function brass(t: number, notes: number[], len: number, v: number) {
-  const sum = G(0.25), oscs: OscillatorNode[] = [];
-  for (const n of notes) for (const d of [-8, 8]) oscs.push(osc('sawtooth', midi(n - 12), d, sum));
-  stack(oscs, sum, t, { t, a: 0.03, hold: len, dur: 0.3, vol: v, drive: 3, lp: 400, lpTo: 2200, lpTime: 0.12, send: 0.4 });
-}
 
-// ------------------------------------------------------------------ partitura
-
-const CHORDS = [[50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52]];
-const ROOTS = [38, 34, 31, 33];
-/** Melodia do coro: [semicolcheia na frase de 4 compassos, nota, duração] */
-const MELODY = [[0, 69, 8], [8, 70, 4], [12, 69, 4], [16, 67, 8], [24, 65, 8], [32, 67, 4], [36, 69, 4], [40, 70, 4], [44, 73, 4], [48, 74, 16]];
-const TAIKO = 'B..b..B.B..b..b.';
-const SECTIONS = [
-  { bars: 2, k: 'I' },
-  { bars: 4, k: 'A' },
-  { bars: 4, k: 'B' },
-  { bars: 4, k: 'C' },
-];
-const TOTAL_BARS = SECTIONS.reduce((a, s) => a + s.bars, 0);
-const LOOP_FROM = 2;
-const STEP = 60 / 76 / 4; // semicolcheia
-
-function sectionAt(bar: number) {
-  let b = bar < TOTAL_BARS ? bar : LOOP_FROM + ((bar - TOTAL_BARS) % (TOTAL_BARS - LOOP_FROM));
-  for (const s of SECTIONS) {
-    if (b < s.bars) return { k: s.k, bi: b };
-    b -= s.bars;
-  }
-  return { k: 'A', bi: 0 };
-}
-
-let musicTimer = 0;
-let nextTime = 0;
-let step = 0;
-/** Intensidade pedida (0 = exploração, 1 = combate) e a que vale no compasso atual */
-let wanted = 1;
-let barIntensity = 1;
-
-function tick(step: number, t: number) {
-  const bar = Math.floor(step / 16), s = step % 16, { k, bi } = sectionAt(bar);
-  if (s === 0) barIntensity = wanted; // a troca de camada só acontece na virada do compasso
-  const ch = CHORDS[bar % 4], r = ROOTS[bar % 4];
-  if (s === 0) organ(t, [r, r + 7], 16 * STEP, 0.25);
-  if (s === 0 && bi === 0) bell(t, 50, 0.6);
-  if (k === 'I' || barIntensity === 0) {
-    if (s === 0) {
-      choir(t, ch.map((n) => n + 12), 16 * STEP, 0.3, 'u');
-      taiko(t, 0.6);
-      bass(t, r - 12, 16 * STEP, 0.25, 180, 3);
-    }
-    if (s === 8 && bar % 2) taiko(t, 0.35);
-    return;
-  }
-  if (TAIKO[s] === 'B') taiko(t, 1);
-  if (TAIKO[s] === 'b') taiko(t, 0.55);
-  if (s === 0) {
-    choir(t, ch.map((n) => n + 12), 16 * STEP, 0.4, 'a');
-    bass(t, r - 12, 16 * STEP, 0.35, 250, 4);
-  }
-  if (k !== 'A') {
-    if (s === 0) guitar(t, [r, r + 7, r + 12], 13 * STEP, false, 1);
-    if (s === 14 || s === 15) guitar(t, [r, r + 7], STEP, true, 0.9);
-    if (s === 0 || s === 6) brass(t, ch, (s === 0 ? 3 : 2) * STEP, 0.45);
-    if (s === 4 || s === 12) snare(t, 1.1, 0.6);
-    if (TAIKO[s] === 'B') kick(t, 0.9);
-    if (s === 0 && bi === 0) crash(t, 1);
-    if (s % 4 === 2) hat(t, 0.3);
-  }
-  if (k === 'C') {
-    const n = MELODY.find((m) => m[0] === bi * 16 + s);
-    if (n) choir(t, [n[1], n[1] - 12], n[2] * STEP, 0.45, 'a');
+  private settle(desk: Desk, now: number) {
+    const at = this.war!.next('bar', now + SOON);
+    this.war!.fade(0, at, FALL);
+    this.gone = at + FALL * 1.3;
+    this.calm = this.rounds(desk, at, FALL);
   }
 }
 
-function scheduleMusic() {
-  const open = mixer();
-  if (!open) return;
-  desk = open;
-  if (!noiseBuf.w) makeNoise();
-  const now = desk.ctx.currentTime;
-  if (nextTime < now - 0.2) nextTime = now + 0.05; // aba ficou em segundo plano: não tenta "recuperar" notas
-  while (nextTime < now + 0.15) {
-    tick(step, nextTime);
-    nextTime += STEP;
-    step++;
+/** Dois trechos que se revezam: o título e o epílogo */
+class Reel implements Program {
+  readonly parts = PARTS.reel;
+  private deck: Deck | null = null;
+
+  constructor(readonly name: string) {}
+
+  update(desk: Desk, now: number) {
+    if (!this.deck && cutOf([this.name, 'a'])) this.deck = new Deck(desk, this.name, now + SOON, [{ pick: (turn) => 'ab'[turn % 2] }]);
+    this.deck?.fill();
+  }
+
+  leave(now: number, seconds: number) {
+    this.deck?.close(now, seconds);
   }
 }
 
-/** Liga a música (se já estiver tocando, só ajusta a intensidade: ela segue sem recomeçar entre cenas) */
-export function startMusic(intensity: 0 | 1 = 1) {
-  wanted = intensity;
-  if (musicTimer) return;
-  step = 0;
-  nextTime = 0;
-  barIntensity = intensity;
-  musicTimer = window.setInterval(scheduleMusic, 25);
+/** A luta com um chefe: calada até o urro, segue as deixas das cenas dele (entities/enemies/boss/Molt.ts) */
+class Duel implements Program {
+  readonly parts = PARTS.duel;
+  private deck: Deck | null = null;
+  /** Quando a fase volta a tocar, depois da morte dele */
+  private over = Infinity;
+
+  constructor(
+    readonly name: string,
+    private back: string,
+  ) {}
+
+  update(_desk: Desk, now: number) {
+    this.deck?.fill();
+    if (now > this.over) change(new Tour(this.back));
+  }
+
+  leave(now: number, seconds: number) {
+    this.deck?.close(now, seconds);
+    this.deck = null;
+  }
+
+  /** Já: `once` toca uma vez e `loop` fica se repetindo */
+  cue(once: string[], loop: string[] = []) {
+    const desk = mixer();
+    if (!desk || !themeOf(this.name)) return;
+    const now = desk.ctx.currentTime;
+    this.leave(now, 0.5);
+    this.deck = new Deck(desk, this.name, now + SOON, [
+      { pick: (turn) => once[turn] ?? (loop.length ? loop[(turn - once.length) % loop.length] : null) },
+    ]);
+  }
+
+  finish() {
+    this.cue(['end']);
+    const desk = mixer();
+    if (desk && themeOf(this.name)) this.over = desk.ctx.currentTime + measure([this.name, 'end']).length + 3;
+  }
 }
 
-/** 0 = exploração (calma), 1 = combate (completa); vale a partir do próximo compasso */
-export function setMusicIntensity(intensity: 0 | 1) {
-  wanted = intensity;
+// ------------------------------------------------------------------ a vez de cada um
+
+const cutsOf = (name: string, parts: string[]) => parts.map((part): Cut => [name, part]);
+
+let bus: GainNode | null = null;
+/** Por onde passa tudo, menos as frases: é o que se abaixa para elas */
+function busOf({ ctx, music }: Desk) {
+  if (!bus) {
+    bus = ctx.createGain();
+    bus.connect(music);
+  }
+  return bus;
 }
 
-export function stopMusic() {
-  window.clearInterval(musicTimer);
-  musicTimer = 0;
+function tick() {
+  const act = (playing && themeOf(playing.name)?.act) ?? 1;
+  const mine = playing ? cutsOf(playing.name, playing.parts) : [];
+  // As frases e o começo do que vem logo passam na frente das variações
+  stock([...mine.slice(0, 4), ...cutsOf(`signs${act}`, [...SIGNS]), ...soon.slice(0, 2), ...mine.slice(4), ...soon.slice(2)]);
+  const desk = mixer();
+  if (desk) playing?.update(desk, desk.ctx.currentTime);
 }
+
+function change(next: Program | null, seconds = CROSS) {
+  const desk = mixer();
+  if (desk) playing?.leave(desk.ctx.currentTime, seconds);
+  playing = next;
+  clock ||= window.setInterval(tick, TICK);
+  tick();
+}
+
+const themeFor = (place: string) => ((CAMPAIGN as readonly string[]).includes(place) || REELS.includes(place) ? place : (GUESTS[place] ?? 'cripta'));
+
+/** A música de um lugar (fase, arena, `title`, `epilogue`). Se já é ela que toca, segue sem recomeçar */
+export function startMusic(place: string, as: Mood = 'calm') {
+  mood = as;
+  soon = [];
+  const name = themeFor(place);
+  if (playing?.name !== name) change(REELS.includes(name) ? new Reel(name) : new Tour(name));
+}
+
+/** Deixa pronta a música do lugar para onde se vai */
+export function readyMusic(place: string) {
+  const name = themeFor(place);
+  soon = cutsOf(name, REELS.includes(name) ? PARTS.reel : PARTS.tour);
+}
+
+/** O clima do momento: vale para as fases e as arenas */
+export function setMood(to: Mood) {
+  if (to === mood) return;
+  mood = to;
+  tick();
+}
+
+export const stopMusic = (seconds = 0.8) => change(null, seconds);
+
+/** Quanto subir a altura de um som para ele soar no tom da música que toca (os sinos dos achados são em Ré menor) */
+export const inKey = () => 2 ** (((playing && themeOf(playing.name)?.key) ?? 0) / 12);
+
+let phrase: GainNode | null = null;
+/** Uma frase curta do ato, no tom da música que toca */
+export function sting(sign: Sign) {
+  const desk = mixer();
+  const theme = playing && themeOf(playing.name);
+  if (!desk || !theme) return;
+  const cut: Cut = [`signs${theme.act}`, sign];
+  const sound = cutOf(cut);
+  if (!sound) return;
+  const { ctx, music } = desk;
+  const now = ctx.currentTime;
+  phrase?.gain.setTargetAtTime(0, now, 0.08);
+  phrase = ctx.createGain();
+  const src = ctx.createBufferSource();
+  src.buffer = sound;
+  src.playbackRate.value = inKey();
+  src.connect(phrase).connect(music);
+  src.start();
+  const { gain } = busOf(desk);
+  gain.cancelScheduledValues(now);
+  gain.setTargetAtTime(UNDER, now, 0.06);
+  gain.setTargetAtTime(1, now + measure(cut).length / src.playbackRate.value, 0.6);
+}
+
+/** As deixas da luta com um chefe */
+export const bossMusic = {
+  /** A fase tem um chefe: a música dele fica pronta */
+  ready(boss: string) {
+    soon = cutsOf(boss, PARTS.duel);
+  },
+  /** Ele acorda: a fase se cala antes do urro */
+  wake: (boss: string) => change(new Duel(boss, playing?.name ?? GUESTS.ruinas), 1.4),
+  /** O urro: começa a luta */
+  open: () => duel()?.cue(['intro'], ['m1a', 'm1b']),
+  /** Uma forma tombou */
+  fall: () => duel()?.cue(['break']),
+  /** A forma seguinte se ergue */
+  form: (n: 2 | 3) => duel()?.cue([], [`m${n}a`, `m${n}b`]),
+  /** A morte dele; depois, a fase volta a tocar */
+  end: () => duel()?.finish(),
+};
+const duel = () => (playing instanceof Duel ? playing : null);
+
+/** Para medir: o que toca agora e o que está aberto */
+export const musicReport = () => ({ playing: playing?.name ?? null, mood, shelf: shelfReport() });

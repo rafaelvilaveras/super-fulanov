@@ -1,4 +1,4 @@
-// Os móveis das telas e do HUD: a adaga do cursor, os cantos das molduras, o aro do retrato, os ícones e a mira. Os metais
+// Os móveis das telas e do HUD: a adaga do cursor, os cantos das molduras, o aro do retrato, os ícones e as marcas de acerto. Os metais
 // são os das medalhas: ferro no Ato 1, bronze com pérolas no Ato 2 (sufixos -1 e -2).
 import { develop, mat } from './develop.mjs';
 import { MATS } from './medals.mjs';
@@ -143,6 +143,25 @@ function hourglass(m) {
   m.part('nacar', { k: 0.5 }, (g) => g.cone([0, -4.4, 0], [0, -0.4, 0], 2.7, 0.5).cone([0, 4.4, 0], [0, 0.4, 0], 2.7, 0.5));
   m.part('brasa', {}, (g) => g.cone([0, -2.2, 0.8], [0, -0.4, 0.8], 1.5, 0.4).cone([0, 4.2, 0.8], [0, 2.4, 0.8], 2.2, 0.8));
 }
+/** Chama: a fúria */
+function fury(m) {
+  m.part('sangue', { k: 1.6 }, (g) =>
+    g
+      .ball([0, 2.6, 0], [4.6, 3.8, 2.2])
+      .cone([-0.8, 1.4, 0], [0.8, -7.2, 0], 3.1, 0.4)
+      .cone([2.8, 1.8, 0], [4.8, -2.6, 0], 1.7, 0.4)
+      .cone([-3, 1.8, 0], [-4.6, -1.8, 0], 1.6, 0.4),
+  );
+  m.part('brasa', { k: 1 }, (g) => g.ball([0, 3.4, 2.4], [2.7, 2.4, 1.2]).cone([-0.2, 2.4, 2.4], [0.6, -3.2, 2], 2, 0.4));
+}
+/** Boca aberta, só dentes: a fome */
+function hunger(m) {
+  m.part('carne', { k: 0.8 }, (g) => g.ring([0, 0, 0], [0, 0, 1], 5.2, 1.7));
+  m.part('breu', {}, (g) => g.cyl([0, 0, -1.4], [0, 0, 0], 4.6, 0.3));
+  m.part('osso', {}, (g) => {
+    for (const s of [-1, 1]) for (const [x, long] of [[-2.7, 2.6], [0, 3.6], [2.7, 2.6]]) g.cone([x, s * 4.6, 1.2], [x * 0.86, s * (4.6 - long), 1], 1.15, 0.25);
+  });
+}
 const energia = mat(0x3f9ec8, { spec: 0.6, gloss: 14, light: 0xe0fbff, shadow: 0x0a2440 });
 
 /** Peça esculpida → [desenho, meia largura, meia altura] da tela (o apoio fica no meio) */
@@ -158,6 +177,8 @@ const SCULPTED = {
     ]),
   ),
   gota: [drop, 9, 10],
+  furia: [fury, 9, 10],
+  fome: [hunger, 9, 9],
   escudo: [shield, 9, 10],
   caveira: [skull, 9, 9],
   segredo: [secret, 9, 9],
@@ -187,9 +208,6 @@ function mice() {
 const PALETTE = { '.': null, k: 0x08060a, w: 0xfff4dc, b: 0xe8dcc4, d: 0x9a8f86, i: 0x5a5064, g: 0xf2c46a, o: 0xb8782e, r: 0xe04048, s: 0x7a1622 };
 /** Cada linha é uma fileira de pixels (PALETTE) */
 const DRAWN = {
-  // Um traço da mira (os outros três são este, virado) e o ponto do meio
-  'mira-traco': ['kkkk', 'kwwk', 'kwwk', 'kbbk', 'kbbk', 'kddk', '.kk.'],
-  'mira-ponto': ['.kk.', 'kwwk', 'kwwk', '.kk.'],
   // Marca de acerto (um dos quatro cantos) e a de abate
   'mira-acerto': ['kk....', 'kwk...', '.kwk..', '..kwk.', '...kwk', '....kk'],
   // Botão do minimapa: olho aberto, semicerrado e fechado

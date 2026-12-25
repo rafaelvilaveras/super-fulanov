@@ -1,6 +1,7 @@
 // Paisagens atrás do cenário, em duas distâncias: um campo de brilho (0 a 1) vira uma rampa curta com pontilhado.
 // `far` anda a 0,25 da câmera e `mid` a 0,5 (src/systems/Backdrop.ts). Cada uma recebe o tamanho e as cores: [escuro,
-// claro] ou duas rampas [[escuro, claro], [escuro, claro]] = pedra e fogo (ou outra cor de destaque).
+// claro] ou duas rampas [[escuro, claro], [escuro, claro]] = pedra e fogo (ou outra cor de destaque). A rampa pode ter mais
+// cores no meio.
 import { mat, mixLab } from '../develop.mjs';
 import { ogive } from './architecture.mjs';
 import { clamp, fbm, hash, smooth } from './noise.mjs';
@@ -8,8 +9,13 @@ import { prop } from './props.mjs';
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16 - 0.5);
 const TONES = 11;
-/** Rampa de `TONES` cores entre duas */
-const gradient = ([dark, light]) => Array.from({ length: TONES }, (_, i) => mixLab(dark, light, i / (TONES - 1)));
+/** Rampa de `TONES` cores que passa por `stops` (do escuro ao claro) */
+const gradient = (stops) =>
+  Array.from({ length: TONES }, (_, i) => {
+    const at = (i / (TONES - 1)) * (stops.length - 1);
+    const k = Math.min(stops.length - 2, Math.floor(at));
+    return mixLab(stops[k], stops[k + 1], at - k);
+  });
 /** Degraus entre a rampa fria e a quente */
 const HEATS = 4;
 /**

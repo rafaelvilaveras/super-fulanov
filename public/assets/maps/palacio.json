@@ -17889,7 +17889,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-rocket",
+          "name": "meat",
           "point": true,
           "x": 2736,
           "y": 352,
@@ -17899,7 +17899,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-rocket"
+              "value": "meat"
             }
           ]
         },
@@ -17927,7 +17927,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-plasma",
+          "name": "fury",
           "point": true,
           "x": 2512,
           "y": 256,
@@ -17937,7 +17937,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-plasma"
+              "value": "fury"
             }
           ]
         },
@@ -17946,7 +17946,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "disintegrator",
+          "name": "roundel",
           "point": true,
           "x": 2128,
           "y": 384,
@@ -17956,7 +17956,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "disintegrator"
+              "value": "roundel"
             }
           ]
         },
@@ -18091,7 +18091,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-plasma",
+          "name": "meat",
           "point": true,
           "x": 1840,
           "y": 1024,
@@ -18101,7 +18101,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-plasma"
+              "value": "meat"
             }
           ]
         },
@@ -18385,7 +18385,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-grenade",
+          "name": "fury",
           "point": true,
           "x": 3120,
           "y": 928,
@@ -18395,7 +18395,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-grenade"
+              "value": "fury"
             }
           ]
         },
@@ -18497,7 +18497,7 @@
           "rotation": 0,
           "visible": true,
           "type": "item",
-          "name": "a-mg",
+          "name": "meat",
           "point": true,
           "x": 3504,
           "y": 448,
@@ -18507,7 +18507,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "a-mg"
+              "value": "meat"
             }
           ]
         },
@@ -18528,7 +18528,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mkm-disintegrator",
+          "name": "mk-roundel",
           "point": true,
           "x": 3632,
           "y": 576,
@@ -18538,7 +18538,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mkm-disintegrator"
+              "value": "mk-roundel"
             }
           ]
         },

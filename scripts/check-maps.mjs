@@ -1,5 +1,5 @@
 // Verificador de alcance dos mapas gerados (pnpm check:maps): simula a física do jogador (pulo, pulo duplo, jump
-// pads, descer de viga) e segue a progressão (chaves, alavancas, runas, paredes rachadas, armas, pulo duplo; na
+// pads, descer de viga, prender-se na parede com a Garra) e segue a progressão (chaves, alavancas, runas, paredes rachadas, armas, pulo duplo; na
 // campanha o que as fases anteriores dão já vem junto, então dá para verificar uma só). Acusa: saída inalcançável, itens/segredos/armas/checkpoints
 // fora de alcance, portão que nunca abre, lugar de onde não se chega à saída (preso) e queda para fora do mapa.
 // Uso: pnpm check:maps [mapa ...] [--pulo=0.97]   (--pulo: fração do pulo real, para achar saltos no limite)
@@ -31,13 +31,18 @@ const P = {
 };
 const DT = 1 / 60;
 const SOLID = 1, BEAM = 5, GRATE = 6, CRACKED = 7, SPIKES = 8;
-const EXPLOSIVE = ['grenade', 'rocket', 'plasma', 'disintegrator'];
+const BREAKERS = ['grenade', 'rocket', 'plasma', 'disintegrator', 'maul'];
+/** Até onde se aciona uma alavanca ou um olho rúnico: um tiro no Ato 1; no 2, a garra (que mede até a borda do olho, não até o meio) */
+const SHOT_REACH = 640;
+const CLAW_REACH = Number(fs.readFileSync(path.join(ROOT, 'src/data/arm.ts'), 'utf8').match(/CLAW = \{ range: (\d+)/)[1]) + 14;
+/** Pulo de quem está preso na parede (LEAP em src/entities/duel/flesh.ts); só conta na fase que o ensina: as outras têm de dar sem ele */
+const [, LEAP_X, LEAP_Y] = fs.readFileSync(path.join(ROOT, 'src/entities/duel/flesh.ts'), 'utf8').match(/LEAP = \{ x: (\d+), y: (\d+)/).map(Number);
 const rooms = fs.readFileSync(path.join(ROOT, 'src/data/rooms.ts'), 'utf8');
 // Listas de src/data/rooms.ts: CAMPAIGN = ['cripta', ...]; ARENAS = [{ key: 'ruinas', ... }, ...]
 const block = (name) => rooms.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const`))[1];
 const CAMPAIGN = [...block('CAMPAIGN').matchAll(/'([^']+)'/g)].map((m) => m[1]);
 const ARENAS = [...block('ARENAS').matchAll(/key: '([^']+)'/g)].map((m) => m[1]);
-// Fases do Ato 2: ao entrar na primeira, o Fulanov perde as armas (fica a básica)
+// Fases do Ato 2: ao entrar na primeira, o Fulanov fica sem as armas de fogo
 const ACT2 = [...(rooms.match(/export const ACT2[^=]*= \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
 
 function load(key) {
@@ -86,7 +91,7 @@ function world(map, st) {
     const top = o.id && !o.rise && st.open.has(o.id) ? o.to : o.y;
     return { x: o.x, y: top, w: o.w, h: o.y + o.h - top };
   });
-  return { W, H, grid, hazards, pads, waters, dj: st.dj };
+  return { W, H, grid, hazards, pads, waters, dj: st.dj, claw: map.key === ACT2[0] && st.weapons.has('claw') };
 }
 
 const cell = (wd, cx, cy) => (cx < 0 || cx >= wd.W || cy < 0 ? 1 : cy >= wd.H ? 0 : wd.grid[cy * wd.W + cx]);
@@ -100,13 +105,18 @@ function sim(wd, x0, y0, prog) {
   const cells = new Set();
   let left = false;
   let lastStroke = -99;
+  // Garra: saltos de parede em parede que ainda faltam; lado e quadro do último
+  let clings = prog.clings ?? 0;
+  let wall = 0;
+  let leapt = 0;
   for (let f = 0; f < 240; f++) {
     const cy0 = y - P.h / 2;
     const inW = (py) => wd.waters.some((w) => x >= w.x && x <= w.x + w.w && py >= w.y && py <= w.y + w.h);
     const wet = inW(cy0);
     const surface = wet && !inW(y - P.h + 6);
     const vmax = wet ? P.max * P.wSpeed : P.max;
-    const dir = f < prog.switchAt ? prog.dir : prog.dir2;
+    const since = wall && !clings ? f - leapt : -1;
+    const dir = wall ? (prog.back >= 0 && since >= prog.back ? wall : -wall) : f < prog.switchAt ? prog.dir : prog.dir2;
     const jumpHeld = f < prog.hold;
     const jumpPressed = (f === 0 && prog.hold > 0) || f === prog.djAt;
     // horizontal
@@ -129,7 +139,7 @@ function sim(wd, x0, y0, prog) {
     // braçada: na água, pulo repetido a cada prog.swim quadros (não gasta o pulo duplo)
     // (na superfície o jogador aperta na hora certa: salta assim que a cabeça sai)
     else if (wet && prog.swim && f < prog.swimUntil && (surface ? f - lastStroke >= 4 : f % prog.swim === 0)) { vy = surface ? -P.jump : -P.swim; jumping = false; airJumps = wd.dj ? 1 : 0; lastStroke = f; }
-    else if (jumpPressed && f > 0 && coyote <= 0 && airJumps > 0) { airJumps--; vy = -P.jump * P.dj; jumping = true; }
+    else if (((jumpPressed && f > 0) || (since >= 0 && since === prog.again)) && coyote <= 0 && airJumps > 0) { airJumps--; vy = -P.jump * P.dj; jumping = true; }
     if (jumping && !(jumpHeld || (prog.djAt >= 0 && f >= prog.djAt && f < prog.djAt + 40)) && vy < 0) { vy *= P.cut; jumping = false; }
     vy += G * (wet ? P.wGrav : 1) * DT;
     if (vy > (wet ? P.wFall : P.fall)) vy = wet ? P.wFall : P.fall;
@@ -145,7 +155,14 @@ function sim(wd, x0, y0, prog) {
       }
       if (blocked) {
         x = vx > 0 ? Math.floor((r - 0.01) / T) * T - P.w / 2 - 0.001 : (Math.floor(l / T) + 1) * T + P.w / 2 + 0.001;
+        const side = Math.sign(vx);
         vx = 0;
+        // No ar, contra a parede: se prende e salta para longe dela (o pulo duplo volta)
+        if (clings && f > 6 && !wet && cell(wd, Math.floor((x + side * (P.w / 2 + 4)) / T), Math.floor((y - P.h / 2 - 12) / T)) === 1) {
+          clings--;
+          [wall, leapt, vx, vy] = [side, f, -side * LEAP_X, -LEAP_Y * JUMP_SCALE];
+          [flying, jumping, airJumps] = [true, false, wd.dj ? 1 : 0];
+        }
       } else x = nx;
     }
     // move y
@@ -215,6 +232,13 @@ for (const dir of [-1, 0, 1])
         if (dir === 0 && switchAt !== 999 && dir2 === 0) continue;
         SWIM_PROGS.push({ dir, dir2: switchAt === 999 ? dir : dir2, switchAt, hold: 0, djAt: -1, swim, swimUntil });
       }
+// Garra: pula para um lado e salta de parede em parede; do último salto segue reto ou volta depois de `back` quadros, com ou
+// sem o pulo duplo, `again` quadros depois
+const CLING_PROGS = [];
+for (const dir of [-1, 1])
+  for (const clings of [1, 2, 3])
+    for (const back of [-1, 8, 20])
+      for (const again of [-1, 20]) CLING_PROGS.push({ dir, dir2: dir, switchAt: 999, hold: 60, djAt: -1, clings, back, again });
 const DROP_PROGS = [-1, 0, 1].map((d) => ({ dir: d, dir2: d, switchAt: 999, hold: 0, djAt: -1, drop: true }));
 const DROP_PROGS_DJ = [-1, 0, 1].flatMap((d) => [20, 35].map((dj) => ({ dir: d, dir2: d, switchAt: 999, hold: 0, djAt: dj, drop: true })));
 
@@ -257,7 +281,7 @@ function explore(map, wd, starts) {
       continue;
     }
     const wet = wd.waters.some((w) => n.x >= w.x && n.x <= w.x + w.w && n.y - P.h / 2 >= w.y && n.y - P.h / 2 <= w.y + w.h);
-    const progs = [...PROGS, ...(onBeam ? (wd.dj ? [...DROP_PROGS, ...DROP_PROGS_DJ] : DROP_PROGS) : []), ...(wet ? SWIM_PROGS : [])];
+    const progs = [...PROGS, ...(onBeam ? (wd.dj ? [...DROP_PROGS, ...DROP_PROGS_DJ] : DROP_PROGS) : []), ...(wet ? SWIM_PROGS : []), ...(wd.claw ? CLING_PROGS : [])];
     for (const p of progs) {
       if (!wd.dj && p.djAt >= 0) continue;
       const r = sim(wd, n.x, n.y, p);
@@ -293,7 +317,7 @@ const areaHit = (a, cells) => {
 /** Linha de tiro livre (grades e vigas deixam passar) */
 function los(wd, x0, y0, x1, y1) {
   const d = Math.hypot(x1 - x0, y1 - y0);
-  if (d > 640) return false;
+  if (d > wd.reach) return false;
   const n = Math.ceil(d / 8);
   for (let i = 1; i < n; i++) {
     const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
@@ -316,6 +340,8 @@ function check(map, carry) {
   for (let iter = 0; iter < 20; iter++) {
     const wd = world(map, st);
     wd.rawGround = map.ground;
+    const act2 = ACT2.includes(map.key);
+    wd.reach = act2 ? (st.weapons.has('claw') ? CLAW_REACH : 0) : st.weapons.size ? SHOT_REACH : 0;
     res = explore(map, wd, starts);
     const cells = res.cellsAll;
     // presos nesta etapa: nós de onde não se chega nem à saída nem a algo que faça a progressão andar
@@ -366,7 +392,7 @@ function check(map, carry) {
       }
       if (open) { st.open.add(g.id); changed = true; log.push(`portão ${g.id}`); }
     }
-    if (!st.broken && EXPLOSIVE.some((w) => st.weapons.has(w)) && map.ground.includes(CRACKED)) { st.broken = true; changed = true; log.push('paredes rachadas'); }
+    if (!st.broken && BREAKERS.some((w) => st.weapons.has(w)) && map.ground.includes(CRACKED)) { st.broken = true; changed = true; log.push('paredes rachadas'); }
     if (!changed) break;
   }
   // relatório
@@ -390,12 +416,12 @@ function check(map, carry) {
   return { out, st, log, nodes: res.nodes.size };
 }
 
-/** O que o jogador já tem ao chegar a uma fase: tudo o que as anteriores dão (no Ato 2 as armas recomeçam; as habilidades ficam) */
+/** O que o jogador já tem ao chegar a uma fase: tudo o que as anteriores dão (cada ato começa de mãos vazias; as habilidades ficam) */
 function earned(key) {
   if (!CAMPAIGN.includes(key)) return { dj: true, dash: false, weapons: ['pistol', 'mg', 'grenade', 'rocket'] };
-  const gear = { dj: false, dash: false, weapons: ['pistol'] };
+  const gear = { dj: false, dash: false, weapons: [] };
   for (const room of CAMPAIGN.slice(0, CAMPAIGN.indexOf(key) + 1)) {
-    if (room === ACT2[0]) gear.weapons = ['saw'];
+    if (room === ACT2[0]) gear.weapons = [];
     if (room === key) break;
     for (const { type, id } of load(room).objs) {
       if (type === 'weapon' && !gear.weapons.includes(id)) gear.weapons.push(id);

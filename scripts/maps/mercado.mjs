@@ -1,4 +1,4 @@
-// Fase 10 — Mercado Submerso. Magias: Enguia (Raio) e Arpão de Corrente (Trilho).
+// Mercado Submerso. O Tentáculo e a Partasana.
 // A galeria dos mercadores está alagada até a calçada, e a única passagem para leste é a rua dos peixeiros, um túnel
 // inundado comprido demais para o fôlego. Sobe-se pelos toldos e pelas sacadas até o passadiço de cima e volta-se por ele
 // à sala do relógio, em cima da entrada, onde a alavanca abre o ralo: a galeria e a rua ficam a pé seco (quase) até o
@@ -18,18 +18,18 @@ export default function mercado() {
   m.solid(14, 21, 6, 9).solid(20, 24, 6, 6).solid(26, 27, 6, 3);
   m.water(14, 19, 46, 11, { id: 'ralo', to: 28 });
   m.vent(41, 29);
-  // Primeiro andar: toldo da entrada, sacada do oeste, teto do quiosque (com a Enguia), sacada do meio e a subida a leste
+  // Primeiro andar: toldo da entrada, sacada do oeste, teto do quiosque (com o Tentáculo), sacada do meio e a subida a leste
   m.beam(15, 16, 4).beam(21, 14, 7).beam(31, 17, 8).beam(41, 14, 7).beam(48, 12, 6).beam(54, 9, 6);
-  m.weapon('lightning', 35, 16);
-  m.item('a-lightning', 26, 13).item('health25', 51, 11);
+  m.weapon('tentacle', 35, 16);
+  m.item('fury', 26, 13).item('health25', 51, 11);
   m.enemy('barnacle', 24, 13).enemy('drowned', 44, 13).enemy('banshee', 37, 9, { air: true });
   m.enemy('jelly', 34, 23, { air: true }).enemy('jelly', 52, 22, { air: true }).enemy('eel', 45, 29).enemy('crab', 55, 29);
   // Passadiço de cima, de volta para oeste
   m.beam(47, 6, 7).beam(34, 6, 9, { high: true }).beam(18, 6, 12, { high: true }); // chega-se de lado, de vão em vão
   m.enemy('drowned', 38, 5).enemy('barnacle', 22, 5);
-  m.item('a-lightning', 48, 5);
-  // Debaixo do piso, por um alçapão, sempre alagada: Mk II da Enguia
-  m.carve(47, 30, 2, 1).carve(43, 31, 8, 2).beam(47, 30, 2).water(43, 30, 8, 3).secret(43, 31, 8, 2).powerup('mkm-lightning', 44, 32);
+  m.item('meat', 48, 5);
+  // Debaixo do piso, por um alçapão, sempre alagada: Tentáculo Mk II
+  m.carve(47, 30, 2, 1).carve(43, 31, 8, 2).beam(47, 30, 2).water(43, 30, 8, 3).secret(43, 31, 8, 2).powerup('mk-tentacle', 44, 32);
 
   // Sala do relógio (piso na linha 6), com a alavanca do ralo; parede falsa no fundo (tanque de vida)
   m.carve(5, 1, 9, 5);
@@ -47,15 +47,15 @@ export default function mercado() {
   // Salão dos arpoadores (piso na linha 28)
   m.carve(108, 6, 22, 22);
   m.checkpoint(110, 27);
-  m.weapon('rail', 115, 27);
-  m.item('a-rail', 117, 27).item('health25', 127, 27);
+  m.weapon('partisan', 115, 27);
+  m.item('fury', 117, 27).item('health25', 127, 27);
   m.enemy('angler', 125, 27).enemy('banshee', 120, 13, { air: true });
   // Andaimes até a porta do alto
   m.beam(118, 25, 5).beam(111, 22, 5).beam(118, 19, 5).beam(110, 16, 6).beam(118, 14, 4);
   m.solid(123, 12, 7, 2);
   m.enemy('barnacle', 124, 11);
   m.exit(129, 9, 1, 3, { to: 'farol' });
-  // Câmara sob o piso: Mk II do Arpão de Corrente
-  m.carve(116, 29, 8, 2).beam(122, 28, 2).secret(116, 29, 8, 2).powerup('mkm-rail', 117, 30);
+  // Câmara sob o piso: Partasana Mk II
+  m.carve(116, 29, 8, 2).beam(122, 28, 2).secret(116, 29, 8, 2).powerup('mk-partisan', 117, 30);
   return m.write();
 }

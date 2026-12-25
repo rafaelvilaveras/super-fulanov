@@ -1,4 +1,4 @@
-// Fase 8 — Porto Naufragado (Ato 2, Cidade afogada). Magias: Chicote de Maré (Serra) e Leque de Gelo (Escopeta).
+// Porto Naufragado (Ato 2, Cidade afogada). Sem lâmina nova: os segredos guardam o Montante e a Garra Mk II.
 // Enseada aberta numa noite de tempestade: cais, píeres e um navio naufragado com a popa fora d'água. No porão dele está a
 // investida (mergulho curto, com um respiradouro). A torre da barra tem uma muralha de coral que só a investida abre; do
 // outro lado, o vendaval empurra de volta (investida ou mergulho por baixo) até o cais de dentro.
@@ -13,13 +13,12 @@ export default function porto() {
   // Cais de chegada (piso na linha 21), debaixo do balanço de um sobrado
   m.solid(1, 21, 23, 13).solid(1, 1, 14, 14);
   m.spawn('start', 3, 20);
-  m.weapon('shotgun', 10, 20);
-  m.item('a-shotgun', 18, 20);
+  m.item('fury', 18, 20);
   m.enemy('drowned', 21, 20);
-  // Segredo no sótão do sobrado: sobe-se pelas vigas até o alçapão (Mk II do Leque de Gelo)
+  // Segredo no sótão do sobrado: sobe-se pelas vigas até o alçapão (Garra Mk II)
   m.beam(14, 18, 4).beam(8, 17, 4);
   m.carve(3, 10, 9, 3).carve(9, 13, 2, 2).beam(9, 14, 2);
-  m.secret(3, 10, 9, 3).powerup('mkm-shotgun', 4, 12);
+  m.secret(3, 10, 9, 3).powerup('mk-claw', 4, 12);
 
   // Píeres sobre o primeiro trecho de mar
   m.beam(24, 21, 6).beam(32, 21, 4);
@@ -35,8 +34,8 @@ export default function porto() {
   // Porão: entra-se pelo rombo do convés; no fundo, a investida e um respiradouro
   m.carve(40, 27, 14, 5).carve(45, 23, 2, 4);
   m.vent(41, 31).enemy('eel', 47, 31).powerup('dash', 51, 31);
-  // Parede falsa na popa: Mk II do Chicote de Maré
-  m.fakewall(54, 30, 1, 2).carve(55, 30, 2, 2).secret(55, 30, 2, 2).powerup('mkm-saw', 56, 31);
+  // Parede falsa na popa: Montante Mk II
+  m.fakewall(54, 30, 1, 2).carve(55, 30, 2, 2).secret(55, 30, 2, 2).powerup('mk-greatsword', 56, 31);
 
   // Ilhota da capela
   m.solid(60, 21, 13, 13);
@@ -48,7 +47,7 @@ export default function porto() {
   // Porto de dentro
   m.solid(79, 21, 8, 13);
   m.checkpoint(82, 20);
-  m.item('a-shotgun', 85, 20);
+  m.item('meat', 85, 20);
   m.beam(87, 21, 5).beam(94, 21, 6).beam(102, 21, 4);
   m.current(92, 12, 6, 9, { vx: -520 });
   m.enemy('jelly', 92, 27, { air: true }).enemy('banshee', 97, 17, { air: true }).enemy('eel', 105, 33);
@@ -60,7 +59,7 @@ export default function porto() {
   m.item('health25', 116, 20);
   m.enemy('barnacle', 127, 18).enemy('crab', 131, 18).enemy('drowned', 135, 18);
   // Balcão do armazém
-  m.solid(122, 1, 17, 11).beam(119, 17, 3).beam(123, 15, 5).item('a-shotgun', 126, 14);
+  m.solid(122, 1, 17, 11).beam(119, 17, 3).beam(123, 15, 5).item('fury', 126, 14);
   m.exit(138, 16, 1, 3, { to: 'canais' });
   return m.write();
 }

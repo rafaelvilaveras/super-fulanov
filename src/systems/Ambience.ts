@@ -15,6 +15,7 @@ export interface Air {
   storm?: boolean;
 }
 const AIRS: Record<string, Air> = {
+  campo: { place: 'ruins', omens: ['crow', 'bell', 'whisper', 'settle'] },
   cripta: { place: 'crypt', omens: ['drip', 'settle', 'moan', 'whisper', 'rats'] },
   masmorras: { place: 'dungeon', omens: ['chain', 'clang', 'moan', 'rats', 'drip'] },
   catedral: { place: 'nave', omens: ['bell', 'choir', 'whisper', 'crow', 'settle'] },
@@ -22,6 +23,7 @@ const AIRS: Record<string, Air> = {
   fundicao: { place: 'forge', omens: ['anvil', 'steam', 'clang', 'chain'] },
   claustro: { place: 'cloister', omens: ['crow', 'bell', 'whisper', 'settle'] },
   covil: { place: 'lair', omens: ['slither', 'moan', 'belch'] },
+  ressaca: { place: 'harbor', omens: ['gull', 'creak', 'whale', 'buoy'] },
   porto: { place: 'harbor', omens: ['creak', 'buoy', 'gull', 'foghorn'], storm: true },
   canais: { place: 'canal', omens: ['drip', 'belch', 'rats', 'creak'] },
   mercado: { place: 'market', omens: ['creak', 'buoy', 'belch', 'drip', 'bell'] },

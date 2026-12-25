@@ -83,6 +83,6 @@ export const CAVERN_KIT = {
   /** Moita de cogumelos na coluna `tx`: objeto e luz; `size` de 1 a 3 */
   glow(S, tx, row, n, seed, size = 1, opts = {}) {
     S.put('mushrooms', [n, seed, size], tx, row, opts);
-    S.light(tx * T, S.ground(tx, row) - 20 * size, 74 + 44 * size, 'spore', 0.75 + size * 0.1);
+    S.light(tx * T, S.ground(tx, row) - 20 * size, 74 + 44 * size, 'spore', 0.75 + size * 0.1).fedBy(S.last);
   },
 };

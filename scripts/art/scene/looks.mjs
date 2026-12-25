@@ -155,6 +155,88 @@ export const CLOISTER = {
   },
 };
 
+/** O Campo Santo, onde o jogo começa: a pedra da cripta a céu aberto, na luz do eclipse. Sombra roxa, brasa nas beiras e capim seco */
+const churchyard = {
+  ...limestoneProps,
+  pedra: mat(0x6b6163),
+  pedraClara: mat(0x8e8178),
+  pedraUmida: mat(0x4f4751),
+  junta: mat(0x292228),
+  musgo: mat(0x5f5236),
+  terra: mat(0x5c4537),
+  terraEscura: mat(0x3a2b2c),
+  farda: mat(0x4b5049),
+  fardaEscura: mat(0x33363a),
+  placa: mat(0x5c6066, { spec: 0.35, gloss: 12 }),
+  coturno: mat(0x2c2627, { spec: 0.25 }),
+  forro: mat(0x6e2830),
+  lonaOcre: mat(0x8a6c42),
+  papel: mat(0xa89878),
+  livroVinho: mat(0x6a2a30),
+  livroAzul: mat(0x34485c),
+  livroVerde: mat(0x3e523c),
+  livroOcre: mat(0x8c6a3c),
+  vela: mat(0x9a8a72, { gain: 0.9 }),
+  vidroClaro: mat(0xb8a07a, { spec: 0.5 }),
+  telha: mat(0x54403c),
+  janela: { ...mat(0xd08a34, { glow: true, shadow: 0x5a2410, light: 0xffe6a0, warm: 0.5 }), glass: true },
+  tabua: mat(0x5f4d3e),
+  tabuaEscura: mat(0x41342e),
+};
+export const GRAVEYARD = {
+  ...CLOISTER,
+  seed: 29,
+  open: true,
+  moss: 0.16,
+  turf: 0.9,
+  mats: {
+    props: churchyard,
+    wall: {
+      ...churchyard,
+      pedra: back(0x564d54),
+      pedraClara: back(0x70656a, 0.85),
+      pedraUmida: back(0x3f3843),
+      junta: mat(0x282129, { gain: 0.6, span: 0.7 }),
+      musgo: mat(0x544628, { gain: 0.9 }),
+      hera: mat(0x4a3a2c, { gain: 0.9 }),
+      casca: mat(0x40343a),
+      terra: back(0x443431, 0.9),
+      terraEscura: back(0x2f2427, 0.9),
+      reboco: back(0x665850, 0.8),
+      madeira: back(0x5a4334, 0.9),
+      madeira2: back(0x3c2d28, 0.9),
+      tabua: back(0x4e3e34, 0.9),
+      tabuaEscura: back(0x352a27, 0.9),
+    },
+    rock: churchyard,
+  },
+  /** O céu do título: do breu ao vinho e, na segunda rampa, da brasa ao ouro */
+  far: [
+    [0x08050c, 0x190a18, 0x3c1428, 0x6a2a38, 0x8a4a4c],
+    [0x14060e, 0x5c161e, 0xb8421c, 0xf2a040, 0xfff0c4],
+  ],
+  mid: [0x08050b, 0x1c0f1a, 0x4a2632, 0x7a4642],
+  front: { ...LIMESTONE.front, pedra: 0x2a2028, casca: 0x241a20, musgo: 0x2c2220, ferro: 0x2c2630, junta: 0x120c12, breu: 0x0b070c },
+  light: {
+    ...LIMESTONE.light,
+    /** `moon` = a luz do eclipse, que bate de cima em tudo */
+    tints: { ...FIRE, glass: [1.1, 0.54, 0.28], moon: [1.22, 0.52, 0.32] },
+    ambient: [
+      [0.5, 0.4, 0.5],
+      [0.58, 0.48, 0.57],
+      [0.66, 0.56, 0.64],
+    ],
+    far: [1.05, 1, 1],
+    grade: [1.04, 0.98, 1],
+    vignette: 0.46,
+    wet: 0.06,
+    shaft: [1, 0.46, 0.24],
+    fog: [0.6, 0.28, 0.28, 0.24],
+    dust: [1, 0.56, 0.3],
+    leaves: { count: 18, wind: -62, fall: 24, colors: [0x7a3c22, 0x5c2a20, 0x8e5428, 0x46242a] },
+  },
+};
+
 /** O Fosso: a caverna embaixo da cripta. Pedra bruta, escuridão azul e cogumelos que brilham */
 export const CAVERN = {
   ...LIMESTONE,

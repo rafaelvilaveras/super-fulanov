@@ -83,8 +83,9 @@ export class Backdrop {
   private front: { image: Phaser.GameObjects.Image; normals: Phaser.GameObjects.Image; x: number; y: number; top: boolean }[];
   /** Chamas: brilham sozinhas no mapa de normais */
   readonly flames: Phaser.GameObjects.Sprite[];
-  /** Chamas de grupos que ainda não acenderam */
+  /** Chamas de grupos que ainda não acenderam, e as que se apagaram com o objeto delas */
   private unlit = new Set<Phaser.GameObjects.Sprite>();
+  private spent = new Set<Phaser.GameObjects.Sprite>();
   /** Metal derretido que cai atrás dos vãos: também brilha */
   readonly molten: Phaser.GameObjects.Sprite[] = [];
   private falls: Fall[] = [];
@@ -194,7 +195,13 @@ export class Backdrop {
 
   /** Acende as chamas de um grupo (SceneData.flames) */
   kindle(group: string) {
-    this.data.flames.forEach((f, i) => f[3] === group && this.unlit.delete(this.flames[i].setVisible(true)));
+    this.data.flames.forEach((f, i) => f[3] === group && this.unlit.delete(this.flames[i].setVisible(!this.spent.has(this.flames[i]))));
+  }
+  /** O objeto desta chama se quebrou (ou voltou) */
+  snuff(i: number, out: boolean) {
+    const flame = this.flames[i];
+    this.spent[out ? 'add' : 'delete'](flame);
+    flame.setVisible(!out && !this.unlit.has(flame));
   }
 
   /** Acompanha a câmera: (x, y) = canto da vista em px inteiros; `pools` = os corpos d'água (a superfície anda) */
@@ -222,7 +229,7 @@ export class Backdrop {
 
   /** A água que sobe apaga as chamas que cobre e encurta as quedas */
   private flood(pools: readonly Pool[]) {
-    for (const f of this.flames) if (!this.unlit.has(f)) f.setVisible(!submerged(pools, f.x, f.y - 2));
+    for (const f of this.flames) if (!this.unlit.has(f) && !this.spent.has(f)) f.setVisible(!submerged(pools, f.x, f.y - 2));
     for (const f of this.falls) {
       const pool = pools.find((p) => f.x >= p.x && f.x <= p.x + p.w && f.base >= Math.floor(p.y) && f.y < p.bottom);
       reach(f, pool ? Math.round(pool.y) : f.base);

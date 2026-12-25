@@ -291,6 +291,8 @@ const anda = (f, extra = {}) => {
   return { x: 24, lean: 9, head: 6, front: PASSO6[i], back: PASSO6[(i + 3) % 6], twist: K(f * TAU) * 6, ...extra };
 };
 const PARADO = { x: 24, lean: 8, head: 5, front: { t: -11, k: 8, p: 0 }, back: { t: 17, k: 20, p: 0 } };
+/** No ar, de joelhos encolhidos */
+const SALTO = { x: 24, lean: 15, head: 2, front: { t: 54, k: 92, p: 24 }, back: { t: -12, k: 52, p: 46 }, air: 2.5 };
 const RIG = { yaw: 28, thigh: 10.2, shin: 10.2, torso: 12.6, hipW: 2.3, shoulderW: 5, foot: 1.8 };
 function empunha(m, R, id, ang, manga, dx = 0) {
   const a = (ang * Math.PI) / 180,
@@ -305,8 +307,8 @@ function empunha(m, R, id, ang, manga, dx = 0) {
 
 function gunner(tipo, f = 0) {
   const m = model();
-  const R = rig(tipo === 'anda' ? anda(f, { lean: 12 }) : { ...PARADO, lean: tipo === 'atira' ? 2 : 10 + f * 4 }, RIG);
-  corpo(m, R, { canela: 'perto', aba: 6, balanco: tipo === 'anda' ? S(f * TAU) * 8 : 0 });
+  const R = rig(tipo === 'salta' ? SALTO : tipo === 'anda' ? anda(f, { lean: 12 }) : { ...PARADO, lean: tipo === 'atira' ? 2 : 10 + f * 4 }, RIG);
+  corpo(m, R, { canela: 'perto', aba: 6, balanco: tipo === 'salta' ? 14 : tipo === 'anda' ? S(f * TAU) * 8 : 0 });
   caveira(m, R, { queixo: tipo === 'atira' ? 1.1 : 0.5 });
   m.push(cols(R.Fh, V.mul(R.Uh, -1), R.N), R.head);
   m.part('faixa', { bump: [0.25, 0.6], paint: (p) => (n3(p, 0.4, 20) > 0.6 ? 'sangue' : null) }, (g) =>
@@ -327,13 +329,16 @@ function gunner(tipo, f = 0) {
     m.part('latao', {}, (g) => g.cyl([x + 0.7, y - 0.9, z], [x + 0.7, y + 0.8, z], 0.5, 0.15));
   }
   m.pop(); // bandoleira
-  empunha(m, R, 'shotgun', { atira: -7, anda: 9, parado: 36 - f * 4 }[tipo] ?? 0, 'casaco');
+  empunha(m, R, 'shotgun', { atira: -7, anda: 9, parado: 36 - f * 4, salta: 16 }[tipo] ?? 0, 'casaco');
   return { w: 68, h: 50, ox: 24, oy: 47, m };
 }
 function sentry(tipo, f = 0) {
   const m = model();
-  const R = rig(tipo === 'anda' ? anda(f, { lean: 8 }) : { ...PARADO, lean: tipo === 'atira' ? 11 : 7 + f * 4 }, { ...RIG, shoulderW: 5.4 });
-  corpo(m, R, { canela: 'longe', aba: 7, balanco: tipo === 'anda' ? S(f * TAU) * 7 : 0 });
+  const R = rig(tipo === 'salta' ? SALTO : tipo === 'anda' ? anda(f, { lean: 8 }) : { ...PARADO, lean: tipo === 'atira' ? 11 : 7 + f * 4 }, {
+    ...RIG,
+    shoulderW: 5.4,
+  });
+  corpo(m, R, { canela: 'longe', aba: 7, balanco: tipo === 'salta' ? 12 : tipo === 'anda' ? S(f * TAU) * 7 : 0 });
   m.push(cols(R.F, V.mul(R.U, -1), R.N), R.P);
   m.part('ferro', { k: 0.8, bump: [0.2, 0.4], paint: rust }, (g) => g.ball([0.9, -8, 0], [4.1, 4.4, 4.7]));
   m.part('ferro2', {}, (g) => g.ring([0.8, -4.7, 0], [0, 1, 0], 3.7, 0.5).cone([4.9, -10.6, 0], [4.7, -5.6, 0], 0.5, 0.4));
@@ -362,13 +367,16 @@ function sentry(tipo, f = 0) {
     [R.shN, 1],
   ])
     m.part('ferro', { paint: rust }, (g) => g.ball(V.add(Sx, V.add(V.mul(R.N, s * 0.8), [0, -0.4, 0])), [3, 2.3, 2.6]));
-  empunha(m, R, 'mg', { atira: -2, anda: 7, parado: 30 - f * 4 }[tipo] ?? 0, 'casaco');
+  empunha(m, R, 'mg', { atira: -2, anda: 7, parado: 30 - f * 4, salta: 14 }[tipo] ?? 0, 'casaco');
   return { w: 72, h: 50, ox: 24, oy: 47, m };
 }
 function herald(tipo, f = 0) {
   const m = model();
-  const R = rig(tipo === 'anda' ? anda(f, { lean: 5 }) : { ...PARADO, lean: tipo === 'atira' ? -2 : 5 + f * 4 }, { ...RIG, torso: 13.2 });
-  const bal = tipo === 'anda' ? S(f * TAU) : 0;
+  const R = rig(tipo === 'salta' ? { ...SALTO, lean: 10 } : tipo === 'anda' ? anda(f, { lean: 5 }) : { ...PARADO, lean: tipo === 'atira' ? -2 : 5 + f * 4 }, {
+    ...RIG,
+    torso: 13.2,
+  });
+  const bal = tipo === 'salta' ? 1.6 : tipo === 'anda' ? S(f * TAU) : 0;
   m.push(cols(R.F, V.mul(R.U, -1), R.N), R.P); // estandarte de guerra nas costas
   m.part('madeira', {}, (g) => g.cone([-4.8, -4, -1.6], [-7.4, -36, -1.6], 0.75));
   m.part('ouro', {}, (g) => g.ball([-7.5, -37, -1.6], 1.3).cone([-10.4, -33.6, -1.6], [-3.2, -34.4, -1.6], 0.6));
@@ -400,7 +408,7 @@ function herald(tipo, f = 0) {
   m.spot([4.2, -0.7, 0.6], 0xff8a3a);
   m.part('ferro2', {}, (g) => g.cone([4.1, -3.2, 0], [4.4, 3.6, 0], 0.5, 0.4));
   m.pop();
-  empunha(m, R, 'rocket', { atira: -8, anda: 5, parado: 20 - f * 4 }[tipo] ?? 0, 'casaco', -1);
+  empunha(m, R, 'rocket', { atira: -8, anda: 5, parado: 20 - f * 4, salta: 10 }[tipo] ?? 0, 'casaco', -1);
   return { w: 76, h: 70, ox: 26, oy: 67, m, dy: 20 };
 }
 function fallen(tipo, f = 0) {
@@ -427,6 +435,27 @@ function fallen(tipo, f = 0) {
     esp = [12, 5];
     ang = 16;
     esc = [2, 7];
+  }
+  if (tipo === 'volta') {
+    // o segundo golpe vem de trás, por baixo
+    pose = { lean: 14, twist: 26, front: { t: 26, k: 34, p: 0 }, back: { t: -22, k: 26, p: 14 } };
+    esp = [-8, 7];
+    ang = 170;
+    esc = [9, 5];
+    cap = 5;
+  }
+  if (tipo === 'cansado') {
+    pose = { lean: 34, head: 20, front: { t: 40, k: 72, p: 0 }, back: { t: -6, k: 56, p: 22 } };
+    esp = [9, 8];
+    ang = 58;
+    esc = [3, 10];
+  }
+  if (tipo === 'salta') {
+    pose = SALTO;
+    esp = [-4, 7];
+    ang = 146;
+    esc = [11, 0];
+    cap = -9;
   }
   const R = rig({ ...pose, x: 28 }, { ...RIG, torso: 13, shoulderW: 5.8, x: 28 });
   m.push(cols(R.F, V.mul(R.U, -1), R.N), R.P);
@@ -508,7 +537,7 @@ function fallen(tipo, f = 0) {
   m.part('aco2', {}, (g) => g.ball([-4.2, 0, 0], 1.2));
   m.pop();
   ombreira(R.shN, 1);
-  return { w: 84, h: 72, ox: 30, oy: 69, m, dy: 22 };
+  return { w: 96, h: 72, ox: 42, oy: 69, m, dx: 12, dy: 22 };
 }
 function wraith(tipo, f = 0) {
   const m = model();
@@ -589,14 +618,14 @@ function wraith(tipo, f = 0) {
   return { w: 60, h: 56, ox: 26, oy: 43, m };
 }
 const seis = (fn) => [0, 1, 2, 3, 4, 5].map((i) => () => fn('anda', i / 6));
-/** Armados: andando, mirando, atirando e parado com a arma baixa (respirando) */
-const armado = (fn) => [...seis(fn), () => fn('mira'), () => fn('atira'), () => fn('parado', 0), () => fn('parado', 1)];
+/** Armados: andando, mirando, atirando, parado com a arma baixa (respirando) e no ar */
+const armado = (fn) => [...seis(fn), () => fn('mira'), () => fn('atira'), () => fn('parado', 0), () => fn('parado', 1), () => fn('salta')];
 /** Folhas: materiais e quadros na ordem das animações (src/art/anims.ts) */
 export const UNDEAD = {
   gunner: { mats: clarear(MATS.gunner, 0.42), frames: armado(gunner) },
   sentry: { mats: clarear(MATS.sentry, 0.45), frames: armado(sentry) },
   herald: { mats: clarear(MATS.herald, 0.5), frames: armado(herald) },
-  fallen: { mats: clarear(MATS.fallen, 0.25), frames: [...seis(fallen), () => fallen('guarda'), () => fallen('ergue'), () => fallen('corta')] },
+  fallen: { mats: clarear(MATS.fallen, 0.25), frames: [...seis(fallen), ...['guarda', 'ergue', 'corta', 'volta', 'cansado', 'salta'].map((tipo) => () => fallen(tipo))] },
   wraith: {
     mats: clarear(MATS.wraith, 0.35),
     frames: [...[0, 1, 2, 3, 4, 5].map((i) => () => wraith('paira', i / 6)), () => wraith('ataca', 0), () => wraith('ataca', 0.3)],

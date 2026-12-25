@@ -4,7 +4,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 // rooms.ts lê ?mapa= da URL: fora do navegador, uma URL vazia
 globalThis.location ??= { search: '' };
 const { MONSTERS } = await import('../src/data/monsters.ts');
-const { ACT1_ONLY, ACT2_ONLY, MAGIC, WEAPONS } = await import('../src/data/weapons.ts');
+const { ARM_IDS, BLADE_IDS, GUN_IDS, WEAPONS } = await import('../src/data/weapons.ts');
+const { BLADES } = await import('../src/data/blades.ts');
+const { ARM_HINTS, STOLEN } = await import('../src/data/arm.ts');
 const { CAMPAIGN, mapName } = await import('../src/data/rooms.ts');
 const { MONSTERS: SHEETS } = await import('./art/bake.mjs');
 const { columns } = await import('./art/atlas.mjs');
@@ -55,15 +57,22 @@ const enemyCard = (kind) => {
 };
 const kinds = Object.keys(MONSTERS).filter((k) => FRAMES[k]);
 
-const SLOTS = Object.values(WEAPONS).sort((a, b) => (a.slot || 10) - (b.slot || 10));
-const shot = (d) => (d.kind === 'melee' ? (d.whip ? `chicote, alcance ${d.range}` : 'corpo a corpo') : d.kind === 'hitscan' ? 'instantâneo' : d.kind === 'beam' ? 'feixe' : 'projétil');
-const weaponRow = (w) => {
-  const m = MAGIC[w.id];
-  const imgs = (prefix) => ['', '-mk2', '-mk3'].map((s) => `<img src="${png(`${prefix}-${w.id}${s}`)}" title="Mk ${['I', 'II', 'III'][s ? +s.slice(3) - 1 : 0]}">`).join('');
-  const stats = (d) => `dano ${d.damage}${d.pellets ? `×${d.pellets}` : ''} · a cada ${d.cooldown} ms · ${shot(d)}`;
-  return `<tr><td class="key">${w.slot}</td>${ACT2_ONLY.includes(w.id) ? '<td><small>só no ato 2</small></td>' : `<td><b>${esc(w.name)}</b><small>${stats(w)}</small></td>`}<td class="imgs">${ACT2_ONLY.includes(w.id) ? '—' : imgs('weapon')}</td>
-  ${ACT1_ONLY.includes(w.id) ? '<td><small>só no ato 1</small></td><td class="imgs">—</td></tr>' : `<td><b>${esc(m.name)}</b><small>${stats(m)}</small></td><td class="imgs">${imgs('magic')}</td></tr>`}`;
+// Armas de cada grupo, na ordem das teclas: nome, o que faz e os três níveis
+const bySlot = (ids) => ids.map((id) => WEAPONS[id]).sort((a, b) => (a.slot || 10) - (b.slot || 10));
+const table = (ids, prefix, about) =>
+  `<table>${bySlot(ids)
+    .map((w) => {
+      const imgs = ['', '-mk2', '-mk3'].map((mk, i) => `<img src="${png(`${prefix}-${w.id}${mk}`)}" title="Mk ${['I', 'II', 'III'][i]}">`).join('');
+      return `<tr><td class="key">${w.slot}</td><td><b>${esc(w.name)}</b><small>${esc(about(w))}</small></td><td class="imgs">${imgs}</td></tr>`;
+    })
+    .join('')}</table>`;
+const SHOT = { hitscan: 'instantâneo', beam: 'feixe', projectile: 'projétil' };
+const aboutGun = (w) => `dano ${w.damage}${w.pellets ? `×${w.pellets}` : ''} · a cada ${w.cooldown} ms · ${SHOT[w.kind]}`;
+const aboutBlade = ({ id }) => {
+  const { cuts, hint } = BLADES[id];
+  return `${hint} · dano ${cuts.map((c) => c.damage).join(', ')} · alcance ${Math.max(...cuts.map((c) => c.reach))}`;
 };
+const aboutArm = ({ id }) => `${ARM_HINTS[id]}${id === 'stolen' ? ` (${Object.values(STOLEN).map((p) => p.name).join(', ')})` : ''}`;
 
 const html = `<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Super Fulanov — catálogo de inimigos e armas</title>
 <style>
@@ -76,8 +85,12 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #2a2430;
 <h1>Super Fulanov — catálogo</h1><p>Gerado por <code>pnpm gen:catalog</code> a partir dos sprites e dos números do jogo. Os inimigos andam pelos quadros da animação.</p>
 <h2>Inimigos — Ato 1</h2><div class="grid">${kinds.filter((k) => !ACT2.has(k)).map(enemyCard).join('')}</div>
 <h2>Inimigos — Ato 2 (Cidade afogada)</h2><div class="grid">${kinds.filter((k) => ACT2.has(k)).map(enemyCard).join('')}</div>
-<h2>Armas (Ato 1 e PvP) e magias (Ato 2)</h2><p>Mk I, Mk II e Mk III da esquerda para a direita (o Mk II dá +25% de dano, o Mk III +50%).</p>
-<table><tr><th>Tecla</th><th>Arma</th><th></th><th>Magia</th><th></th></tr>${SLOTS.map(weaponRow).join('')}</table>
+<h2>Armas de fogo — Ato 1, treino e PvP</h2><p>Mk I, Mk II e Mk III da esquerda para a direita (o Mk II dá +25% de dano, o Mk III +50%). O número é a tecla.</p>
+${table(GUN_IDS, 'weapon', aboutGun)}
+<h2>Lâminas — Ato 2, mão direita (botão esquerdo)</h2><p>O dano é o de cada golpe da sequência. Com a fúria cheia, segurar o botão solta o golpe especial.</p>
+${table(BLADE_IDS, 'blade', aboutBlade)}
+<h2>O braço — Ato 2, mão esquerda (botão direito)</h2><p>Um toque na hora do golpe apara; segurando, o braço age. Cada nível alcança mais longe.</p>
+${table(ARM_IDS, 'arm', aboutArm)}
 <script>
 // Anima as folhas dos inimigos: passa por todos os quadros, 7 por segundo
 const cards=[...document.querySelectorAll('.sprite')].map(el=>({el,n:+el.dataset.n,cols:+el.dataset.cols,w:parseFloat(el.style.width),h:parseFloat(el.style.height)}));
@@ -86,4 +99,4 @@ let f=0;setInterval(()=>{f++;for(const {el,n,cols,w,h} of cards){const i=f%n;el.
 
 mkdirSync(new URL('docs/', root), { recursive: true });
 writeFileSync(new URL('docs/catalogo.html', root), html);
-console.log(`catálogo: ${kinds.length} inimigos, ${SLOTS.length} armas → docs/catalogo.html`);
+console.log(`catálogo: ${kinds.length} inimigos, ${Object.keys(WEAPONS).length} armas → docs/catalogo.html`);

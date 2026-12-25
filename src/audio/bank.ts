@@ -8,9 +8,10 @@ import { BEDS, EMITTERS, OMENS } from './sounds/ambience';
 import { BEASTS, stomp } from './sounds/beasts';
 import { blast, buildUp, collapse, discharge, quake, slam, type BlastKind } from './sounds/blasts';
 import * as body from './sounds/body';
+import * as breakage from './sounds/breakage';
+import * as duel from './sounds/duel';
 import * as guns from './sounds/guns';
 import * as hits from './sounds/hits';
-import * as magic from './sounds/magic';
 import * as passage from './sounds/passage';
 import * as world from './sounds/world';
 
@@ -33,7 +34,7 @@ export interface Sound {
 }
 /** Até onde se ouve cada família; as outras, 700 px */
 const REACH: Record<string, number> = {
-  gun: 1000, magic: 1000, arc: 800, eel: 800, fly: 480, bounce: 480, case: 280, collapse: 1500, quake: 2200, slam: 1200, discharge: 900,
+  gun: 1000, arc: 800, parry: 1100, execute: 1100, fury: 1100, fly: 480, bounce: 480, case: 280, collapse: 1500, quake: 2200, slam: 1200, discharge: 900,
   shatter: 800, step: 420, jump: 420, airjump: 460, land: 460, landhard: 620, item: 520, gate: 1300, sluice: 1800, save: 900, omen: 1100, vent: 420,
 };
 
@@ -62,27 +63,44 @@ levels('arc.loop', -25.5, 1, guns.arcLoop, LOOP);
 levels('arc.start', -19, 2, guns.arcStart);
 add('arc.end', -25, 2, guns.arcEnd, { echo: 0.4 });
 
-// ---------- magias
-levels('magic.saw', -21.5, 4, magic.whip, { echo: 0.36 });
-levels('magic.shotgun', -17, 3, magic.iceFan, { echo: 0.4 });
-levels('magic.dshotgun', -14, 2, magic.hail, { echo: 0.45 });
-levels('magic.mg', -23, 6, magic.needles, { echo: 0.2 });
-levels('magic.grenade', -19, 3, magic.abyssBubble, { echo: 0.3 });
-levels('magic.rocket', -16, 2, magic.inkJet, { echo: 0.36 });
-levels('magic.rail', -15, 2, magic.harpoon, { echo: 0.45 });
-levels('magic.plasma', -21, 5, magic.orb, { echo: 0.28 });
-levels('magic.disintegrator', -10.5, 1, magic.vortex, { echo: 0.5 });
-levels('eel.loop', -26.5, 1, magic.eelLoop, LOOP);
-levels('eel.start', -20, 2, magic.eelStart);
-add('eel.end', -26, 2, magic.eelEnd, { echo: 0.4 });
+// ---------- lâminas (Ato 2)
+add('blade.light', -26, 6, duel.light, { sway: 0.07, echo: 0.14 });
+add('blade.mid', -22.5, 5, duel.mid, { sway: 0.05, echo: 0.2 });
+add('blade.heavy', -19.5, 4, duel.heavy, { sway: 0.05, echo: 0.26 });
+add('blade.ember', -27, 4, duel.ember, { sway: 0.08, echo: 0.2 });
+add('blade.bite', -21.5, 6, duel.bite, { sway: 0.07, echo: 0.14 });
+add('blade.crush', -18, 4, duel.crush, { sway: 0.05, echo: 0.26 });
+add('blade.cleave', -16, 3, duel.cleave, { sway: 0.04, echo: 0.3 });
+add('blade.charge', -27, 2, duel.charge, { sway: 0.02 });
+add('blade.ready', -23, 2, duel.ready, { sway: 0.01, echo: 0.45 });
+add('blade.plunge', -22, 3, duel.plunge);
+add('blade.pass', -19, 3, duel.pass, { echo: 0.32 });
+add('blade.throw', -20.5, 3, duel.hurl, { echo: 0.3 });
+add('blade.catch', -25, 3, duel.grip);
+add('blade.stick', -20, 3, duel.stick, { echo: 0.36 });
+add('blade.chain', -22, 3, duel.chain);
+add('parry', -14, 3, duel.parry, { sway: 0.02, echo: 0.55 });
+add('execute.start', -18, 2, duel.doom, { sway: 0.02, echo: 0.4 });
+add('execute.end', -12.5, 2, duel.reap, { sway: 0.02, echo: 0.5 });
+add('fury.full', -18, 1, duel.brim, { sway: 0, echo: 0.36 });
+add('fury.loose', -11.5, 2, duel.rage, { sway: 0.02, echo: 0.5 });
+
+// ---------- o braço da Abominação
+add('flesh.out', -23, 4, duel.reach, { sway: 0.06, echo: 0.16 });
+add('flesh.grab', -20.5, 4, duel.grab, { sway: 0.06, echo: 0.16 });
+add('flesh.zip', -22, 2, duel.zip);
+add('flesh.rip', -20, 5, duel.rip, { sway: 0.06, echo: 0.16 });
+add('flesh.whirl', -22, 3, duel.whirl, { sway: 0.07 });
+add('flesh.hurl', -19, 3, duel.sling, { echo: 0.3 });
+add('flesh.bite', -17, 3, duel.chomp, { sway: 0.05 });
+add('flesh.chew', -24, 5, duel.chew, { sway: 0.08, echo: 0.1 });
+add('flesh.spit', -15.5, 3, duel.spit, { echo: 0.36 });
+add('flesh.gnaw', -18, 3, duel.gnaw, { echo: 0.2 });
 
 // ---------- o que voa
 levels('fly.rocket', -27, 1, guns.rocketFlight, LOOP);
 add('fly.orb', -23, 1, guns.orbFlight, LOOP);
-add('fly.ink', -28, 1, magic.inkFlight, LOOP);
-add('fly.vortex', -23, 1, magic.vortexFlight, LOOP);
 add('bounce.steel', -28, 4, guns.grenadeBounce);
-add('bounce.bubble', -30, 3, (r) => hits.jelly(r));
 add('case.brass', -40, 5, guns.brassCase, { sway: 0.06, echo: 0.35 });
 add('case.shell', -38, 3, guns.hullCase, { sway: 0.06, echo: 0.3 });
 
@@ -116,6 +134,19 @@ add('hit.skull', -19, 4, hits.skull, { echo: 0.2 });
 add('gibs', -17.5, 4, hits.gibs, { echo: 0.2 });
 add('shatter', -21, 3, hits.shatter, { echo: 0.3 });
 add('spikes', -20, 3, hits.spikes);
+
+// ---------- objetos do cenário se quebrando (systems/Clutter.ts), pela matéria
+add('break.wood', -19.5, 5, breakage.wood, { sway: 0.05 });
+add('break.clay', -20.5, 4, breakage.clay, { sway: 0.06 });
+add('break.iron', -22, 3, breakage.iron, { sway: 0.04, echo: 0.35 });
+add('break.glass', -21, 2, breakage.glass, { sway: 0.05 });
+add('break.wax', -27, 3, breakage.wax, { sway: 0.05, echo: 0.15 });
+add('break.bone', -21, 4, breakage.bones, { sway: 0.05 });
+add('break.stone', -17, 3, breakage.rock, { sway: 0.04, echo: 0.36 });
+add('break.cloth', -23.5, 3, breakage.cloth, { sway: 0.05, echo: 0.12 });
+add('break.flesh', -20.5, 3, breakage.pod, { sway: 0.06, echo: 0.14 });
+add('break.plant', -24, 3, breakage.spores, { sway: 0.06, echo: 0.4 });
+add('break.strings', -21.5, 3, breakage.strings, { sway: 0.01, echo: 0.5 });
 add('ward', -26, 3, hits.ward, { echo: 0.6 });
 
 // ---------- o corpo do jogador (seco no Ato 1, molhado no 2)
@@ -138,7 +169,8 @@ add('heartbeat', -25, 1, () => body.heartbeat(), { sway: 0, echo: 0 });
 add('draw.light', -30, 3, (r) => guns.draw(r, 0.9), { echo: 0.12 });
 add('draw.heavy', -28, 3, (r) => guns.draw(r, 1.7), { echo: 0.12 });
 add('draw.energy', -29, 3, (r) => guns.drawEnergy(r, 1.2), { echo: 0.12 });
-add('draw.magic', -30, 4, magic.drawMagic, { echo: 0.12 });
+for (const [heft, hz] of [['light', 1560], ['mid', 960], ['heavy', 560]] as const) add(`draw.steel.${heft}`, -27, 3, (r) => duel.drawSteel(r, hz), { echo: 0.2 });
+add('draw.flesh', -27, 4, duel.morph, { echo: 0.12 });
 add('dry', -32, 2, guns.dryFire, { echo: 0.1 });
 
 // ---------- monstros
@@ -163,6 +195,8 @@ add('pad.dry', -20, 2, (r) => world.pad(r, false));
 add('pad.wet', -20, 2, (r) => world.pad(r, true));
 add('item.ammo', -23, 3, world.ammo);
 add('item.heal', -22, 2, world.heal);
+add('item.fury', -21, 2, duel.furyItem);
+add('item.meat', -22, 3, duel.meatItem);
 add('item.armor', -21, 2, world.plates);
 add('item.weapon', -16.5, 1, world.weapon, { sway: 0, echo: 0.45 });
 add('item.relic', -16, 1, world.relic, { sway: 0, echo: 0.5 });

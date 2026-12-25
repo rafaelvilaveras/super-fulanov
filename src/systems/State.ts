@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PLAYER } from '../config';
-import { actOf, CAMPAIGN, MAP_KEYS, START } from '../data/rooms';
-import { mkPowerup, weaponPhase, WEAPON_PHASE } from '../data/campaign';
+import { ACT2, actOf, CAMPAIGN, MAP_KEYS, START } from '../data/rooms';
+import { mkPowerup, WEAPON_PHASE } from '../data/campaign';
 import { MAX_WEAPON_LEVEL, type WeaponId } from '../data/weapons';
 import { POWERUPS } from '../data/powerups';
 import type { Arsenal } from '../combat/Arsenal';
@@ -27,8 +27,10 @@ export function initState(registry: Registry): RoomTarget {
   registry.set('levels', structuredClone(save?.levels ?? {}) as Record<string, LevelSave>);
   registry.set('ngPlus', save?.ngPlus ?? 0);
   // Save de um mapa que não existe mais (salas da campanha antiga): começa do início
-  const usable = save && (MAP_KEYS as readonly string[]).includes(save.room);
-  return usable ? { room: save.room, spawn: save.spawn } : START;
+  if (!save || !(MAP_KEYS as readonly string[]).includes(save.room)) return START;
+  // Gravado ao sair do Covil, antes da queda: o Ato 2 começa na praia
+  if (actOf(save.room) === 2 && !save.powerups.includes(ACT2_FLAG)) return { room: ACT2[0], spawn: 'start' };
+  return { room: save.room, spawn: save.spawn };
 }
 
 /** Saves antigos guardavam a vida em "corações" (5 + 1 por tanque); hoje é escala 100. */
@@ -126,11 +128,10 @@ export const addPowerup = (registry: Registry, id: string) =>
 /** Nível de upgrade da arma: +1 pelo Mk II achado, +1 pelos 100% da fase dela (até Mk III) */
 export function weaponLevel(registry: Registry, id: WeaponId) {
   const levels = (registry.get('levels') as Record<string, LevelSave> | undefined) ?? {};
-  const act = currentAct(registry);
   // Cheat UPGRADES: todas no Mk III (os dois atos)
   if (hasPowerup(registry, MAX_UPGRADES)) return MAX_WEAPON_LEVEL;
-  const found = hasPowerup(registry, mkPowerup(id, act)) ? 1 : 0;
-  const complete = levels[weaponPhase(id, act)]?.complete ? 1 : 0;
+  const found = hasPowerup(registry, mkPowerup(id)) ? 1 : 0;
+  const complete = levels[WEAPON_PHASE[id]]?.complete ? 1 : 0;
   return Math.min(MAX_WEAPON_LEVEL, found + complete);
 }
 
@@ -156,15 +157,14 @@ export const armorLevel = (registry: Registry) => {
 const ACT2_FLAG = 'act2';
 export const crossedToAct2 = (registry: Registry) => hasPowerup(registry, ACT2_FLAG);
 /**
- * Entrando numa sala: guarda o ato no registry. Na primeira entrada no Ato 2 o Fulanov perde as armas,
- * os upgrades de vida e a armadura (as habilidades, como o pulo duplo, ficam). Devolve true nessa primeira vez.
+ * Entrando numa sala: guarda o ato no registry. Na primeira entrada no Ato 2 o Fulanov perde os upgrades de vida e a
+ * armadura (as habilidades, como o pulo duplo, ficam; as armas de fogo só existem no Ato 1). Devolve true nessa primeira vez.
  */
 export function enterRoomAct(registry: Registry, room: string) {
   const act = actOf(room);
   registry.set('act', act);
   if (act !== 2 || hasPowerup(registry, ACT2_FLAG)) return false;
   addPowerup(registry, ACT2_FLAG);
-  registry.set('arsenal', {});
   // Vida volta a 100 (mais os tanques do Ato 2 já achados, no Novo Jogo+)
   const maxHp = hpOfAct(getPowerups(registry), 2);
   setMaxHp(registry, maxHp);
@@ -172,11 +172,11 @@ export function enterRoomAct(registry: Registry, room: string) {
   return true;
 }
 
-/** Marca do cheat UPGRADES nos power-ups: armas e magias no Mk III (vai no save; RESETUPGRADES tira) */
+/** Marca do cheat UPGRADES nos power-ups: todas as armas no Mk III (vai no save; RESETUPGRADES tira) */
 const MAX_UPGRADES = 'upgrades-max';
 
 /**
- * Dá todos os upgrades (cheat UPGRADES): pulo duplo e investida, Mk II/III de todas as armas e magias, os 10 tanques de vida,
+ * Dá todos os upgrades (cheat UPGRADES): pulo duplo e investida, Mk II/III de todas as armas, lâminas e braços, os 10 tanques de vida,
  * armaduras e patentes. A vida máxima fica a do ato atual com os tanques dele.
  */
 export function grantAllUpgrades(registry: Registry) {
@@ -193,7 +193,7 @@ export function grantAllUpgrades(registry: Registry) {
  * os itens voltam aos segredos (cheat RESETUPGRADES, para testar).
  */
 export function resetUpgrades(registry: Registry) {
-  const isUpgrade = (id: string) => id === MAX_UPGRADES || id.startsWith('mk-') || id.startsWith('mkm-') || id.startsWith('hpUp') || ARMOR_IDS.includes(id) || ABYSS_IDS.includes(id);
+  const isUpgrade = (id: string) => id === MAX_UPGRADES || id.startsWith('mk-') || id.startsWith('hpUp') || ARMOR_IDS.includes(id) || ABYSS_IDS.includes(id);
   registry.set('powerups', getPowerups(registry).filter((id) => !isUpgrade(id)));
   const levels = (registry.get('levels') as Record<string, LevelSave> | undefined) ?? {};
   for (const st of Object.values(levels)) st.complete = false;

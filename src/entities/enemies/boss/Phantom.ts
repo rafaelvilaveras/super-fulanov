@@ -2,6 +2,7 @@ import { GHOST_ALPHA, type Phantom as Stats } from '../../../data/bosses';
 import { fxOf } from '../../../systems/Fx';
 import { during, type Script } from '../../../systems/Script';
 import type { Missile } from '../../Missile';
+import { TELL_MS } from '../Enemy';
 import type { FormBoss } from '../FormBoss';
 import { Brain } from './Brain';
 
@@ -161,8 +162,14 @@ export class Phantom extends Brain<Move> {
       boss.face();
       boss.pose('gather');
       boss.cry('windup');
-      yield* during(240, (k) => void boss.setAlpha(GHOST_ALPHA * k));
-      yield n ? 160 : 300;
+      const ready = n ? 400 : 540;
+      let told = false;
+      yield* during(ready, (k) => {
+        boss.setAlpha(GHOST_ALPHA * Math.min(1, (k * ready) / 240));
+        if (told || (1 - k) * ready > TELL_MS) return;
+        told = true;
+        boss.tell(16, 56);
+      });
       boss.pose('dive');
       boss.cry('attack');
       boss.contactDamage = stats.dive.damage;

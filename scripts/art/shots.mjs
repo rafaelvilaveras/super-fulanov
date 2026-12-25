@@ -20,6 +20,8 @@ const MATS = {
   brasa: mat(0xffb03a, { glow: true }),
   luz: mat(0x5ae8ff, { glow: true }),
   pedra: mat(0x8d8272, { spec: 0.1, gloss: 6, gain: 1.15 }),
+  laje: mat(0x807871, { shadow: 0x241a34, cool: 0.4, spec: 0.12, gloss: 8 }),
+  racha: mat(0x595250, { shadow: 0x1a1228 }),
   coral: mat(0xd8644c, { spec: 0.4, gloss: 10, bias: 0.05 }),
 };
 const { cos, sin, abs, max, min, hypot, PI } = Math;
@@ -230,13 +232,26 @@ function acid(ang, f) {
 }
 
 /** Pedra que despenca do teto, girando */
-function boulder(turn) {
+function rock(turn) {
   return solid(26, turn * 30, MATS, (m) =>
     m.part('pedra', { k: 1.6, bump: [0.7, 0.42] }, (g) =>
       g
         .box([0.4, 0.4, 0], [5.4, 4.4, 4.2], 1.4, [14, 20, 24])
         .box([-2.6, -2.4, 0.6], [3.2, 3, 3.2], 1, [0, 30, -18])
         .box([3, 2.6, 0.4], [3, 2.8, 3], 0.9, [30, 0, 40]),
+    ),
+  );
+}
+
+/** A pedra que o Brutamontes arranca do chão e atira: a mesma que ele ergue (beasts.mjs) */
+function boulder(turn) {
+  const crack = (p) => (wobble(p[0] * 0.34 + p[2] * 0.2, p[1] * 0.34, 5) > 0.52 ? 'racha' : null);
+  return solid(40, turn * 30, MATS, (m) =>
+    m.part('laje', { k: 1.3, bump: [1, 0.24], paint: crack }, (g) =>
+      g
+        .ball([0, 0, 0], [12, 9.2, 9.6])
+        .box([-3.4, -1.1, 1.1], [7.6, 6.9, 6.4], 1.5, [14, 20, 12])
+        .box([5.6, 1.6, -1.1], [5.8, 5.4, 6.4], 1.3, [-10, 34, -16]),
     ),
   );
 }
@@ -370,7 +385,8 @@ export const SHOTS = Object.fromEntries([
   ['rocket', { turns: 'aim', frames: 4, fps: 16, draw: skullRocket }],
   ['plasma', { turns: 'aim', frames: 4, fps: 12, draw: wisp }],
   ['acid', { turns: 'aim', frames: 4, fps: 12, draw: acid }],
-  ['rock', { turns: 'spin', frames: 12, fps: 14, draw: (_, f) => boulder(f) }],
+  ['rock', { turns: 'spin', frames: 12, fps: 14, draw: (_, f) => rock(f) }],
+  ['boulder', { turns: 'spin', frames: 12, fps: 10, draw: (_, f) => boulder(f) }],
   ['shock', { turns: 'still', frames: 6, fps: 16, draw: shockwave }],
   ['crescent', { turns: 'aim', frames: 4, fps: 16, draw: crescent }],
   ['spine', { turns: 'aim', frames: 1, fps: 1, draw: spine }],

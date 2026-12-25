@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { sceneData, sceneTexture, loadScene, type SceneData } from '../art/scenes';
 import { weaponTexture } from '../art/sprites';
 import { GAME_HEIGHT as VH, GAME_WIDTH as VW, UI_HEIGHT, UI_WIDTH } from '../config';
-import { actOf, CAMPAIGN, mapLine, mapName } from '../data/rooms';
+import { ACTS, actOf, CAMPAIGN, mapLine, mapName } from '../data/rooms';
 import type { WeaponId } from '../data/weapons';
-import { duckMusic, play } from '../systems/Audio';
+import { duckMusic, play, readyMusic, startMusic, sting, stopMusic } from '../systems/Audio';
 import { Cataract } from '../systems/Cataract';
 import { CARD, CINEMA, type Card } from '../systems/Cinema';
 import type { LevelStats } from '../systems/Level';
@@ -47,11 +47,12 @@ const DRIFT = { far: 0.14, mid: 0.36 } as const;
 const TRIP_S = 22;
 
 /** Corrente das medalhas do ato */
-const CHAIN = { x: 34, step: 42, y: 25 } as const;
+const CHAIN = { x: 34, step: 36, y: 25 } as const;
 const LOCKED = 0x2e2a36;
 
 /** Luz de cada paisagem no contorno do herói */
 const RIM: Record<string, number> = {
+  campo: 0xffb070,
   cripta: 0xa8ccd4,
   masmorras: 0xe09a50,
   catedral: 0xff7a58,
@@ -59,6 +60,7 @@ const RIM: Record<string, number> = {
   fundicao: 0xffb850,
   claustro: 0xb0c4e4,
   covil: 0xff7a58,
+  ressaca: 0xd8c0a8,
   porto: 0xc0d4e8,
   canais: 0xb0e4d0,
   mercado: 0xf0a860,
@@ -73,7 +75,8 @@ const FALL_LINES = [
   'A Abominação tomba, e o chão do covil se abre.',
   'O Fulanov cai nas águas negras; a armadura se parte',
   'e as armas afundam no escuro.',
-  'Quando acorda, veste um velho traje de mergulho.',
+  'Quando acorda, veste um velho traje de mergulho,',
+  'e um pedaço do monstro o espera na areia.',
 ];
 /** Armas que afundam ao longe, e as de perto: [peça, x, y, px/s] */
 const LOST: WeaponId[] = ['rail', 'plasma', 'dshotgun', 'lightning', 'grenade', 'disintegrator', 'pistol'];
@@ -150,6 +153,7 @@ export class PassageScene extends Phaser.Scene {
     if (!done) this.scene.stop('Title');
     this.scene.stop('Game');
     yield 60;
+    readyMusic(to.room || 'epilogue');
     if (to.room) this.fetch(to.room);
     this.curtain.open(1);
     if (done) yield* this.results(done.room, done.stats, !to.room);
@@ -270,7 +274,8 @@ export class PassageScene extends Phaser.Scene {
     this.tweens.add({ targets: gloom, light: 0.85, duration: 900, ease: 'Sine.easeOut' });
     this.motes(act === 2);
     const put = <T extends Phaser.GameObjects.GameObject>(o: T) => (stage.add(o), o);
-    duckMusic(0.35, 1.6);
+    sting('clear');
+    stopMusic(1.6);
 
     // A medalha cai no lugar
     const medal = put(piece(this, CX, 43, `medalhao-${room}`));
@@ -350,7 +355,7 @@ export class PassageScene extends Phaser.Scene {
     this.tweens.add({ targets: gone, alpha: 0, duration: 220 });
     // A medalha segue para o lugar dela na corrente
     if (!last && actOf(this.trip.to.room) === act) {
-      const at = CHAIN.x + (CAMPAIGN.indexOf(room as never) % 7) * CHAIN.step;
+      const at = CHAIN.x + ACTS[act - 1].indexOf(room as never) * CHAIN.step;
       this.tweens.add({ targets: medal, x: at, y: CHAIN.y, scale: PX / 2, duration: 420, ease: 'Cubic.easeInOut' });
       yield 430;
     } else {
@@ -363,6 +368,7 @@ export class PassageScene extends Phaser.Scene {
   // ---------------------------------------------------------------- viagem
   private *travel(done: NonNullable<PassageData['done']>, room: string): Script {
     const { stage } = this;
+    startMusic(room);
     const water = actOf(room) === 2;
     const accent = water ? INK.tide : INK.gold;
     const chain = this.chain(room, done.room);
@@ -533,7 +539,7 @@ export class PassageScene extends Phaser.Scene {
   /** A corrente do ato: as fases alcançadas acesas, as outras apagadas; `from` = a que acabou agora */
   private chain(room: string, from?: string) {
     const act = actOf(room);
-    const phases = CAMPAIGN.slice((act - 1) * 7, act * 7);
+    const phases = ACTS[act - 1];
     const open = unlockedPhases(CAMPAIGN);
     const saved = (this.registry.get('levels') as Record<string, LevelSave> | undefined) ?? {};
     const at = (i: number) => CHAIN.x + i * CHAIN.step;
@@ -587,7 +593,7 @@ export class PassageScene extends Phaser.Scene {
     // O que ele perde: as armas do Ato 1 ao longe, em silhueta, e umas poucas de perto, junto com o elmo
     const far = LOST.map((id, i) => {
       const image = this.add
-        .image(0, 0, weaponTexture(id, 0, 1, ''))
+        .image(0, 0, weaponTexture(id, 0, ''))
         .setTint([0x1d4d58, 0x133a45][i % 2])
         .setTintMode(Phaser.TintModes.FILL);
       return { image, x: 40 + ((i * 197) % 560), y: -40 - i * 52, v: 30 + (i % 3) * 7, sway: between(0, 6) };
@@ -616,16 +622,17 @@ export class PassageScene extends Phaser.Scene {
     const cover = this.add.rectangle(0, 0, UI_WIDTH, UI_HEIGHT, 0x000000).setOrigin(0);
     stage.add(cover);
     this.tweens.add({ targets: cover, alpha: 0, duration: 700 });
+    startMusic(room, 'rest');
     duckMusic(0.25, 6);
     play('plunge');
     yield* this.rest(1500);
-    const shade = this.band(158, 30, 0.5);
-    const lines = FALL_LINES.map((line, i) => write(this, CX, 146 + i * 8.5, line, { align: 0.5 }).setAlpha(0));
+    const shade = this.band(156, 34, 0.5);
+    const lines = FALL_LINES.map((line, i) => write(this, CX, 139 + i * 8.5, line, { align: 0.5 }).setAlpha(0));
     stage.add([shade.setAlpha(0), ...lines]);
     this.tweens.add({ targets: shade, alpha: 1, duration: 500 });
     for (const line of lines) {
       this.tweens.add({ targets: line, alpha: 1, duration: 500 });
-      yield* this.rest(1250);
+      yield* this.rest(1100);
     }
     yield* this.rest(1500);
     this.asked = false;
@@ -685,6 +692,7 @@ export class PassageScene extends Phaser.Scene {
   /** O fim do jogo: a última paisagem, sem pressa, e de volta ao título */
   private *epilogue(done: NonNullable<PassageData['done']>): Script {
     const { stage } = this;
+    startMusic('epilogue');
     const world = this.add.container().setScale(PX);
     stage.add(world);
     const speed = { ground: 0 };

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { aimed, effectOf, showEffect, type Effect } from '../art/effects';
 import { HEAT, type Heat } from '../art/heat';
 import { INK, type Face } from '../ui/type';
-import { OVERLAY_DEPTH, SHOT_DEPTH } from './Lighting';
+import { GLOW_DEPTH, OVERLAY_DEPTH, SHOT_DEPTH } from './Lighting';
 import { PixelFx } from './PixelFx';
 
 const { FloatBetween: between, RND } = Phaser.Math;
@@ -12,8 +12,11 @@ const SMOKE_DEPTH = 10;
 /** Pedra lascada, da clara à escura */
 export const STONE = [0xa89c8a, 0x5a5046];
 const BRASS = [0xf4d078, 0x8c5c22];
+const GHOST = { color: 0x4a7c88, alpha: 0.42, ms: 190 };
 /** Baforadas que servem a cada cor de calor */
-const PUFF: Record<Heat, string> = { fire: 'fire', arc: 'arc', tide: 'tide', hex: 'hex', acid: 'acid', coral: 'fire', gold: 'fire', laser: 'fire', steel: 'smoke' };
+const PUFF: Record<Heat, string> = { fire: 'fire', arc: 'arc', tide: 'tide', hex: 'hex', acid: 'acid', coral: 'fire', gold: 'fire', laser: 'fire', blood: 'fire', steel: 'smoke', edge: 'smoke' };
+/** Estalo de um golpe na cor de outra, para as que não têm um próprio */
+const HIT: Partial<Record<Heat, Heat>> = { steel: 'fire', edge: 'fire', laser: 'fire', blood: 'coral' };
 
 export interface Play {
   /** Rumo (radianos), nos efeitos com um desenho por ângulo ou por lado */
@@ -101,6 +104,16 @@ export class Fx {
     });
   }
 
+  /** Vulto que fica para trás num arranque: as camadas do corpo como estão agora, em luz, sumindo */
+  ghost(layers: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[], color: number = GHOST.color) {
+    for (const { visible, x, y, texture, frame, originX, originY, flipX, rotation } of layers) {
+      if (!visible) continue;
+      const copy = this.scene.add.image(x, y, texture.key, frame.name).setOrigin(originX, originY).setFlipX(flipX).setRotation(rotation);
+      copy.setTint(color).setTintMode(Phaser.TintModes.FILL).setBlendMode(Phaser.BlendModes.ADD).setAlpha(GHOST.alpha).setDepth(GLOW_DEPTH);
+      this.scene.tweens.add({ targets: copy, alpha: 0, duration: GHOST.ms, onComplete: () => copy.destroy() });
+    }
+  }
+
   // ---------- peças ----------
   /** Baforada de fogo, energia, água, fumaça ou poeira: x (~124 px, só energia e água), g (~66), m (~36) ou p (~17) */
   puff(size: 'x' | 'g' | 'm' | 'p', matter: Heat | 'smoke' | 'dust', x: number, y: number, opts: Play = {}) {
@@ -138,35 +151,24 @@ export class Fx {
     }
   }
 
-  /** Desenho apontado que voa de um ponto a outro (magias instantâneas) */
-  fly(key: string, x1: number, y1: number, x2: number, y2: number, speed: number, onEnd: () => void, onStep?: (x: number, y: number) => void) {
-    const effect = effectOf(key);
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    const [aim, mirrored] = aimed(angle);
-    const image = this.spare.pop() ?? this.scene.add.image(0, 0, effect.sheet);
-    image.setDepth(SHOT_DEPTH).setAlpha(1).setTint(0xffffff).setFlipX(effect.turns === 'aim' && mirrored).setVisible(true);
-    const duration = (Math.hypot(x2 - x1, y2 - y1) / speed) * 1000;
-    const pose = (k: number) => {
-      const [x, y] = [x1 + (x2 - x1) * k, y1 + (y2 - y1) * k];
-      showEffect(image, effect, effect.turns === 'aim' ? aim : 0, Math.floor(((k * duration) / 1000) * effect.fps) % effect.frames);
-      image.setPosition(Math.round(x), Math.round(y));
-      onStep?.(x, y);
-    };
-    pose(0);
-    this.scene.tweens.addCounter({
-      from: 0, to: 1, duration,
-      onUpdate: (tw) => pose(tw.getValue() ?? 1),
-      onComplete: () => {
-        this.spare.push(image.setVisible(false));
-        onEnd();
-      },
+  /** Brilho de quatro pontas que abre e fecha num ponto que anda: um golpe está para sair */
+  glint(at: () => { x: number; y: number }, heat: Heat = 'steel', r = 9, life = 230) {
+    this.pixels.paint('glow', life, (pen, k) => {
+      const { x, y } = at();
+      const [cx, cy] = [Math.round(x), Math.round(y)];
+      const open = Math.sin(Math.PI * Math.sqrt(k));
+      const reach = r * open;
+      const fade = (d: number) => (1 - Math.abs(d - reach) / (reach + 1)) * (0.45 + 0.55 * open);
+      pen.line(cx - reach, cy, cx + reach, cy, fade, heat);
+      pen.line(cx, cy - reach, cx, cy + reach, fade, heat);
+      if (reach > 3) for (const s of [-1, 1]) pen.line(cx - reach * 0.3, cy - reach * 0.3 * s, cx + reach * 0.3, cy + reach * 0.3 * s, 0.5 * open, heat);
     });
   }
 
   // ---------- acontecimentos ----------
   /** Tiro batendo em algo duro; `dx, dy` = de onde ele veio (as fagulhas voltam) */
   spark(x: number, y: number, heat: Heat = 'fire', dx = 0, dy = 0) {
-    this.play(`hit-${heat === 'steel' ? 'fire' : heat}`, x, y, { depth: SHOT_DEPTH + 0.2 });
+    this.play(`hit-${HIT[heat] ?? heat}`, x, y, { depth: SHOT_DEPTH + 0.2 });
     const back = dx || dy ? Math.atan2(-dy, -dx) : -Math.PI / 2;
     this.sparks(x, y, heat, 4, { angle: back, spread: dx || dy ? 1.1 : Math.PI, speed: [60, 210], life: [120, 300] });
     if (heat === 'fire' || heat === 'arc' || heat === 'steel') {
@@ -284,6 +286,16 @@ export class Fx {
         pen.dot(x + s.at + Math.sin(t * 9 + s.sway) * (3 + t * 9), y - t * s.rise, (1 - t) * (0.75 + 0.25 * Math.sin(ms / 60 + s.sway)), heat);
       }
     });
+  }
+
+  /** Clarão na tela inteira; `force` = opacidade no começo (abaixo de 1, a cena continua aparecendo por trás) */
+  veil(color: number, force: number, ms: number) {
+    const { centerX, centerY, width, height } = this.scene.cameras.main.worldView;
+    const sheet = this.scene.add
+      .rectangle(centerX, centerY, width + 240, height + 240, color, force)
+      .setDepth(OVERLAY_DEPTH + 1)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: sheet, alpha: 0, duration: ms, ease: 'Quad.easeOut', onComplete: () => sheet.destroy() });
   }
 
   /** Texto curto subindo e sumindo (item pego, dano) */

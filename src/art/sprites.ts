@@ -1,5 +1,5 @@
 import type { MonsterKind } from '../data/monsters';
-import { weaponAct, weaponSkin, type WeaponId } from '../data/weapons';
+import { isArm, isGun, weaponSkin, type WeaponId } from '../data/weapons';
 
 /**
  * Tamanho de cada caractere da grade em pixels do jogo. Provisório (Etapa 14): a arte foi feita
@@ -15,14 +15,12 @@ export const FIGHTER_FRAME = { width: 72, height: 58, feetX: 36, feetY: 54 };
 /** Origem do sprite nos pés */
 export const FIGHTER_ORIGIN: [number, number] = [FIGHTER_FRAME.feetX / FIGHTER_FRAME.width, FIGHTER_FRAME.feetY / FIGHTER_FRAME.height];
 
-export const WEAPON_IDS: WeaponId[] = ['pistol', 'saw', 'mg', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'];
-
 /**
- * Desenho da arma sozinha (itens, HUD) e nome dela no atlas de armas em punho (art/rig.ts); níveis de upgrade têm
- * desenho próprio (weapon-<id>-mk2, -mk3). No Ato 2 da campanha, a magia que ocupa o lugar da arma (magic-<id>...).
+ * Desenho da arma sozinha (itens, HUD) e nome dela no atlas de armas em punho (art/rig.ts): weapon-<id> (marine-<id> com a
+ * skin do fuzileiro), blade-<id> e arm-<id>; cada nível de upgrade tem o seu (-mk2, -mk3).
  */
-export const weaponTexture = (id: WeaponId, level = 0, act = weaponAct(), skin: string = weaponSkin()) =>
-  `${act === 2 ? 'magic' : skin === 'marine' ? 'marine' : 'weapon'}-${id}${level ? `-mk${level + 1}` : ''}`;
+export const weaponTexture = (id: WeaponId, level = 0, skin: string = weaponSkin()) =>
+  `${isGun(id) ? skin || 'weapon' : isArm(id) ? 'arm' : 'blade'}-${id}${level ? `-mk${level + 1}` : ''}`;
 
 /** Cores dos jogadores: o sufixo entra na chave da textura (paletas em scripts/art/fighters.mjs). */
 export const SKINS = [
@@ -71,7 +69,7 @@ export const FIGHTER_KEYS = [...MODELS.flatMap((_, m) => SKINS.map((_s, s) => fi
  * os monstros, os espinhos e os itens. Nos modelos do PvP a forma é a mesma em todas as cores: só a primeira traz as
  * normais. Ver LIT em scripts/gen-sprites.mjs.
  */
-const LIT = /^(soldado(-a\d)?|fulanov(-b\d)?|cacador|templario|bastiao|arms-[\w-]+|guns-(weapon|magic|marine)|monster-\w+|spikes|items)$/;
+const LIT = /^(soldado(-a\d)?|fulanov(-b\d)?|cacador|templario|bastiao|arms-[\w-]+|guns-(weapon|marine)|blades|cursed|monster-\w+|spikes|items)$/;
 export const hasNormals = (key: string) => LIT.test(key);
 const TEAM_SHEET = new RegExp(`^(${MODELS.map((m) => m.id).join('|')})(${SKINS.flatMap((s) => s.suffix || []).join('|')})$`);
 /** Textura com as normais de uma folha (pode não existir) */
@@ -86,7 +84,7 @@ export const MONSTER_FRAMES: Record<MonsterKind, MonsterFrame> = {
   ghoul: [68, 56, 53],
   spitter: [60, 52, 48],
   carcass: [68, 64, 46],
-  brute: [120, 76, 71],
+  brute: [120, 108, 103],
   abomination: [172, 172, 164],
   gunner: [88, 50, 47],
   sentry: [96, 50, 47],

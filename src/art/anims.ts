@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { MonsterKind } from '../data/monsters';
-import { inAct } from '../data/weapons';
+import { GUN_IDS, WEAPON_IDS } from '../data/weapons';
 import { TILE, tileFrame } from '../data/tiles';
 import { bodySound } from '../systems/BodySounds';
 import { createEffectFrames, loadEffects } from './effects';
@@ -8,13 +8,16 @@ import { createItemAnims, loadItems } from './items';
 import { createRigFrames, loadRig } from './rig';
 import { FALL, FALL_KINDS, LAVA, SPLASH } from './scenes';
 import {
-  BOSS_FORM_FRAMES, EEL_BODY, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, MONSTER_FRAMES, monsterTexture, suitTexture, WEAPON_IDS, weaponTexture, type BossForm,
+  BOSS_FORM_FRAMES, EEL_BODY, FIGHTER_FRAME, FIGHTER_KEYS, hasNormals, MONSTER_FRAMES, monsterTexture, suitTexture, weaponTexture, type BossForm,
 } from './sprites';
 
 // Folhas PNG geradas por scripts/gen-sprites.mjs, uma por modelo × cor (braços e armas em punho: art/rig.ts).
 // Quadros dos personagens (ordem em scripts/art/skeleton.mjs):
 // 0-1 parado · 2-9 correndo · 10 impulso · 11 subida · 12 ápice · 13-14 queda · 15 pouso
 // 16 agachado · 17 dano · 18 morto
+// Só o mergulhador e o Bastião, para as lâminas do Ato 2 (DUEL_POSE):
+// 19 arma o golpe · 20 corte · 21 corte fundo · 22 no alto · 23 guarda · 24 puxa · 25 crava · 26 giro
+export const DUEL_POSE = { raise: 19, cut: 20, cleave: 21, high: 22, guard: 23, pull: 24, plunge: 25, spin: 26 } as const;
 
 /** Enfileira no loader as folhas dos personagens, braços, armas e monstros. Chamar no preload. */
 export function loadSprites(scene: Phaser.Scene) {
@@ -27,12 +30,11 @@ export function loadSprites(scene: Phaser.Scene) {
   loadEffects(scene);
   // Itens de armadura (Ato 1 e Ato 2)
   for (const act of [1, 2]) for (const level of [1, 2, 3]) scene.load.image(suitTexture(level, act), `assets/sprites/${suitTexture(level, act)}.png`);
-  for (const id of WEAPON_IDS)
-    for (const act of [1, 2].filter((a) => inAct(id, a)))
-      for (const level of [0, 1, 2]) scene.load.image(weaponTexture(id, level, act, ''), `assets/sprites/${weaponTexture(id, level, act, '')}.png`);
-  // Skins do cheat MARINE
-  for (const id of WEAPON_IDS.filter((w) => inAct(w, 1)))
-    for (const level of [0, 1, 2]) scene.load.image(weaponTexture(id, level, 1, 'marine'), `assets/sprites/${weaponTexture(id, level, 1, 'marine')}.png`);
+  // As armas sozinhas (itens e HUD) e as skins do cheat MARINE
+  for (const level of [0, 1, 2]) {
+    const icons = [...WEAPON_IDS.map((id) => weaponTexture(id, level, '')), ...GUN_IDS.map((id) => weaponTexture(id, level, 'marine'))];
+    for (const key of icons) scene.load.image(key, `assets/sprites/${key}.png`);
+  }
   for (const [kind, [w, h]] of Object.entries(MONSTER_FRAMES)) sheet(monsterTexture(kind as MonsterKind), w, h);
   for (const [key, [w, h]] of Object.entries(BOSS_FORM_FRAMES)) sheet(`monster-${key}`, w, h);
   sheet('monster-eelbody', EEL_BODY.width, EEL_BODY.height);
@@ -107,20 +109,30 @@ export function createAnims(scene: Phaser.Scene) {
   // O ritmo dos passos acompanha a velocidade de cada um (data/monsters.ts)
   M('larva', 'crawl', seq(0, 5), 9);
   M('larva', 'lunge', [6], 1, 0);
+  M('larva', 'coil', [7], 1, 0);
   M('ghoul', 'idle', seq(0, 3), 6);
   M('ghoul', 'run', seq(4, 11), 19);
   M('ghoul', 'leap', [12], 1, 0);
-  M('ghoul', 'claw', [13, 14], 6);
+  M('ghoul', 'rear', [13], 1, 0);
+  M('ghoul', 'claw', [14], 1, 0);
+  M('ghoul', 'crouch', [15], 1, 0);
   M('spitter', 'walk', seq(0, 5), 7);
   M('spitter', 'swell', [6], 1, 0);
   M('spitter', 'spit', [7], 1, 0);
   M('spitter', 'idle', seq(8, 11), 4);
+  M('spitter', 'leap', [12], 1, 0);
   M('carcass', 'fly', seq(0, 7), 12);
   M('carcass', 'dive', [8], 1, 0);
   M('brute', 'walk', seq(0, 5), 7.5);
   M('brute', 'windup', [6], 1, 0);
   M('brute', 'charge', seq(7, 9), 10);
   M('brute', 'stun', [10], 1, 0);
+  M('brute', 'leap', [11], 1, 0);
+  M('brute', 'skid', [12], 1, 0);
+  M('brute', 'rear', [13], 1, 0); // os dois punhos no alto, antes de esmurrar o chão
+  M('brute', 'slam', [14], 1, 0);
+  M('brute', 'lift', [15], 1, 0);
+  M('brute', 'throw', [16], 1, 0);
   M('abomination', 'idle', seq(0, 5), 7);
   M('abomination', 'walk', seq(6, 13), 10.6);
   M('abomination', 'sleep', seq(14, 17), 3);
@@ -137,11 +149,15 @@ export function createAnims(scene: Phaser.Scene) {
     M(kind, 'aim', [6], 1, 0);
     M(kind, 'fire', [7, 6], 14, 0); // coice e volta à mira, a cada tiro
     M(kind, 'idle', [8, 9], 2);
+    M(kind, 'leap', [10], 1, 0);
   }
   M('fallen', 'walk', seq(0, 5), 14);
   M('fallen', 'guard', [6], 1, 0);
   M('fallen', 'windup', [7], 1, 0);
   M('fallen', 'slash', [8], 1, 0);
+  M('fallen', 'back', [9], 1, 0);
+  M('fallen', 'spent', [10], 1, 0);
+  M('fallen', 'leap', [11], 1, 0);
   M('wraith', 'float', seq(0, 5), 7);
   M('wraith', 'cast', [6, 7], 5);
   // Ato 2
@@ -149,6 +165,8 @@ export function createAnims(scene: Phaser.Scene) {
   M('drowned', 'idle', seq(8, 11), 3);
   M('drowned', 'windup', [12], 1, 0);
   M('drowned', 'grab', [13, 14], 9, 0);
+  M('drowned', 'leap', [15], 1, 0);
+  M('drowned', 'daze', [16], 1, 0);
   M('crab', 'walk', seq(0, 7), 26);
   M('crab', 'shut', seq(8, 11), 4);
   M('crab', 'open', [12, 13], 9, 0);
@@ -171,6 +189,8 @@ export function createAnims(scene: Phaser.Scene) {
   M('angler', 'idle', seq(8, 13), 5);
   M('angler', 'open', [14, 15], 6, 0);
   M('angler', 'bite', [16, 17], 9, 0);
+  M('angler', 'leap', [18], 1, 0);
+  M('angler', 'daze', [19], 1, 0);
   M('tidemother', 'idle', seq(0, 5), 7);
   M('tidemother', 'walk', seq(6, 13), 9);
   M('tidemother', 'sleep', seq(14, 17), 3);
@@ -224,8 +244,14 @@ export class FighterAnimator {
 
   constructor(private sprite: Phaser.GameObjects.Sprite) {}
 
-  update(s: FighterAnimState, delta: number) {
+  /** `pose`: quadro de um golpe, que passa por cima do resto (DUEL_POSE) */
+  update(s: FighterAnimState, delta: number, pose: number | null = null) {
     const { sprite } = this;
+    if (pose !== null) {
+      sprite.anims.stop();
+      sprite.setFrame(pose);
+      return;
+    }
     const name = fighterAnim(s);
     if (name !== 'run') {
       sprite.play(`${sprite.texture.key}-${name}`, true);

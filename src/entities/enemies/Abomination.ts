@@ -4,7 +4,7 @@ import { play } from '../../systems/Audio';
 import { fxOf, STONE } from '../../systems/Fx';
 import { FRAME, type Script } from '../../systems/Script';
 import { Brain } from './boss/Brain';
-import type { EnemyContext } from './Enemy';
+import { TELL_MS, type EnemyContext } from './Enemy';
 import { FormBoss } from './FormBoss';
 
 const { Clamp: clamp, Between: int } = Phaser.Math;
@@ -140,7 +140,9 @@ class Flesh extends Brain<Move> {
       boss.setTint(0xff5050);
       boss.pose('brace');
       boss.cry('windup');
-      yield 700 * this.haste;
+      yield 700 * this.haste - TELL_MS;
+      boss.tell(44, 54);
+      yield TELL_MS;
       boss.setTint(this.tint);
       boss.pose('charge');
       boss.cry('attack');

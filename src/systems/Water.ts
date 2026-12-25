@@ -109,8 +109,8 @@ export class Water {
     this.scene.cameras.main.shake(SLUICE_MS, 0.002);
   }
 
-  /** O jogador está com o corpo na água (física de nado) */
-  private any(x: number, y: number) {
+  /** Este ponto está dentro d'água */
+  any(x: number, y: number) {
     return this.bodies.some((b) => wet(b, x, y));
   }
 

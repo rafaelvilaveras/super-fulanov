@@ -1,4 +1,4 @@
-// Fase 14 — Fenda Abissal. Sem magia nova: a descida até a Mãe das Marés e a volta para a luz.
+// Fenda Abissal. Sem arma nova: a descida até a Mãe das Marés e a volta para a luz.
 // O terraço do palácio acaba num abismo que engole o mar. Cai-se na água lá embaixo e mergulha-se até o fundo da fenda, onde
 // começa o jardim abissal; dele se sobe por um poço para uma bolsa de ar com o altar. Depois dela, a gruta das colunas, onde
 // a Mãe dorme: o portão de trás fecha, e o da frente só abre com a morte dela. Um sifão e uma corrente levam de volta à
@@ -18,7 +18,7 @@ export default function fenda() {
   m.solid(32, 19, 4, 2).solid(18, 27, 5, 1).solid(30, 31, 6, 2).solid(18, 36, 6, 2).solid(28, 40, 3, 1);
   m.enemy('banshee', 27, 15, { air: true }).enemy('barnacle', 34, 18);
   m.enemy('jelly', 27, 27, { air: true }).enemy('eel', 34, 30).enemy('jelly', 25, 34, { air: true }).enemy('angler', 27, 44);
-  m.item('a-rocket', 20, 26).item('health25', 32, 30);
+  m.item('fury', 20, 26).item('health25', 32, 30);
   m.vent(20, 35).vent(33, 44);
   // Atrás da rocha, à esquerda: o que o palácio perdeu no abismo
   m.fakewall(17, 34, 1, 2).carve(9, 32, 8, 4).secret(9, 32, 8, 4).item('health50', 11, 35);
@@ -27,13 +27,13 @@ export default function fenda() {
   m.carve(36, 38, 8, 7).carve(44, 40, 9, 5).carve(39, 36, 4, 2);
   m.solid(38, 44, 3, 1);
   m.enemy('crab', 42, 44).enemy('drowned', 46, 44);
-  m.item('a-plasma', 39, 43);
+  m.item('meat', 39, 43);
   m.vent(49, 44);
 
   // ---------- bolsa de ar com o altar (piso na linha 37) e o poço que sobe até ela ----------
   m.carve(46, 30, 15, 7).carve(49, 28, 9, 2).carve(48, 37, 4, 3);
   m.water(46, 37, 15, 11);
-  m.item('a-dshotgun', 53, 36).item('a-rail', 54, 36).item('a-grenade', 55, 36).item('health50', 59, 36);
+  m.item('fury', 53, 36).item('meat', 55, 36).item('health50', 59, 36);
   m.checkpoint(57, 36);
 
   // ---------- gruta das colunas (37 x 19, piso na linha 39), com um espelho d'água de meio tile no piso ----------

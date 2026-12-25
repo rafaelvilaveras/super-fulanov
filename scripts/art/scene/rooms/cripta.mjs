@@ -267,6 +267,13 @@ const lights = [
   [4696, 736, 130, 'ember', 0.9], // o fogo das Masmorras, lá embaixo
 ];
 
+/** Velas que se quebram levam a luz delas: objeto → posições em `lights` */
+const lit = torches.length + altars.length;
+const lamps = new Map([
+  ...nicheCandles.map((_, i) => [back[lit + i], [lit + i]]),
+  ...candleSpots.map(([x, y], i) => [front.find(([name, , fx, fy]) => name === 'candles' && fx === x && fy === y), [lit + nicheCandles.length + chandeliers.length + i]]),
+]);
+
 /** Fachos de luar: [x, y, largura, altura, inclinação, força] */
 const shafts = [
   [300, 20, 128, 588, 40, 0.34], [1000, 300, 90, 308, 120, 0.3], [1206, 300, 90, 308, 120, 0.3], [1716, 420, 60, 124, 46, 0.3],
@@ -296,5 +303,8 @@ export default {
   tombs: [[14, 18, 3], [26, 18, 3], [41, 18, 3]],
   far: () => moonlitNave(1680, 496, look.far),
   mid: () => ruinedArcade(2720, 640, look.mid),
+  /** Os objetos frágeis quebram no jogo (loose.mjs) */
+  loose: true,
+  lamps,
   wall, hung, back, front, torches, lights, shafts, silhouettes,
 };

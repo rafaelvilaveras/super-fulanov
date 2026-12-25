@@ -1,14 +1,14 @@
 import Phaser from 'phaser';
 import { UI_WIDTH } from '../config';
-import { actOf, CAMPAIGN, mapLine, mapName } from '../data/rooms';
+import { ACTS, actOf, CAMPAIGN, mapLine, mapName } from '../data/rooms';
 import { play } from '../systems/Audio';
 import { loadSave, unlockedPhases } from '../systems/Save';
 import { accentOf, dim, heading, panel, type Screen } from './panel';
 import { INK, PIECES, piece, PX, write } from './type';
 
-/** Onde ficam as medalhas: 7 por ato, presas numa corrente */
-const CHAIN = { x: 34, step: 42, rows: [47, 84] } as const;
-const ACTS = ['ATO I · A FORTALEZA', 'ATO II · CIDADE AFOGADA'];
+/** Onde ficam as medalhas: as de cada ato presas numa corrente */
+const CHAIN = { x: 34, step: 36, rows: [47, 84] } as const;
+const TITLES = ['ATO I · A FORTALEZA', 'ATO II · CIDADE AFOGADA'];
 const LOCKED = 0x2e2a36;
 const DETAIL = { x: 16, y: 102, w: UI_WIDTH - 32, h: 58 } as const;
 
@@ -48,7 +48,7 @@ export class PhaseMap implements Screen {
       const [x, y] = this.at(i);
       const act = actOf(room);
       const lit = this.open.has(room);
-      if (i % 7 === 0) this.root.add(write(scene, x - 12, y - 18.5, ACTS[act - 1], { color: lit ? accentOf(act) : INK.iron }));
+      if (ACTS[act - 1][0] === room) this.root.add(write(scene, x - 12, y - 18.5, TITLES[act - 1], { color: lit ? accentOf(act) : INK.iron }));
       else this.root.add(piece(scene, x - CHAIN.step / 2, y, `elos-${act}`).setTint(lit ? 0xffffff : LOCKED));
     });
     CAMPAIGN.forEach((room, i) => {
@@ -86,10 +86,14 @@ export class PhaseMap implements Screen {
     this.root.destroy();
   }
 
-  private at = (i: number): [number, number] => [CHAIN.x + (i % 7) * CHAIN.step, CHAIN.rows[Math.floor(i / 7)]];
+  private at = (i: number): [number, number] => {
+    const act = actOf(CAMPAIGN[i]) - 1;
+    return [CHAIN.x + ACTS[act].indexOf(CAMPAIGN[i]) * CHAIN.step, CHAIN.rows[act]];
+  };
 
   private onKey = (e: KeyboardEvent) => {
-    const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -7, KeyW: -7, ArrowDown: 7, KeyS: 7 }[e.code];
+    const row = ACTS[0].length;
+    const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -row, KeyW: -row, ArrowDown: row, KeyS: row }[e.code];
     if (step) this.select(Phaser.Math.Wrap(this.index + step, 0, CAMPAIGN.length));
     else if (e.repeat) return;
     else if (['Enter', 'Space', 'KeyZ'].includes(e.code)) this.confirm();

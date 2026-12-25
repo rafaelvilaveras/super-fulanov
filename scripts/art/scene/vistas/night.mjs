@@ -3,7 +3,7 @@ import { distant, paint } from '../distance.mjs';
 import { clamp, fbm, hash, smooth } from '../noise.mjs';
 
 /** Abadia ao longe: brilho no ponto (dx, dy) a partir do pé do meio dela, ou -1 fora */
-function abbey(dx, dy) {
+export function abbey(dx, dy) {
   const up = -dy;
   if (up < 0) return -1;
   /** Torre com agulha: centro, meia largura, altura do corpo e da ponta */
@@ -72,7 +72,7 @@ export function moonlitSky(w, h, colors, { moon: [mx, my, mr], horizon = 318 }) 
 }
 
 /** Mancha de galhos: máscara de 0 a 1 (claro = lado da lua) com uma árvore por item de `trees` = [x, y do pé, altura] */
-function branches(w, h, trees) {
+export function branches(w, h, trees) {
   const mask = new Float32Array(w * h);
   const limb = (x0, y0, a, long, r, id) => {
     let [x, y, turn] = [x0, y0, a];
