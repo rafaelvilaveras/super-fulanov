@@ -10,6 +10,7 @@
     "gen:assets": "node scripts/gen-placeholder-assets.mjs",
     "gen:sprites": "node scripts/gen-sprites.mjs",
     "gen:scenes": "node scripts/gen-scenes.mjs",
+    "gen:music": "node scripts/gen-music.mjs",
     "check:maps": "node scripts/check-maps.mjs",
     "check:sounds": "node scripts/check-sounds.mjs",
     "map:ascii": "node scripts/map-ascii.mjs",
@@ -21,6 +22,7 @@
     "phaser": "^4.2.1"
   },
   "devDependencies": {
+    "opusscript": "0.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   }
