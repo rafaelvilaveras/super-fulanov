@@ -8,17 +8,14 @@ import type { Level } from '../../systems/Level';
 import { Nav, type Build } from '../../systems/Nav';
 import type { Area } from '../../systems/Rooms';
 import type { Sanctuary } from '../../systems/Sanctuary';
+import { rules } from '../../systems/Settings';
 import type { Player } from '../Player';
 import type { Enemy } from './Enemy';
 import { Habits } from './Habits';
 import type { Hunter } from './Hunter';
 
-/** Quantos atacam ao mesmo tempo, de longe (`shot`), de perto (`strike`) e ao todo: os outros encostam e esperam a vez */
-const TURNS = { shot: 2, strike: 2 };
-const MOST = 3;
-/** Entre o começo de um ataque e o de outro monstro passa ao menos isto (ms): vêm em sequência, não num bolo só */
-const BEAT_MS = { shot: 900, strike: 450 };
-export type Turn = keyof typeof TURNS;
+/** A vez de atacar, de longe ou de perto: quantos de uma vez e com que intervalo, a dificuldade diz (data/difficulty.ts) */
+export type Turn = 'shot' | 'strike';
 /** Ninguém segura a vez por mais que isto (ms) */
 const TURN_MS = 5000;
 /** Quem está perto de um monstro que viu o jogador fica sabendo (px) */
@@ -122,12 +119,13 @@ export class Pack {
   // ---------- a vez de atacar ----------
   /** `heavy`: golpe que não se mistura com tiros (a investida do Brutamontes): um espera o outro */
   claim(turn: Turn, who: Enemy, heavy = false) {
+    const { turns, beat } = rules();
     const held = this.turns[turn];
     const now = this.scene.time.now;
     for (const list of Object.values(this.turns)) for (const [e, until] of list) if (!e.alive || now > until) list.delete(e);
     if (this.heavy && !this.turns.strike.has(this.heavy)) this.heavy = null;
     const busy = this.turns.shot.size + this.turns.strike.size;
-    if (!held.has(who) && (held.size >= TURNS[turn] || busy >= MOST || now - this.began[turn] < BEAT_MS[turn])) return false;
+    if (!held.has(who) && (held.size >= turns[turn] || busy >= turns.all || now - this.began[turn] < beat[turn])) return false;
     if (heavy ? this.turns.shot.size : turn === 'shot' && this.heavy && this.heavy !== who) return false;
     if (heavy) this.heavy = who;
     if (!held.has(who)) this.began[turn] = now;
@@ -143,7 +141,8 @@ export class Pack {
 
   // ---------- alarme ----------
   private noise(x: number, y: number, loud = 1) {
-    for (const h of this.hunters) if (Math.abs(h.y - y) < FLOOR_HEIGHT && Math.hypot(h.x - x, h.y - y) < h.instinct.hears * loud) h.hear(x, y);
+    const far = loud * rules().senses;
+    for (const h of this.hunters) if (Math.abs(h.y - y) < FLOOR_HEIGHT && Math.hypot(h.x - x, h.y - y) < h.instinct.hears * far) h.hear(x, y);
   }
 
   /** Um deles viu o jogador: os de perto ficam sabendo */
@@ -201,7 +200,7 @@ export class Pack {
   lead(ms: number, share = 1) {
     const { body } = this.player;
     const { x, y } = body.center;
-    const t = (ms / 1000) * share;
+    const t = (ms / 1000) * (share + (1 - share) * rules().foresight);
     let tx = x + body.velocity.x * t;
     let ty = y;
     if (this.hang) {

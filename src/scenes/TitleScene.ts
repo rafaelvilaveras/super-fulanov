@@ -10,6 +10,7 @@ import { readyMenus } from '../systems/SoundCast';
 import { initState, startNewGamePlus } from '../systems/State';
 import { fixedCamera } from '../systems/View';
 import { Cover } from '../ui/Cover';
+import { difficultyItem, difficultyScreen } from '../ui/difficulty';
 import { addVersionLabel, Menu, type MenuItem } from '../ui/Menu';
 import { optionsScreen } from '../ui/options';
 import { dim, heading, type Screen } from '../ui/panel';
@@ -20,6 +21,16 @@ import type { PassageData } from './PassageScene';
 /** Meio e topo do nome do jogo, e a primeira linha do menu */
 const LOGO = [107.75, 5] as const;
 const MENU = { x: 24, y: 88, line: 11 } as const;
+/** Canto dos quadros que entram no lugar do menu */
+const FRAME = [7, 72] as const;
+
+/** As telas que o menu abre */
+interface Doors {
+  /** Começar do zero: escolhe a dificuldade e só então `wipe` refaz o save; `label` = a linha para onde se volta */
+  begin: (label: string, wipe: () => void) => void;
+  phases: () => void;
+  options: () => void;
+}
 
 export class TitleScene extends Phaser.Scene {
   private cover: Cover | null = null;
@@ -70,17 +81,23 @@ export class TitleScene extends Phaser.Scene {
     const start = () => enter(initState(this.registry));
     const main = (selected?: string) => {
       const items = this.items(start, {
+        // O save antigo só se perde depois de escolhida a dificuldade
+        begin: (label, wipe) =>
+          show(() =>
+            difficultyScreen(
+              this,
+              ...FRAME,
+              () => {
+                wipe();
+                start();
+              },
+              () => main(label),
+            ),
+          ),
         phases: () => show(() => new PhaseMap(this, play, () => main('FASES')), false),
         options: () =>
           show(() =>
-            optionsScreen(
-              this,
-              7,
-              72,
-              save?.cleared ? 2 : 1,
-              () => main('OPÇÕES'),
-              (wide) => name(!wide),
-            ),
+            optionsScreen(this, ...FRAME, save?.cleared ? 2 : 1, () => main('OPÇÕES'), { wide: (wide) => name(!wide), extra: [difficultyItem()] }),
           ),
       });
       const index = items.findIndex((item) => item.label === selected);
@@ -101,28 +118,16 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.fadeIn(500, 0, 0, 0);
   }
 
-  private items(start: () => void, { phases, options }: { phases: () => void; options: () => void }): MenuItem[] {
+  private items(start: () => void, { begin, phases, options }: Doors): MenuItem[] {
     const save = loadSave();
+    const fresh = (label: string, wipe: () => void): MenuItem => ({ label, action: () => begin(label, wipe) });
     const items: MenuItem[] = [];
     if (save) items.push({ label: save.ngPlus ? `CONTINUAR (JOGO+${save.ngPlus})` : 'CONTINUAR', action: start });
     // Venceu o jogo: recomeça da Cripta com habilidades e upgrades, inimigos mais fortes
-    if (save?.cleared)
-      items.push({
-        label: `NOVO JOGO+${(save.ngPlus ?? 0) + 1}`,
-        action: () => {
-          startNewGamePlus();
-          start();
-        },
-      });
+    if (save?.cleared) items.push(fresh(`NOVO JOGO+${(save.ngPlus ?? 0) + 1}`, startNewGamePlus));
     return [
       ...items,
-      {
-        label: 'NOVO JOGO',
-        action: () => {
-          clearSave();
-          start();
-        },
-      },
+      fresh('NOVO JOGO', clearSave),
       { label: 'FASES', action: phases },
       { label: 'PVP', action: () => this.scene.start('Lobby') },
       {

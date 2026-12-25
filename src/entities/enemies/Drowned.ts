@@ -28,7 +28,7 @@ abstract class Grappler extends Walker {
   protected *rear(windup: number, at: readonly [number, number]): Script {
     this.face();
     this.cry('windup');
-    yield* during(windup - TELL_MS, (_k, dt) => {
+    yield* during(this.ready(windup) - TELL_MS, (_k, dt) => {
       this.halt(dt);
       this.face();
     });
@@ -211,7 +211,7 @@ export class BellCrab extends Walker {
     this.face();
     this.play('crab-open');
     this.cry('windup');
-    yield s.windup - TELL_MS;
+    yield this.ready(s.windup) - TELL_MS;
     this.warn(20, 40, 'coral', 11);
     yield TELL_MS;
     this.play('crab-snap');
@@ -272,7 +272,7 @@ export class Jelly extends Hunter {
     this.play('jelly-charge');
     play('buildup', this);
     // Ainda deriva um pouco para cima dele enquanto acende
-    yield* during(s.windup - TELL_MS, (_k, dt) => void this.glide(this.player.body.center, s.speed, dt));
+    yield* during(this.ready(s.windup) - TELL_MS, (_k, dt) => void this.glide(this.player.body.center, s.speed, dt));
     this.warn(0, 18, 'tide', 14);
     yield* during(TELL_MS, (_k, dt) => this.hover(dt));
     this.charging = false;
@@ -379,7 +379,7 @@ export class Eel extends Enemy {
     this.rest -= delta;
     if (this.rest > 0 || this.playerGone) return;
     // Conta para onde ele vai enquanto ela se prepara
-    const p = this.ctx.pack.lead(s.windup, 0.8);
+    const p = this.ctx.pack.lead(this.ready(s.windup), 0.8);
     const dx = p.x - this.x;
     if (Math.abs(dx) < s.range && Math.abs(p.y - this.y) < 48 && this.ctx.pack.nav.clear(this.x, this.y - 8, p.x, p.y))
       this.moves.run(this.ambush(dx > 0 ? 1 : -1));
@@ -390,7 +390,7 @@ export class Eel extends Enemy {
     this.dir = dir;
     this.cry('windup');
     this.warn(16, 8, 'coral', 10);
-    yield s.windup;
+    yield this.ready(s.windup);
     this.hidden = false;
     this.setVisible(true).play('eel-lunge');
     this.den.play('eel-empty');
@@ -415,7 +415,7 @@ export class Eel extends Enemy {
     this.beaten = false;
     this.setVisible(false);
     this.den.play('eel-hidden');
-    this.rest = between(...s.rest) * Enemy.restMult;
+    this.rest = this.breather(s.rest);
   }
 }
 
@@ -483,7 +483,7 @@ export class Barnacle extends Enemy {
     this.volley = !this.volley;
     this.play('barnacle-open');
     this.cry('windup');
-    yield* this.aim.aiming(s.windup, () => this.face());
+    yield* this.aim.aiming(this.ready(s.windup), () => this.face());
     if (this.volley) {
       for (let i = 0; i < 4 && !this.playerGone; i++) {
         if (i) {
@@ -495,7 +495,7 @@ export class Barnacle extends Enemy {
     } else for (const off of [-0.2, 0, 0.2]) spit(this.aim.angle + off);
     this.aim.hide();
     this.chain('barnacle-closed');
-    this.rest = between(...s.rest) * Enemy.restMult;
+    this.rest = this.breather(s.rest);
     pack.release(this);
   }
 }
@@ -554,10 +554,11 @@ export class Banshee extends Hunter {
 
   private *scream(): Script {
     const s = MONSTERS.banshee;
+    const windup = this.ready(s.windup);
     this.play('banshee-gather');
     this.cry('windup');
-    fxOf(this.scene)?.ripple(this.x + this.dir * 10, this.y - 30, 26, 'steel', s.windup);
-    yield* during(s.windup, (_k, dt) => {
+    fxOf(this.scene)?.ripple(this.x + this.dir * 10, this.y - 30, 26, 'steel', windup);
+    yield* during(windup, (_k, dt) => {
       this.hover(dt);
       this.face();
     });
@@ -638,7 +639,7 @@ export class Angler extends Grappler {
       this.cry('attack');
       yield* this.thrust(190, s.stride, s.bite, s.reach, 70);
       yield 200;
-      if (Math.random() > s.again || this.playerGone || this.gap.dx > s.reach + 60) break;
+      if (!this.again(s.again) || this.playerGone || this.gap.dx > s.reach + 60) break;
     }
     yield 100;
     this.spent(s.rest);

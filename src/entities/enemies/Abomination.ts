@@ -95,7 +95,7 @@ class Flesh extends Brain<Move> {
     const { boss } = this;
     boss.pose('raise');
     boss.cry('windup');
-    yield 650 * this.haste;
+    yield this.ready(650 * this.haste);
     for (let n = this.mood > 2 ? 2 : 1; n > 0; n--) {
       boss.pose('slam', true);
       boss.shake(300, 0.012);
@@ -111,7 +111,7 @@ class Flesh extends Brain<Move> {
     const { boss } = this;
     boss.pose('retch');
     boss.cry('windup');
-    yield 520 * this.haste;
+    yield this.ready(520 * this.haste);
     boss.face();
     boss.pose('vomit');
     const [x, y] = [boss.x + boss.dir * 30, boss.y - 44];
@@ -140,7 +140,7 @@ class Flesh extends Brain<Move> {
       boss.setTint(0xff5050);
       boss.pose('brace');
       boss.cry('windup');
-      yield 700 * this.haste - TELL_MS;
+      yield this.ready(700 * this.haste) - TELL_MS;
       boss.tell(44, 54);
       yield TELL_MS;
       boss.setTint(this.tint);
@@ -182,7 +182,7 @@ class Flesh extends Brain<Move> {
     this.camped = 0;
     boss.pose('raise');
     boss.cry('windup');
-    yield 420 * this.haste;
+    yield this.ready(420 * this.haste);
     boss.pose('slam', true);
     boss.shake(500, 0.01);
     play('slam.1', boss);

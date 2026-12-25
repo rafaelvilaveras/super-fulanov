@@ -4,6 +4,7 @@ import type { Warrior as Stats } from '../../../data/bosses';
 import { play } from '../../../systems/Audio';
 import { fxOf } from '../../../systems/Fx';
 import { during, FRAME, type Script } from '../../../systems/Script';
+import { rules } from '../../../systems/Settings';
 import { TELL_MS } from '../Enemy';
 import type { FormBoss } from '../FormBoss';
 import { Brain } from './Brain';
@@ -91,7 +92,7 @@ export class Warrior extends Brain<Move> {
   }
 
   override hurt() {
-    if (this.furious || this.left > FURY) return;
+    if (this.furious || this.left > FURY + rules().fury) return;
     this.furious = true;
     this.rest = 0;
     const { boss } = this;
@@ -110,7 +111,7 @@ export class Warrior extends Brain<Move> {
       boss.face();
       boss.pose('windup', true);
       boss.cry('windup');
-      yield 420 - TELL_MS;
+      yield this.ready(420) - TELL_MS;
       boss.tell(36, 66);
       yield TELL_MS;
       boss.pose('slash', true);
@@ -137,7 +138,7 @@ export class Warrior extends Brain<Move> {
     const { damage, height } = stats.rise!;
     boss.pose('crouch');
     boss.cry('windup');
-    yield 340 - TELL_MS;
+    yield this.ready(340) - TELL_MS;
     boss.tell(18, 84);
     yield TELL_MS;
     boss.pose('rise', true);
@@ -155,7 +156,7 @@ export class Warrior extends Brain<Move> {
       boss.face();
       boss.pose('windup', true);
       if (n > 1) boss.cry('windup');
-      yield 380;
+      yield this.ready(380);
       boss.face();
       boss.pose(this.gap.above > HIGH ? 'rise' : 'slash', true);
       this.swipe(this.gap.above > HIGH ? -30 : 0);
@@ -178,7 +179,7 @@ export class Warrior extends Brain<Move> {
     this.cover = 'all';
     boss.pose('brace');
     boss.cry('windup');
-    yield 440;
+    yield this.ready(440);
     boss.pose('toll');
     const count = 10;
     for (let n = 0; n < (this.furious ? 4 : 3); n++) {
@@ -203,9 +204,10 @@ export class Warrior extends Brain<Move> {
     boss.cry('windup');
     // Treme no lugar, arranhando o chão
     let told = false;
-    yield* during(RUSH.warn, (k, dt) => {
+    const warn = this.ready(RUSH.warn);
+    yield* during(warn, (k, dt) => {
       boss.tremble(1 + k);
-      if (!told && (1 - k) * RUSH.warn <= TELL_MS) {
+      if (!told && (1 - k) * warn <= TELL_MS) {
         told = true;
         boss.tell(30, 40);
       }
@@ -252,7 +254,7 @@ export class Warrior extends Brain<Move> {
     const { boss } = this;
     boss.pose('windup', true);
     boss.cry('windup');
-    yield 380;
+    yield this.ready(380);
     const dx = this.reach();
     // A cabeça para alguns px antes da viga ou do teto
     const h = Math.max(LEAP.min, this.headroom() - 6);
@@ -277,7 +279,7 @@ export class Warrior extends Brain<Move> {
     const { boss } = this;
     boss.pose('windup', true);
     boss.cry('windup');
-    yield 450;
+    yield this.ready(450);
     for (let n = this.furious ? 3 : 2; n > 0; n--) {
       boss.pose('wave', true);
       boss.shake(250, 0.01);

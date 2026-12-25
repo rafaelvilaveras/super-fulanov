@@ -99,7 +99,7 @@ class Queen extends Brain<Move> {
     const { boss } = this;
     boss.pose('raise');
     boss.cry('windup');
-    yield 650 * this.haste;
+    yield this.ready(650 * this.haste);
     for (let n = this.mood > 1 ? 2 : 1; n > 0; n--) {
       boss.pose('slam', true);
       boss.shake(300, 0.012);
@@ -117,7 +117,7 @@ class Queen extends Brain<Move> {
     boss.pose('scream', true);
     boss.setTint(0xb0fff4);
     boss.cry('windup');
-    yield 540 * this.haste;
+    yield this.ready(540 * this.haste);
     boss.setTint(this.tint);
     boss.face();
     const [x, y] = [boss.x + boss.dir * 20, boss.y - 70];

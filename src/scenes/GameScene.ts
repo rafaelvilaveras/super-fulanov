@@ -4,7 +4,7 @@ import type { Hit, Target } from '../combat/types';
 import { PLAYER, ZOOM } from '../config';
 import { basicsFor } from '../data/campaign';
 import { ITEMS } from '../data/items';
-import { rollLoot } from '../data/loot';
+import { lootAmount, rollLoot } from '../data/loot';
 import { POWERUPS } from '../data/powerups';
 import { LESSON_REST } from '../data/monsters';
 import { actOf, isAwakening, START } from '../data/rooms';
@@ -34,6 +34,7 @@ import { Sanctuary } from '../systems/Sanctuary';
 import { Signs } from '../systems/Signs';
 import { keepReady, sceneSounds } from '../systems/SoundCast';
 import { clearSave } from '../systems/Save';
+import { rules } from '../systems/Settings';
 import {
   addPowerup,
   applyWeaponLevels,
@@ -165,9 +166,9 @@ export class GameScene extends Phaser.Scene {
     this.player.sheltered = () => sanctuary.contains(this.player.x, this.player.body.center.y);
     lighting.followPlayer(this.player);
     this.player.setAct(act);
-    // Novo Jogo+: inimigos com mais vida e batendo mais forte a cada volta
+    // Novo Jogo+: inimigos com mais vida e batendo mais forte a cada volta, além do que a dificuldade pede
     const ng = ngPlus(this.registry);
-    this.player.damageTakenMult = ngDamageMult(ng);
+    this.player.odds = () => ({ harm: rules().harm * ngDamageMult(ng), mercy: rules().mercy });
     Enemy.hpMult = ngEnemyHpMult(ng);
     Enemy.restMult = isAwakening(target.room) ? LESSON_REST : 1;
     // Armas pegas na campanha voltam com o jogador (morrer não tira as armas).
@@ -265,7 +266,7 @@ export class GameScene extends Phaser.Scene {
     // Pacotes de munição geral (salas secretas): uma vez só
     for (const i of room.items) {
       const id = `pack@${i.x},${i.y}`;
-      if (ITEMS[i.id]?.kind === 'ammoAll' && !this.level.isTaken(id)) this.addPickup(i.id, i.x, i.y, () => this.level.markTaken(id));
+      if (ITEMS[i.id]?.kind === 'ammoAll' && !this.level.isTaken(id)) this.addPickup(i.id, i.x, i.y, { onTake: () => this.level.markTaken(id) });
     }
 
     backdrop?.living.watch(this.player);
@@ -284,7 +285,7 @@ export class GameScene extends Phaser.Scene {
       pack: this.pack,
       cinema: this.cinema,
       spawn: (kind, x, y) => addEnemy(kind, x, y),
-      drop: (id, x, y) => this.addPickup(this.useful(id) ? id : 'health5', x, y),
+      drop: (id, x, y) => this.drop(this.useful(id) ? id : 'health5', x, y),
     };
     const addEnemy = (kind: string, x: number, y: number) => {
       const enemy = createEnemy(kind, this, x, y, ctx);
@@ -400,14 +401,19 @@ export class GameScene extends Phaser.Scene {
     const { act, arsenal } = this.player;
     const id = rollLoot(act, WEAPON_IDS.filter((w) => arsenal.has(w)));
     const floor = id && this.level.landing(x, y);
-    if (floor) this.addPickup(id, x, floor);
+    if (floor) this.drop(id, x, floor, true);
+  }
+
+  /** Cai um item de um monstro ou de um objeto quebrado (`scrap`) */
+  private drop(id: string, x: number, y: number, scrap = false) {
+    this.addPickup(id, x, y, { amount: lootAmount(id, rules(), scrap) });
   }
 
   /** Item no chão (munição/vida da fase, derrubado por monstro ou de um objeto quebrado); some ao ser pego */
-  private addPickup(id: string, x: number, y: number, onTake?: () => void) {
+  private addPickup(id: string, x: number, y: number, { amount, onTake }: { amount?: number; onTake?: () => void } = {}) {
     if (!ITEMS[id]) return;
     const { act } = this.player;
-    const item = new Pickup(this, x, y, id, { act });
+    const item = new Pickup(this, x, y, id, { act, amount });
     this.lighting.shade?.(item);
     this.physics.add.overlap(this.player, item, () => {
       if (!item.available || this.player.dead || !applyItem(item.def, this.player)) return;

@@ -11,6 +11,7 @@ import { hasSound, play } from '../../systems/Audio';
 import type { Cinema } from '../../systems/Cinema';
 import { fxOf } from '../../systems/Fx';
 import type { Sanctuary } from '../../systems/Sanctuary';
+import { rules } from '../../systems/Settings';
 import { dizzy } from '../duel/trails';
 import type { Player } from '../Player';
 import type { Pack } from './Pack';
@@ -47,6 +48,8 @@ const TREADS: Partial<Record<MonsterKind, [stride: number, sound: string]>> = {
 };
 /** O brilho de um golpe de perto aparece este tempo antes dele (ms): a hora de aparar */
 export const TELL_MS = 300;
+/** Nenhum preparo encurta além disto (ms): o tempo de uma pessoa ver e reagir */
+const QUICKEST_MS = 320;
 /** Aparado, fica aberto por este tempo (ms) */
 const PARRIED_MS = 1700;
 /** Sem ver o jogador por este tempo (ms), o monstro dá o alarme quando o vê de novo */
@@ -318,6 +321,20 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
   }
 
   protected abstract think(time: number, delta: number): void;
+
+  // ---------- na dificuldade escolhida (data/difficulty.ts) ----------
+  /** Um descanso entre estes tempos (ms) */
+  protected breather([from, to]: readonly [number, number]) {
+    return Phaser.Math.FloatBetween(from, to) * Enemy.restMult * rules().rest;
+  }
+  /** Quanto dura o preparo de um golpe que leva `ms` */
+  ready(ms: number) {
+    return Math.max(Math.min(ms, QUICKEST_MS), ms * rules().windup);
+  }
+  /** Emenda outro golpe? */
+  protected again(chance: number) {
+    return Math.random() < chance + (1 - chance) * rules().combo;
+  }
 
   // ---------- ajudas para as IAs (públicas: as cabeças dos chefes ficam fora da classe) ----------
   get player() {

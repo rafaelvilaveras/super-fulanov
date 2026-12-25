@@ -4,7 +4,7 @@ import type { Pen } from '../../systems/PixelFx';
 import { during, type Script } from '../../systems/Script';
 
 /** A mira congela este tempo antes do disparo: quem se mexe nessa janela escapa */
-const AIM_LOCK_MS = 250;
+export const AIM_LOCK_MS = 250;
 
 type Point = { x: number; y: number };
 

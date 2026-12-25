@@ -3,7 +3,7 @@ import type { Hit } from '../../combat/types';
 import { MONSTER_ATTACKS, MONSTERS } from '../../data/monsters';
 import { fxOf } from '../../systems/Fx';
 import { during, type Script } from '../../systems/Script';
-import { AimLine } from './aimLine';
+import { AIM_LOCK_MS, AimLine } from './aimLine';
 import { TELL_MS, type EnemyContext } from './Enemy';
 import { Hunter } from './Hunter';
 import { Walker } from './Walker';
@@ -31,7 +31,9 @@ export class Shooter extends Walker {
     super(scene, x, y, kind, ctx);
     this.play(`${kind}-idle`);
     const { range = 640, speed } = MONSTER_ATTACKS[kind];
-    this.aim = new AimLine(scene, () => ({ x: this.x, y: this.y - GUN_Y }), () => (speed ? this.landingSpot(speed) : this.player.body.center), range);
+    // Bala não demora a chegar: quanto conta a corrida dele enquanto a mira está travada, só a dificuldade diz
+    const target = () => (speed ? this.landingSpot(speed) : ctx.pack.lead(AIM_LOCK_MS, 0));
+    this.aim = new AimLine(scene, () => ({ x: this.x, y: this.y - GUN_Y }), target, range);
     this.once(Phaser.GameObjects.Events.DESTROY, () => this.aim.hide());
   }
 
@@ -110,7 +112,7 @@ export class Shooter extends Walker {
     this.body.setVelocityX(0);
     this.play(`${this.kind}-aim`);
     this.setTint(0xffd24a);
-    yield* this.aim.aiming(s.windup, () => this.face());
+    yield* this.aim.aiming(this.ready(s.windup), () => this.face());
     this.restoreTint();
     for (let i = 0; i < s.burst && !this.playerGone; i++) {
       if (i) {
@@ -223,7 +225,7 @@ export class Fallen extends Walker {
     this.charging = true;
     this.cry('windup');
     this.warn(14, 30, 'gold', 10);
-    yield s.bashUp;
+    yield this.ready(s.bashUp);
     this.play('fallen-walk');
     this.anims.timeScale = 2.4;
     const { dir } = this;
@@ -241,7 +243,7 @@ export class Fallen extends Walker {
     this.play('fallen-windup');
     this.cry('windup');
     yield* this.cut(windup);
-    for (let i = 1; i < FLURRY && Math.random() < s.again && !this.playerGone && this.gap.dx < s.reach + 60; i++) {
+    for (let i = 1; i < FLURRY && this.again(s.again) && !this.playerGone && this.gap.dx < s.reach + 60; i++) {
       this.play(i % 2 ? 'fallen-back' : 'fallen-windup');
       yield* this.cut(s.againUp);
     }
@@ -254,7 +256,7 @@ export class Fallen extends Walker {
   private *cut(windup: number): Script {
     const s = MONSTERS.fallen;
     this.body.setVelocityX(0);
-    yield* during(windup - TELL_MS, () => this.face());
+    yield* during(this.ready(windup) - TELL_MS, () => this.face());
     this.warn(...BLADE);
     yield TELL_MS;
     this.play('fallen-slash');
@@ -358,8 +360,8 @@ export class Wraith extends Hunter {
     const s = MONSTERS.wraith;
     this.play('wraith-cast');
     this.cry('windup');
-    const orbs = Math.random() < s.double ? 2 : 1;
-    yield* this.aim.aiming(s.windup, () => {
+    const orbs = this.again(s.double) ? 2 : 1;
+    yield* this.aim.aiming(this.ready(s.windup), () => {
       this.hover(16);
       this.face();
     });

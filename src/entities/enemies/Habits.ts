@@ -1,5 +1,6 @@
 import { PLAYER } from '../../config';
 import { DT, type Mover, type Nav } from '../../systems/Nav';
+import { rules } from '../../systems/Settings';
 import type { Player } from '../Player';
 import type { Point } from './Hunter';
 
@@ -52,10 +53,10 @@ export interface Lean {
   careful: number;
 }
 /**
- * Quem atira quer acertar três em cada quatro. Errando mais que isso, fica cuidadoso: só atira com mais certeza, de voo curto e
- * com mais força; acertando mais, arrisca. Cada tiro pesa CAUTION, e cada acerto o desconta: em 75% os dois se anulam.
+ * Quem atira quer acertar uma parte dos tiros (`spit`, em data/difficulty.ts: três em cada quatro no FÁCIL). Errando mais que
+ * isso, fica cuidadoso: só atira com mais certeza, de voo curto e com mais força; acertando mais, arrisca. Cada tiro pesa
+ * CAUTION, e cada acerto desconta mais que isso: na parte que ele quer, os dois se anulam.
  */
-const GOAL = 0.75;
 const CAUTION = 0.15;
 const NERVE: Lean = { bold: 0.55, careful: 0.95 };
 /** Voo mais longo que isto (ms) dá tempo de sair de baixo: só serve contra quem está plantado há ROOTED vezes o que ele dura */
@@ -135,7 +136,7 @@ export class Habits {
   }
   /** E pegou */
   hit() {
-    care = Math.max(0, care - CAUTION / GOAL);
+    care = Math.max(0, care - CAUTION / rules().spit);
   }
 
   private expect(steps: number, shot: boolean) {

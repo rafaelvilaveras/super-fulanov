@@ -40,6 +40,8 @@ export interface PlayerOptions {
   hitGraceMs?: number;
 }
 
+/** Nem a favor nem contra ele (ver `odds`) */
+const EVEN = { harm: 1, mercy: 1 };
 /** Clarão no corpo de quem morre */
 const DEAD_FLASH_MS = 110;
 /** Empurrões maiores que isto tiram o controle por um instante (senão o atrito anula o empurrão) */
@@ -75,8 +77,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   readonly arsenal: Arsenal;
   facing: 1 | -1 = 1;
   aim = 0;
-  /** Dano recebido vezes isto (Novo Jogo+, na campanha) */
-  damageTakenMult = 1;
+  /** Vezes isto: o que cada golpe tira dele e a trégua que vem depois (na campanha: a dificuldade e o Novo Jogo+) */
+  odds = () => EVEN;
   /** Combate do Ato 2: a lâmina e o braço */
   private readonly duel?: Duelist;
   dead = false;
@@ -474,7 +476,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
 
     const shielded = hit.splash && this.hasPower('shield');
     // Armadura da campanha: cada nível tira uma fatia do dano
-    if (!shielded) this.vitals.damage(hit.damage * this.damageTakenMult * (1 - PLAYER.armorStep * this.armorLevel), hit.instakill); // Vitals arredonda
+    if (!shielded) this.vitals.damage(hit.damage * this.odds().harm * (1 - PLAYER.armorStep * this.armorLevel), hit.instakill); // Vitals arredonda
     if (!this.vitals.alive) {
       this.dead = true;
       this.body.setVelocity(0, 0);
@@ -490,11 +492,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
     if (contact) {
       this.body.setVelocity(hit.kx, hit.ky);
       this.hurtTimer = PLAYER.hurtStunTime;
-      this.invincibleTimer = PLAYER.invincibleTime;
+      this.invincibleTimer = PLAYER.invincibleTime * this.odds().mercy;
       this.isJumping = false;
       this.duelist?.interrupt();
     } else {
-      this.graceTimer = this.hitGraceMs;
+      this.graceTimer = this.hitGraceMs * this.odds().mercy;
       this.body.velocity.x += hit.kx;
       this.body.velocity.y += hit.ky;
       if (Math.hypot(hit.kx, hit.ky) > STUN_KNOCK) {

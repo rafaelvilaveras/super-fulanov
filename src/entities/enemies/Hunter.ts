@@ -5,6 +5,7 @@ import { INSTINCTS, type HunterKind, type Instinct } from '../../data/instincts'
 import { MONSTERS } from '../../data/monsters';
 import { isGun, WEAPONS } from '../../data/weapons';
 import { Scripts } from '../../systems/Script';
+import { rules } from '../../systems/Settings';
 import { Enemy, type EnemyContext } from './Enemy';
 
 const { Clamp: clamp, FloatBetween: between } = Phaser.Math;
@@ -53,7 +54,7 @@ export abstract class Hunter extends Enemy {
   protected readonly mark = new Phaser.Math.Vector2();
   protected readonly home: Phaser.Math.Vector2;
   /** Cada um tem o próprio passo: o bando não anda em bloco */
-  protected readonly pace = between(0.94, 1.08);
+  private readonly gait = between(0.94, 1.08);
   /** Quanto ainda procura antes de desistir (ms) */
   protected searching = 0;
   /** Quando levou o último golpe do jogador (relógio da cena) */
@@ -80,6 +81,15 @@ export abstract class Hunter extends Enemy {
   protected abstract stare(delta: number): void;
   /** Largou o golpe no meio (cambaleou ou foi aparado): guarda a mira, desfaz a pose */
   protected interrupted() {}
+
+  /** Velocidade dele vezes isto */
+  protected get pace() {
+    return this.gait * rules().pace;
+  }
+  /** Um susto: quanto demora a reagir (ms) */
+  private get fright() {
+    return between(...this.instinct.startle) * rules().startle;
+  }
 
   protected think(time: number, delta: number) {
     if (this.ctx.pack.doomed(this.body)) return this.die();
@@ -111,13 +121,14 @@ export abstract class Hunter extends Enemy {
     }
     const { player } = this;
     const { sight, high, track, search, leash } = this.instinct;
+    const { senses } = rules();
     const behind = this.mood === 'calm' && (player.x - this.x) * this.dir < 0;
-    this.sees = this.seesPlayer(behind ? BLIND_SPOT : this.mood === 'calm' ? sight : sight * KEEN, high);
+    this.sees = this.seesPlayer(behind ? BLIND_SPOT : sight * senses * (this.mood === 'calm' ? 1 : KEEN), high);
     if (this.sees) {
       this.unseen = 0;
       this.mark.set(player.x, player.y);
       if (this.mood !== 'hunt') {
-        this.rouse(between(...this.instinct.startle));
+        this.rouse(this.fright);
         this.ctx.pack.raise(this);
       }
       return;
@@ -125,12 +136,12 @@ export abstract class Hunter extends Enemy {
     this.unseen += delta;
     if (this.mood !== 'hunt') return;
     // Sem ver, ainda segue o rastro por um tempo; depois vai ao último lugar e procura
-    if (this.unseen < track) this.mark.set(player.x, player.y);
+    if (this.unseen < track * senses) this.mark.set(player.x, player.y);
     else {
       this.mood = 'search';
       this.searching = search;
     }
-    if (this.unseen > 700 && Math.hypot(this.x - this.home.x, this.y - this.home.y) > leash) this.giveUp();
+    if (this.unseen > 700 && Math.hypot(this.x - this.home.x, this.y - this.home.y) > leash * senses) this.giveUp();
   }
 
   private rouse(startle: number) {
@@ -147,7 +158,7 @@ export abstract class Hunter extends Enemy {
   /** Ouviu um tiro ou uma explosão em (x, y): vai ver o que é */
   hear(x: number, y: number) {
     if (this.dead || this.playerGone || this.mood === 'hunt') return;
-    if (this.mood !== 'search') this.startle = between(...this.instinct.startle) + 80;
+    if (this.mood !== 'search') this.startle = this.fright + 80;
     this.mark.set(x, y);
     this.mood = 'search';
     this.searching = this.instinct.search;
@@ -156,7 +167,7 @@ export abstract class Hunter extends Enemy {
   /** Avisado: sabe onde o jogador está, mesmo sem vê-lo */
   told() {
     if (this.dead || this.playerGone || this.sees) return;
-    this.rouse(between(...this.instinct.startle) + 120);
+    this.rouse(this.fright + 120);
     this.mark.set(this.player.x, this.player.y);
     this.unseen = Math.min(this.unseen, this.instinct.track * (1 - TOLD_SHARE));
   }
@@ -183,7 +194,7 @@ export abstract class Hunter extends Enemy {
     // Apanhou: sabe de onde veio, e o susto é a metade
     if (hit.attacker === this.player && !this.playerGone) {
       this.stung = now;
-      this.rouse(this.instinct.startle[0] / 2);
+      this.rouse((this.instinct.startle[0] / 2) * rules().startle);
       this.unseen = 0;
       this.mark.set(this.player.x, this.player.y);
     }
@@ -210,7 +221,8 @@ export abstract class Hunter extends Enemy {
   }
   /** Larga o golpe no meio: cansa como se o tivesse dado */
   protected abandon() {
-    if (this.moves.busy) this.rest = Math.max(this.rest, MONSTERS[this.kind as HunterKind].rest[0] * Enemy.restMult);
+    const { rest } = MONSTERS[this.kind as HunterKind];
+    if (this.moves.busy) this.rest = Math.max(this.rest, this.breather([rest[0], rest[0]]));
     this.moves.stop();
     this.ctx.pack.release(this);
     this.interrupted();
@@ -245,8 +257,8 @@ export abstract class Hunter extends Enemy {
     return this.player.sparedNear <= ms;
   }
   /** Fim do golpe: devolve a vez e descansa entre estes tempos (ms) */
-  protected spent([from, to]: readonly [number, number]) {
-    this.rest = between(from, to) * Enemy.restMult;
+  protected spent(rest: readonly [number, number]) {
+    this.rest = this.breather(rest);
     this.ctx.pack.release(this);
   }
 

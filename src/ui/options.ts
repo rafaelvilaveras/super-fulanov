@@ -24,17 +24,22 @@ const toggle = (label: string, key: 'blood' | 'light', [on, off]: [string, strin
   turn: () => setSetting(key, !getSetting(key)),
 });
 
-const LINE = 12;
+const LINE = 11;
 const WIDTH = 158;
+const size = (lines: number) => [WIDTH + 30, lines * LINE + 17] as const;
+export const OPTIONS_SIZE = size(7);
 
-/** As opções num quadro com o canto em (x, y); `back` volta ao menu de onde vieram; `wide` = abriu ou fechou uma tela inteira */
+/**
+ * As opções num quadro com o canto em (x, y); `back` volta ao menu de onde vieram; `wide` = abriu ou fechou uma tela inteira;
+ * `extra` = linhas só de quem abriu
+ */
 export function optionsScreen(
   scene: Phaser.Scene,
   x: number,
   y: number,
   act: number,
   back: () => void,
-  wide: (on: boolean) => void = () => {},
+  { wide = () => {}, extra = [] }: { wide?: (on: boolean) => void; extra?: MenuItem[] } = {},
 ): Screen {
   const accent = accentOf(act);
   let parts: { destroy(): void }[] = [];
@@ -51,11 +56,12 @@ export function optionsScreen(
       volume('EFEITOS', 'volSfx'),
       toggle('SANGUE', 'blood', ['LIGADO', 'DESLIGADO']),
       toggle('LUZ', 'light', ['COMPLETA', 'SIMPLES']),
+      ...extra,
       { label: 'CONTROLES', action: controls },
       { label: 'VOLTAR', back: true, action: back },
     ];
     parts = [
-      panel(scene, x, y, WIDTH + 30, items.length * LINE + 20, act),
+      panel(scene, x, y, ...size(items.length), act),
       write(scene, x + 20, y + 7, 'OPÇÕES', { color: accent }),
       new Menu(scene, x + 20, y + 19, items, selected, { accent, line: LINE, width: WIDTH, escape: back }),
     ];
@@ -63,9 +69,8 @@ export function optionsScreen(
   const controls = () => {
     clear();
     wide(true);
-    parts = [controlsScreen(scene, act, () => main(5))];
+    parts = [controlsScreen(scene, act, () => main(5 + extra.length))];
   };
   main();
   return { destroy: clear };
 }
-export const OPTIONS_SIZE = [WIDTH + 30, 7 * LINE + 20] as const;

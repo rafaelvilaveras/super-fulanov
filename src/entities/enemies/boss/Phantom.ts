@@ -1,6 +1,7 @@
 import { GHOST_ALPHA, type Phantom as Stats } from '../../../data/bosses';
 import { fxOf } from '../../../systems/Fx';
 import { during, type Script } from '../../../systems/Script';
+import { rules } from '../../../systems/Settings';
 import type { Missile } from '../../Missile';
 import { TELL_MS } from '../Enemy';
 import type { FormBoss } from '../FormBoss';
@@ -56,7 +57,7 @@ export class Phantom extends Brain<Move> {
   }
 
   override hurt() {
-    if (this.furious || this.left > FURY) return;
+    if (this.furious || this.left > FURY + rules().fury) return;
     this.furious = true;
     this.rest = 0;
     this.boss.cry('alert', 0.8);
@@ -81,7 +82,7 @@ export class Phantom extends Brain<Move> {
     const { boss, stats } = this;
     boss.pose('gather');
     boss.cry('windup');
-    yield* this.drift(550);
+    yield* this.drift(this.ready(550));
     for (let n = this.furious ? 3 : 2; n > 0 && !boss.player.dead; n--) {
       boss.face();
       boss.pose('cast', true);
@@ -100,8 +101,9 @@ export class Phantom extends Brain<Move> {
     boss.pose('gather');
     boss.cry('windup');
     const { center } = boss.body;
-    fxOf(boss.scene)?.ripple(center.x, center.y, 90, stats.heat, 600);
-    yield* this.drift(650);
+    const windup = this.ready(650);
+    fxOf(boss.scene)?.ripple(center.x, center.y, 90, stats.heat, windup);
+    yield* this.drift(windup);
     const count = 12;
     for (let n = 0; n < (this.furious ? 3 : 2); n++) {
       boss.pose('cast', true);
@@ -162,7 +164,7 @@ export class Phantom extends Brain<Move> {
       boss.face();
       boss.pose('gather');
       boss.cry('windup');
-      const ready = n ? 400 : 540;
+      const ready = this.ready(n ? 400 : 540);
       let told = false;
       yield* during(ready, (k) => {
         boss.setAlpha(GHOST_ALPHA * Math.min(1, (k * ready) / 240));

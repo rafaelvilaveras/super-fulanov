@@ -138,7 +138,7 @@ export class Ghoul extends Walker {
   private *brace(pose: string, ms: number, near: number): Script {
     this.face();
     this.play(pose);
-    yield* during(ms, (_k, dt) => {
+    yield* during(this.ready(ms), (_k, dt) => {
       this.face();
       this.run(this.gap.dx > near && !this.edgeAhead && !this.wardAhead ? this.dir * CREEP : 0, dt);
     });
@@ -170,7 +170,7 @@ export class Ghoul extends Walker {
   }
 
   private *maul(): Script {
-    yield* this.claws(Math.random() < 0.2 ? 3 : 2);
+    yield* this.claws(this.again(0.2) ? 3 : 2);
     this.spent(MONSTERS.ghoul.rest);
   }
 
@@ -195,7 +195,7 @@ export class Ghoul extends Walker {
       return this.hitWall || this.edgeAhead || this.wardAhead || (this.player.x - this.x) * dir < s.reach - 8;
     });
     yield* this.swipe();
-    if (Math.random() < 0.35) yield* this.claws(1);
+    if (this.again(0.35)) yield* this.claws(1);
     this.spent(s.rest);
   }
 

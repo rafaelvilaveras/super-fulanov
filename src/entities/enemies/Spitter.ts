@@ -93,7 +93,7 @@ export class Spitter extends Walker {
     this.face();
     this.play('spitter-swell');
     this.cry('windup');
-    yield s.spitUp - TELL_MS;
+    yield this.ready(s.spitUp) - TELL_MS;
     this.warn(MOUTH.ahead, MOUTH.up, 'acid', 11);
     yield* during(TELL_MS, () => this.face());
     // De garganta cheia, espera a hora em que ele não escapa

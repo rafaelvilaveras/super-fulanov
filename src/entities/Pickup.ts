@@ -68,7 +68,7 @@ export function itemName(def: ResolvedItem, act = 1) {
     case 'weapon':
       return WEAPONS[def.weapon].name.toUpperCase();
     case 'ammo':
-      return `MUNIÇÃO: ${WEAPONS[def.weapon].name}`;
+      return `${WEAPONS[def.weapon].name.toUpperCase()} +${def.amount}`;
     case 'power':
       return POWERS[def.power].name;
     case 'ammoAll':
@@ -114,6 +114,8 @@ export class Pickup extends Phaser.GameObjects.Sprite {
   available = true;
   /** Arma sorteada (só em `w-random`) */
   rolled: WeaponId | null = null;
+  /** Quanto vem nele, se não for o de sempre */
+  private readonly amount?: number;
   private act = 1;
   private aura: Phaser.GameObjects.Image;
   /** O brilho próprio: o mesmo desenho, somado por cima da luz */
@@ -124,12 +126,13 @@ export class Pickup extends Phaser.GameObjects.Sprite {
     x: number,
     y: number,
     readonly id: string,
-    { shiny = false, act = 1 } = {},
+    { shiny = false, act = 1, amount }: { shiny?: boolean; act?: number; amount?: number } = {},
   ) {
     // Apoiado no ponto do mapa (pés no fundo da célula), flutuando um pouco
     super(scene, x, y - 17, ITEMS_SHEET);
     this.base = ITEMS[id];
     if (this.isRandom) this.rolled = randomWeapon();
+    this.amount = amount;
     this.act = act;
     const [, color] = lookOf(this.def, act);
     this.aura = addAura(scene, this.x, this.y, color);
@@ -157,8 +160,9 @@ export class Pickup extends Phaser.GameObjects.Sprite {
 
   /** O item como está agora (com a arma sorteada, se for o caso) */
   get def(): ResolvedItem {
-    if (this.base.kind === 'weapon') return { ...this.base, weapon: this.rolled ?? (this.base.weapon as WeaponId) };
-    return this.base;
+    const { base, amount } = this;
+    if (base.kind === 'weapon') return { ...base, weapon: this.rolled ?? (base.weapon as WeaponId) };
+    return amount !== undefined && 'amount' in base ? { ...base, amount } : base;
   }
 
   private applyLook() {

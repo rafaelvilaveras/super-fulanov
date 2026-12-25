@@ -40,8 +40,8 @@ const AMMO_BOX: Partial<Record<WeaponId, number>> = {
   mg: 50, shotgun: 15, dshotgun: 10, grenade: 5, rocket: 5, lightning: 60, rail: 10, plasma: 30,
 };
 
-/** Munição que cai dos mortos armados e dos objetos quebrados (campanha; não volta) */
-const AMMO_DROP: Partial<Record<WeaponId, number>> = { shotgun: 5, dshotgun: 4, mg: 20, grenade: 2, rocket: 2, lightning: 25, rail: 3, plasma: 15 };
+/** Munição que cai dos mortos armados (campanha; não volta) */
+const AMMO_DROP: Partial<Record<WeaponId, number>> = { shotgun: 5, mg: 20, rocket: 2, plasma: 15 };
 
 const HEALTH_RESPAWN = 35_000;
 const ARMOR_RESPAWN = 25_000;

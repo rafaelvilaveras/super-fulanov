@@ -1,5 +1,6 @@
 import type { Hit } from '../../../combat/types';
 import { during, Scripts, type Script } from '../../../systems/Script';
+import { rules } from '../../../systems/Settings';
 import type { FormBoss } from '../FormBoss';
 
 /** Com que fração do peso concorre o golpe que acabou de sair */
@@ -79,7 +80,7 @@ export abstract class Brain<Move extends string = string> {
       return;
     }
     this.roam(time, delta);
-    this.rest -= delta;
+    this.rest -= delta / rules().bossRest;
     if (this.rest <= 0 && !player.dead) this.start(this.choose());
   }
 
@@ -99,6 +100,10 @@ export abstract class Brain<Move extends string = string> {
     return options[0][0];
   }
 
+  /** Quanto dura o preparo de um golpe que leva `ms` */
+  protected ready(ms: number) {
+    return this.boss.ready(ms);
+  }
   /** Onde o jogador está: distância de lado, e quanto os pés dele estão acima dos do chefe (px) */
   protected get gap() {
     const { player, x, y } = this.boss;

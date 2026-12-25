@@ -43,7 +43,7 @@ export class Larva extends Walker {
       this.play('larva-coil');
       this.cry('windup');
       this.warn(10, 12, 'acid', 7);
-      yield s.lungeUp;
+      yield this.ready(s.lungeUp);
       const to = this.ctx.pack.lead(380, 0.7);
       if (!this.pounce({ x: to.x, y: this.player.y }, 34, s.lunge)) break;
       this.play('larva-lunge');
@@ -52,7 +52,7 @@ export class Larva extends Walker {
       this.body.setVelocityX(0);
       this.play('larva-crawl');
       yield 90;
-      if (Math.random() > s.again || this.gap.dx > s.lungeRange || Math.abs(this.gap.above) > 60) break;
+      if (!this.again(s.again) || this.gap.dx > s.lungeRange || Math.abs(this.gap.above) > 60) break;
     }
     this.spent(s.rest);
   }
@@ -108,7 +108,7 @@ export class Carcass extends Hunter {
   private *swoop(): Script {
     const s = MONSTERS.carcass;
     yield* this.dive(s.diveUp);
-    if (this.crashed || this.playerGone || !this.sees || Math.random() > s.again) return this.spent(s.rest);
+    if (this.crashed || this.playerGone || !this.sees || !this.again(s.again)) return this.spent(s.rest);
     yield* this.dive(s.diveAgain);
     this.spent(s.rest);
   }
@@ -119,7 +119,7 @@ export class Carcass extends Hunter {
     this.setTint(0xff6a6a);
     this.cry('windup');
     this.warn(14, 8, 'coral');
-    yield* during(windup, (_k, dt) => {
+    yield* during(this.ready(windup), (_k, dt) => {
       this.hover(dt);
       this.face();
       this.setOrigin(0.5 + between(-1.4, 1.4) / this.width, this.originY);
@@ -224,15 +224,15 @@ export class Brute extends Walker {
     return { x: this.x + this.dir * BOULDER.ahead, y: this.y - BOULDER.up };
   }
 
-  /** `again`: já passou reto uma vez */
-  private *charge(again = false): Script {
+  /** `back`: já passou reto uma vez */
+  private *charge(back = false): Script {
     const s = MONSTERS.brute;
     this.body.setVelocityX(0);
     this.face();
     this.play('brute-windup');
     this.cry('windup');
     const shake = () => void this.setOrigin(0.5 + between(-1, 1) / this.width, this.originY);
-    yield* during((again ? s.chargeAgain : s.chargeUp) - TELL_MS, shake);
+    yield* during(this.ready(back ? s.chargeAgain : s.chargeUp) - TELL_MS, shake);
     this.warn(18, 34, 'coral', 11);
     yield* during(TELL_MS, shake);
     this.setOrigin(0.5, this.originY);
@@ -260,7 +260,7 @@ export class Brute extends Walker {
       yield* during(320, (k) => void this.body.setVelocityX(this.edgeAhead || this.wardAhead ? 0 : dir * s.charge * (1 - k) ** 2));
       this.body.setVelocityX(0);
       const { dx, above } = this.gap;
-      if (!again && !this.playerGone && this.sees && Math.abs(above) < 36 && dx < s.chargeRange && Math.random() < s.again)
+      if (!back && !this.playerGone && this.sees && Math.abs(above) < 36 && dx < s.chargeRange && this.again(s.again))
         return yield* this.charge(true);
       yield 100;
     }
@@ -274,7 +274,7 @@ export class Brute extends Walker {
     this.face();
     this.play('brute-rear');
     this.cry('windup');
-    yield s.crushUp - TELL_MS;
+    yield this.ready(s.crushUp) - TELL_MS;
     this.warn(8, 70, 'coral', 11);
     yield TELL_MS;
     const to = this.ctx.pack.lead(700, 0.6);
@@ -297,7 +297,7 @@ export class Brute extends Walker {
     this.face();
     this.play('brute-rear');
     this.cry('windup');
-    yield s.poundUp - TELL_MS;
+    yield this.ready(s.poundUp) - TELL_MS;
     this.warn(8, 70, 'coral', 11);
     yield TELL_MS;
     yield* this.slam();
@@ -323,7 +323,7 @@ export class Brute extends Walker {
     this.cry('windup');
     play('lever', this);
     fxOf(this.scene)?.dust(this.x + this.dir * 20, this.y, 8);
-    yield* during(s.hurlUp - TELL_MS, () => this.face());
+    yield* during(this.ready(s.hurlUp) - TELL_MS, () => this.face());
     this.warn(BOULDER.ahead, BOULDER.up, 'coral', 11);
     yield* during(TELL_MS, () => this.face());
     const shot = this.lob(this.hands, this.ctx.pack.lead(720, 0.6), s.hurl);

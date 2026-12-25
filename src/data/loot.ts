@@ -1,7 +1,9 @@
+import type { Rules } from './difficulty';
 import { ITEMS } from './items';
 import { randomWeapon, type WeaponId } from './weapons';
 
-// O que cai de um objeto do cenário quebrado (systems/Clutter.ts): na sorte, com o balanço dos itens das arenas do PvP.
+// O que cai na campanha: dos objetos do cenário quebrados (systems/Clutter.ts), na sorte, com o balanço dos itens das arenas do
+// PvP; e dos monstros, que derrubam sempre o mesmo item (`drop` em data/monsters.ts). Quanto vem em cada um, a dificuldade diz.
 
 /** Chance de cair algo */
 export const LOOT_CHANCE = 0.3;
@@ -22,9 +24,18 @@ function rare(ids: string[], power: (id: string) => number) {
 /** Sorteia o item que cai (null: nada); `guns` = as armas de fogo que ele tem */
 export function rollLoot(act: number, guns: WeaponId[]): string | null {
   if (Math.random() >= LOOT_CHANCE) return null;
-  const loads = guns.filter((id) => `d-${id}` in ITEMS);
+  const loads = guns.filter((id) => `a-${id}` in ITEMS);
   // Vida ou munição: aparece mais a que volta antes nas arenas
   const [life, load] = [often('health5'), act === 2 || loads.length ? often('a-mg') : 0];
   if (Math.random() * (life + load) < life) return rare(HEALTH, healing);
-  return act === 2 ? DUEL[Math.floor(Math.random() * DUEL.length)] : `d-${randomWeapon(loads)}`;
+  return act === 2 ? DUEL[Math.floor(Math.random() * DUEL.length)] : `a-${randomWeapon(loads)}`;
+}
+
+/** Quanto vem no que caiu: um punhado de balas de um objeto (`scrap`), ou uma parte do que o item dá; a vida não muda */
+export function lootAmount(id: string, { scraps, spoils }: Rules, scrap = false): number | undefined {
+  const def = ITEMS[id];
+  if (def.kind !== 'ammo' && def.kind !== 'fury' && def.kind !== 'meat') return undefined;
+  const [from, to] = scraps;
+  if (scrap && def.kind === 'ammo') return from + Math.floor(Math.random() * (to - from + 1));
+  return Math.max(1, Math.round(def.amount * spoils));
 }

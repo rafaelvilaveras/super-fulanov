@@ -10,6 +10,8 @@ export interface MenuItem {
   action?: () => void;
   /** Volta, sai ou desiste: tem som próprio */
   back?: boolean;
+  /** Cor desta linha quando escolhida (padrão: a do menu) */
+  accent?: number;
   /** Valor à direita; com `turn`, troca com ←/→ ou clicando nas setas */
   value?: () => string;
   turn?: (dir: -1 | 1) => void;
@@ -28,6 +30,8 @@ export interface MenuLook {
   width?: number;
   /** ESC */
   escape?: () => void;
+  /** Mudou a linha escolhida (e na primeira vez que aparece) */
+  pick?: (index: number) => void;
 }
 
 /** Versão do jogo num canto da tela (título e pausa) */
@@ -68,11 +72,12 @@ export class Menu {
     y: number,
     items: MenuItem[],
     selected = 0,
-    { accent = INK.gold, align = 0, line = 12, width = 120, escape }: MenuLook = {},
+    { accent = INK.gold, align = 0, line = 12, width = 120, escape, pick }: MenuLook = {},
   ) {
     [this.accent, this.align, this.width, this.line] = [accent, align, width, line];
     this.index = Phaser.Math.Clamp(selected, 0, items.length - 1);
     this.escape = escape;
+    this.pick = pick;
     this.glow = scene.add.graphics();
     this.rows = items.map((item, i) => this.row(item, i, y + i * line));
     // Uma adaga aponta a linha; no menu centrado, duas, uma de cada lado
@@ -96,6 +101,7 @@ export class Menu {
     scene.input.keyboard!.on('keydown', this.onKey);
   }
   private escape?: () => void;
+  private pick?: (index: number) => void;
 
   private row(item: MenuItem, i: number, y: number): Row {
     const { scene, x, align, width } = this;
@@ -201,7 +207,8 @@ export class Menu {
 
   /** Lê os valores de novo e pinta a linha escolhida */
   refresh() {
-    const { glow, x, align, width, accent } = this;
+    const { glow, x, align, width } = this;
+    const accent = this.rows[this.index].item.accent ?? this.accent;
     const left = x - width * align;
     this.rows.forEach(({ item, y, label, value, arrows, beads }, i) => {
       const on = i === this.index;
@@ -253,5 +260,6 @@ export class Menu {
       else glow.fillRect(x - 2 + d, y + half - 0.5, 2, 0.5);
     }
     this.point(0);
+    this.pick?.(this.index);
   }
 }

@@ -4,6 +4,7 @@ import { mapLine } from '../data/rooms';
 import { setNet } from '../net/Peer';
 import { currentAct } from '../systems/State';
 import { fixedCamera } from '../systems/View';
+import { difficultyItem } from '../ui/difficulty';
 import { HUD_PHASE, type HudPhase } from '../ui/hud';
 import { addVersionLabel, Menu, type MenuItem } from '../ui/Menu';
 import { OPTIONS_SIZE, optionsScreen } from '../ui/options';
@@ -29,7 +30,7 @@ export class PauseScene extends Phaser.Scene {
     const phase = target === 'Game' ? (this.registry.get(HUD_PHASE) as HudPhase | null | undefined) : null;
     const act = target === 'Game' ? currentAct(this.registry) : 1;
     const accent = accentOf(act);
-    const extra = (this.registry.get(PAUSE_ITEMS) as MenuItem[] | null | undefined) ?? [];
+    const extra = phase ? [difficultyItem()] : ((this.registry.get(PAUSE_ITEMS) as MenuItem[] | null | undefined) ?? []);
     dim(this, 0.6);
     addVersionLabel(this, 4, 174, 0);
 
@@ -55,7 +56,7 @@ export class PauseScene extends Phaser.Scene {
         panel(this, x, y, wide, h, act),
         heading(this, cx, y + 17, title, act, 58),
         write(this, cx, y + 37, note, { color: note === LOSS ? INK.ember : INK.dim, align: 0.5 }),
-        new Menu(this, cx, y + 53, items, selected, { accent, align: 0.5, width: extra.length ? 142 : 120, escape }),
+        new Menu(this, cx, y + 53, items, selected, { accent, align: 0.5, width: phase || !extra.length ? 120 : 142, escape }),
       ];
       if (phase) parts.push(phaseCard(this, x + 178, y + 6, phase));
       return { destroy: () => parts.forEach((o) => o.destroy()) };
@@ -84,11 +85,11 @@ export class PauseScene extends Phaser.Scene {
           'SAIR',
           LOSS,
           [
-            { label: 'NÃO, VOLTAR', back: true, action: () => main(2) },
+            { label: 'NÃO, VOLTAR', back: true, action: () => main(2 + extra.length) },
             { label: 'SIM, SAIR', back: true, action: () => backToTitle(this) },
           ],
           0,
-          () => main(2),
+          () => main(2 + extra.length),
         ),
       );
     main();
