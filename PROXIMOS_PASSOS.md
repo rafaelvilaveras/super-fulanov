@@ -1,8 +1,48 @@
 # Super Fulanov — próximos passos
 
-> Atualizado em 2026-12-22. Ler junto com o `CLAUDE.md` (estado do código e regras de trabalho).
+> Atualizado em 2026-12-24. Ler junto com o `CLAUDE.md` (estado do código e regras de trabalho).
 > Plano completo da fase 3: `~/.claude/plans/nome-super-fulanov-resolu-o-concurrent-micali.md` (só existe na máquina do trabalho; o essencial está aqui).
 > Regra de trabalho: **todo item visual novo ganha 3 versões numa página de comparação** (scratchpad) antes de entrar no repo, salvo quando o usuário dispensar.
+
+## LEVA DE 2026-12-24 (no site desde o mesmo dia, aguardando teste)
+
+Dez pedidos do usuário. O que cada um faz está no `CHANGELOG.md`; as escolhas dele e onde ajustar, no `CLAUDE.md`, "Estado atual".
+
+| Pedido | O que conferir no teste |
+| --- | --- |
+| IA dos inimigos, mais difícil mas justa | Se o aviso de cada golpe é visto a tempo; se algum monstro fica parado sem motivo; se a dificuldade sobe bem ao longo das fases. Do segundo pedido (Cuspidor com 75% de acerto, todos mais agressivos): se a cuspida parece justa. Do terceiro (menos frenéticos, com pausa entre os ataques, maior em quem atira): se algum ainda passa do ponto e se algum ficou parado demais |
+| Uma mira por arma | Leitura em fundo claro e escuro; o que cada mira mostra (recarga, carga, espalhamento) |
+| Objetos que quebram | Se dá para saber o que quebra; se cai item na medida |
+| Combate do Ato 2 (lâmina e braço) | Ritmo das seis lâminas; a janela de aparar (250 ms); a fome; botão direito e tecla L |
+| Música | Gosto e volume (OPÇÕES → MÚSICA, padrão 2); as trocas de clima; os três movimentos de cada chefe |
+| Fase inicial em cada ato | Se quem nunca jogou entende só pelas placas; se as lições por cumprir, que agora ficam no canto de baixo da tela (pedido dele), não atrapalham a luta |
+| Dificuldades FÁCIL, DIFÍCIL e PEDRO | Se o DIFÍCIL é mesmo um passo acima do FÁCIL; se o PEDRO é difícil sem ser injusto; em que fase ou chefe se morre demais. Números em `src/data/difficulty.ts` |
+| Objetos grandes que reagem | Os quatro sinos do campanário da Catedral e o das Ruínas; volume dos 14 sons; se 30 segundos é um bom tempo |
+| Munição de 2 a 3 nos objetos | Se basta na Metralhadora, no Raio e no Plasma, que gastam depressa: 3 balas não dão meio segundo de tiro |
+| Paredes rachadas com carga de pólvora | Se dá para entender, sem explicação, que é para atirar nos barriletes (Masmorras, duas paredes; Claustro, a laje da descida) |
+
+Ideias que ficaram de fora: a lâmina cortar o objeto ao meio; mais objetos na Fundição e na Fenda.
+
+Achados fora do pedido, inofensivos, à espera de resposta: ao sair de uma fase o console mostra "No texture found matching key" (`light-normals`, com LUZ: SIMPLES, e `cataract-Game`, na Fenda).
+
+Esperando resposta do usuário: se começa o Ato 3 (abaixo); número da versão (v0.14.0?) e tag; relay do PvP (em espera a pedido dele); Escopeta de 6 para 7 por chumbo; equilíbrio da Metralhadora no PvP; nomes novos para "Metralhadora" e "Raio".
+
+## ATO 3 — a fuga (só começa com o aval do usuário)
+
+Pedido de 2026-12-24. Nada disto existe ainda; o plano se faz com ele quando der o aval.
+
+O que ele já decidiu:
+- A Abominação dominou o braço do Fulanov. O Ato 2 passa a ser a busca por uma cura, e o Ato 3, a fuga.
+- O ato é mais vertical: uma subida até a superfície.
+- Armas diferentes das dos outros dois atos, e um chefe completamente diferente.
+
+O que isso muda no que já está pronto:
+- **Começo do Ato 2:** hoje ele acha a Garra (um pedaço da carne da Abominação) numa gruta da Praia da Ressaca. Na história nova, ela já vem no braço dele desde o fim do Covil: mudam a cena da passagem, a gruta e a placa que ensina.
+- **Fim do Ato 2:** deixa de ser o fim do jogo. O epílogo, a tela que amanhece e o NOVO JOGO+ vão para o fim do Ato 3; entre os dois entra uma passagem nova, como a queda do Ato 1 para o 2.
+- **Código que só conhece dois atos:** `actOf`, `inAct`, `WEAPON_PHASE`, `basicsFor`, HUD, cores das telas, FASES, música (um estilo por ato), saves e o `check:maps`.
+- **Subida:** o Farol Afundado (48 x 80 tiles) é a única fase em pé e serve de modelo; a DSL dos mapas recusa mais de um poço com degraus (`shaft`) por fase, regra feita para fases deitadas.
+
+A decidir com ele: quantas fases; como se sobe (escalar, gancho, elevadores, algo que o persegue por baixo); as armas, com três propostas, como nos outros atos; quem é o chefe; se a cura existe e o que acontece com o braço; a roupa.
 
 ## VISUAL NOVO (começou em 2026-12-21, completo em 2026-12-23, aguardando teste)
 
@@ -26,7 +66,7 @@ Decisão do usuário: três direções de cenário, para as fases do Ato 1 não 
 10. **Título, telas, HUD, treino e lobby** (HUD melhor e a opção do treino foram pedidos em 2026-12-23): prontos, aguardando teste. O treino tem um quadro à vista para o ato, o nível (Mk I/II/III) e a armadura.
 11. Cenário e luz das 3 arenas e da sala de treino: prontos (2026-12-23), aguardando teste.
 12. **Armas do MARINE** (pedido em 2026-12-23: mais próximas do universo de Warhammer 40k, com nomes e emblemas próprios): prontas, aguardando teste. Cheat MARINE; com MK2 e MK3 veem-se os outros níveis.
-13. **Alternativas para o PvP** (pedido em 2026-12-23): pesquisadas, esperando a escolha do usuário. Ver "PVP EM REDE CORPORATIVA", logo abaixo.
+13. **Alternativas para o PvP** (pedido em 2026-12-23): pesquisadas; em espera a pedido do usuário ("vamos esquecer o PvP por enquanto"). Ver "PVP EM REDE CORPORATIVA", logo abaixo.
 
 Em 2026-12-22 o usuário pediu para seguir até o fim sem parar entre as fases; as direções e as linhas dos projéteis já estão escolhidas, o resto não precisa de páginas de versões.
 
@@ -55,6 +95,8 @@ Critérios do usuário: sem custo e que funcione em redes corporativas. Sem TURN
 Fontes: [preço](https://developers.cloudflare.com/durable-objects/platform/pricing/) e [local](https://developers.cloudflare.com/durable-objects/reference/data-location/) dos Durable Objects, [onde eles rodam](https://where.durableobjects.live/), [Workers sem cartão](https://workers.cloudflare.com/), [limites do Supabase Realtime](https://supabase.com/docs/guides/realtime/limits), [limites da Ably](https://ably.com/docs/platform/pricing/limits), [Oracle Free Tier](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier.htm).
 
 ## ATO 2 — Cidade afogada (implementado em 2026-12-09, aguardando teste no navegador)
+
+> Desde 2026-12-24 as magias deram lugar às lâminas e ao braço da Abominação, e a `ressaca` abre o ato (ver a leva acima). O que esta seção diz sobre magias, Chicote e SFX líquidos é história.
 
 Decisões do usuário: fases 8-14 depois da Abominação; tema **Cidade afogada**; inimigos e chefe novos, diferentes dos do Ato 1.
 - **Passagem:** o Fulanov perde armas, Mk, armaduras e tanques (volta a 100 de vida), mas mantém as habilidades (pulo duplo). Ganha uma roupa nova.
