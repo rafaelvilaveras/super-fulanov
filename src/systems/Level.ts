@@ -8,7 +8,7 @@ import { WEAPON_PHASE } from '../data/campaign';
 import { actOf } from '../data/rooms';
 import { inAct, isArm, isBlade, weaponName, WEAPONS, type WeaponId } from '../data/weapons';
 import { applyWeaponLevels } from './State';
-import { addCrackedGlow, addPool, addSecretVeil, addSpikes, addTorch, FAKE_WALL_DEPTH, Gate, isPool, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
+import { addCrackedGlow, addPool, addSecretVeil, addSpikes, addTorch, Charge, FAKE_WALL_DEPTH, Gate, isPool, liftSecretVeil, JumpPad, KEY_COLORS, KeyPickup, Lever, Rune, WeaponPickup } from '../entities/LevelProps';
 import type { Player } from '../entities/Player';
 import { HUD_PHASE, type HudPhase } from '../ui/hud';
 import { TOAST } from '../ui/Toasts';
@@ -45,6 +45,25 @@ function tilesIn({ x, y, w, h }: Area) {
   return tiles;
 }
 
+/** Parede rachada com carga de pólvora: os blocos em que a carga está (`core`) e os da parede inteira ("x,y" em tiles) */
+interface ChargedWall {
+  charge: Charge;
+  core: string[];
+  wall: string[];
+}
+const cellOf = (t: { x: number; y: number }) => `${t.x},${t.y}`;
+/** A parede rachada inteira de que estes tiles fazem parte */
+function wallAround(ground: Phaser.Tilemaps.TilemapLayer, from: [number, number][]) {
+  const wall = new Map<string, [number, number]>();
+  for (const queue = [...from]; queue.length; ) {
+    const [tx, ty] = queue.pop()!;
+    if (wall.has(`${tx},${ty}`) || ground.getTileAt(tx, ty)?.index !== TILE.CRACKED) continue;
+    wall.set(`${tx},${ty}`, [tx, ty]);
+    queue.push([tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]);
+  }
+  return [...wall.keys()];
+}
+
 /** Espinhos: o dano cresce a cada golpe seguido (10, 20, 30...); sair deles por um tempo zera a conta */
 /** Espera entre o aviso do segredo e o dos 100% */
 const COMPLETE_DELAY_MS = 1600;
@@ -57,6 +76,9 @@ const SPIKE_STREAK_RESET_MS = 1500;
 /** Transparência das paredes falsas depois que o segredo é achado */
 const FAKE_FOUND_ALPHA = 0.45;
 const CRACKED_COLOR = 0x6e3a28;
+/** Carga de pólvora: raio (px) do que ela leva na hora, e quanto espera cada fileira de blocos depois dele (ms) */
+const CHARGE_BLAST = 84;
+const CRUMBLE_MS = 90;
 /** Ato 2: cor dos estilhaços de coral, da água e das correntes */
 const CORAL_COLOR = 0xc8604e;
 /** Quão rápido a corrente puxa a velocidade do jogador para a dela (por segundo) */
@@ -104,6 +126,8 @@ export class Level {
   private gates = new Map<string, Gate>();
   /** Pulso vermelho de cada bloco de parede rachada ainda de pé ("x,y" do tile) */
   private crackedGlows = new Map<string, Phaser.GameObjects.Rectangle>();
+  /** As que ainda têm a carga por estourar */
+  private charged: ChargedWall[] = [];
   private state: LevelSave;
   /** Já pego nesta fase (fica no save): pacotes de munição dos segredos */
   isTaken(id: string) {
@@ -141,7 +165,7 @@ export class Level {
     private room: Room,
     private roomKey: string,
     private player: Player,
-    combat: Combat,
+    private combat: Combat,
     private fx: Fx,
     private hooks: LevelHooks,
   ) {
@@ -156,6 +180,9 @@ export class Level {
     // Paredes já quebradas continuam quebradas (menos as que não existem mais: a planta mudou desde o save)
     const { scenery } = hooks;
     const coral = new Set(level.corals.flatMap((area) => tilesIn(area).map(String)));
+    const walls = level.charges.map((area) => ({ area, core: tilesIn(area).map(String), wall: wallAround(ground, tilesIn(area)) }));
+    // Quem quebrou só o meio, antes de haver cargas: o resto da parede cai também
+    for (const { core, wall } of walls) if (core.some((cell) => st.broken.includes(cell))) st.broken = [...new Set([...st.broken, ...wall])];
     st.broken = st.broken.filter((cell) => {
       const [tx, ty] = cell.split(',').map(Number);
       const there = coral.has(cell) || ground.getTileAt(tx, ty)?.index === TILE.CRACKED;
@@ -169,6 +196,13 @@ export class Level {
       if (t.index === TILE.CRACKED && !scenery) this.crackedGlows.set(`${t.x},${t.y}`, addCrackedGlow(scene, t.getCenterX(), t.getCenterY(), t.width));
       if (t.index === TILE.SPIKES) this.spikes.push(addSpikes(scene, t, act));
     });
+    for (const { area, core, wall } of walls) {
+      if (core.some((cell) => st.broken.includes(cell))) continue;
+      const it = { charge: new Charge(scene, area), core, wall };
+      this.charged.push(it);
+      combat.targets.add(it.charge);
+      it.charge.once('blow', () => this.blow(it));
+    }
 
     // Portões: bloqueiam até abrir; com chave, abrem ao encostar com ela
     for (const g of level.gates) {
@@ -546,18 +580,52 @@ export class Level {
     }
   }
 
+  /** Explosão em (x, y): caem os blocos rachados que ela alcança; se alcança a carga de pólvora, a parede inteira */
   private breakCracked(x: number, y: number, radius: number) {
-    const ground = this.room.ground;
-    const tiles = ground.getTilesWithinShape(new Phaser.Geom.Circle(x, y, radius)).filter((t) => t.index === TILE.CRACKED);
+    const cells = this.room.ground
+      .getTilesWithinShape(new Phaser.Geom.Circle(x, y, radius))
+      .filter((t) => t.index === TILE.CRACKED)
+      .map(cellOf);
+    for (const it of [...this.charged]) if (it.core.some((cell) => cells.includes(cell))) this.blow(it);
+    this.fell(cells);
+  }
+
+  /** A carga estoura e leva a parede inteira, do meio para as pontas. Não fere ninguém: quem está sem granadas atira de perto */
+  private blow(it: ChargedWall) {
+    if (!this.charged.includes(it)) return;
+    const { charge, wall } = it;
+    this.charged = this.charged.filter((other) => other !== it);
+    this.combat.targets.delete(charge);
+    charge.spend();
+    const { x, y } = charge;
+    this.combat.show({ k: 'boom', x, y, r: CHARGE_BLAST, h: 'fire' });
+    // Como qualquer explosão: quebra os objetos em volta e os monstros ouvem
+    this.combat.emit('explode', x, y, CHARGE_BLAST);
+    const rows = new Map<number, string[]>();
+    for (const cell of wall.filter((c) => !this.state.broken.includes(c))) {
+      const [tx, ty] = cell.split(',').map(Number);
+      const row = Math.ceil(Math.max(0, Math.hypot((tx + 0.5) * TS - x, (ty + 0.5) * TS - y) - CHARGE_BLAST) / TS);
+      rows.set(row, [...(rows.get(row) ?? []), cell]);
+    }
+    for (const [row, cells] of rows) this.scene.time.delayedCall(row * CRUMBLE_MS, () => this.fell(cells));
+    // Já contam como caídos: o save não espera a poeira
+    this.state.broken.push(...[...rows.values()].flat());
+  }
+
+  /** Derruba estes blocos ("x,y") da parede rachada, os que ainda estiverem de pé */
+  private fell(cells: string[]) {
+    const { ground } = this.room;
+    const tiles = cells.map((cell) => ground.getTileAt(...(cell.split(',').map(Number) as [number, number]))).filter((t) => t?.index === TILE.CRACKED);
     if (!tiles.length) return;
     for (const t of tiles) {
       ground.removeTileAt(t.x, t.y);
-      this.state.broken.push(`${t.x},${t.y}`);
-      this.crackedGlows.get(`${t.x},${t.y}`)?.destroy();
+      this.crackedGlows.get(cellOf(t))?.destroy();
       this.fx.burst(t.getCenterX(), t.getCenterY(), CRACKED_COLOR);
     }
+    const gone = tiles.map(cellOf);
+    this.state.broken.push(...gone.filter((cell) => !this.state.broken.includes(cell)));
     this.revision++;
-    this.hooks.scenery?.crumble(tiles.map((t) => `${t.x},${t.y}`));
+    this.hooks.scenery?.crumble(gone);
     play('collapse', { x: tiles[0].getCenterX(), y: tiles[0].getCenterY() });
     this.scene.cameras.main.shake(250, 0.006);
   }

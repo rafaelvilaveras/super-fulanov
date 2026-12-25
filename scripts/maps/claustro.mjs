@@ -1,6 +1,6 @@
 // Fase 6 — Claustro dos Lamentos. Arma: Desintegrador (um tiro só, sem caixas de munição).
 // Duas galerias com um jardim a céu aberto no meio; no fim da galeria leste, o portão de osso (Z). Uma laje rachada no
-// jardim só quebra com explosão (granada ou foguete) e derruba nas criptas (X): a oeste a chave e a alavanca (Y), a leste
+// jardim quebra com uma explosão ou com um tiro na carga de pólvora dela e derruba nas criptas (X): a oeste a chave e a alavanca (Y), a leste
 // o cofre do Desintegrador, guardado por brutamontes. A alavanca abre a grade do poço que sobe ao lado do portão.
 import { createMap } from './lib.mjs';
 
@@ -19,7 +19,7 @@ export default function claustro() {
   m.enemy('gunner', 21, 15).enemy('sentry', 28, 15).enemy('wraith', 38, 7, { air: true });
   // Laje rachada sobre as criptas, com explosivos por perto
   m.item('a-grenade', 40, 15).item('a-rocket', 47, 15);
-  m.cracked(42, 16, 3, 1).carve(42, 17, 3, 8);
+  m.cracked(42, 16, 3, 1).charge(43, 16, 1).carve(42, 17, 3, 8);
   m.checkpoint(59, 12);
   m.enemy('brute', 76, 15).enemy('fallen', 86, 15).enemy('wraith', 95, 9, { air: true }).enemy('herald', 101, 15).enemy('fallen', 111, 15);
   m.item('health25', 74, 15).item('a-grenade', 93, 15);

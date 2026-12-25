@@ -146,8 +146,19 @@ export function createMap(key, w, h, { carved = false, doubleJump = false } = {}
     },
     /** Grade fixa: bloqueia o corpo, deixa passar tiros */
     grate(x, y, ch = 3, cw = 1) { fill(x, y, cw, ch, GRATE); return m; },
-    /** Parede rachada: quebra com explosão */
+    /** Parede rachada: quebra onde uma explosão a alcança (no Ato 1, precisa de uma carga: `charge`) */
     cracked(x, y, cw, ch) { fill(x, y, cw, ch, CRACKED); return m; },
+    /**
+     * Carga de pólvora encravada numa parede rachada, com o canto em (x, y): 2 x 2 blocos ou, em parede fina, 1. Um tiro de
+     * qualquer arma nela derruba a parede inteira: assim ninguém fica preso sem granadas (o check:maps cobra).
+     */
+    charge(x, y, size = 2) {
+      checks.push(() => {
+        for (let j = y; j < y + size; j++) for (let i = x; i < x + size; i++) if (at(i, j) !== CRACKED) throw new Error(`${key}: carga em (${x}, ${y}) fora da parede rachada`);
+      });
+      rect('charge', 'charge', x, y, size, size);
+      return m;
+    },
     /** Espinhos apoiados no chão */
     spikes(x, y, cw) { fill(x, y, cw, 1, SPIKES); return m; },
     /** Escada de degraus alternados num poço (só um por mapa: a regra do fluxo horizontal) */

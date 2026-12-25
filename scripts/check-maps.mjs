@@ -1,7 +1,8 @@
 // Verificador de alcance dos mapas gerados (pnpm check:maps): simula a física do jogador (pulo, pulo duplo, jump
 // pads, descer de viga, prender-se na parede com a Garra) e segue a progressão (chaves, alavancas, runas, paredes rachadas, armas, pulo duplo; na
 // campanha o que as fases anteriores dão já vem junto, então dá para verificar uma só). Acusa: saída inalcançável, itens/segredos/armas/checkpoints
-// fora de alcance, portão que nunca abre, lugar de onde não se chega à saída (preso) e queda para fora do mapa.
+// fora de alcance, portão que nunca abre, parede rachada que só se abre gastando munição, lugar de onde não se chega à saída (preso) e queda
+// para fora do mapa.
 // Uso: pnpm check:maps [mapa ...] [--pulo=0.97]   (--pulo: fração do pulo real, para achar saltos no limite)
 // Com mais de um mapa, cada um roda num processo próprio, vários ao mesmo tempo.
 // A física vem de src/config.ts (PLAYER, GRAVITY, TILE_SIZE). Mapas do PvP rodam com pulo duplo e explosivos.
@@ -53,7 +54,25 @@ function load(key) {
     for (const q of o.properties ?? []) p[q.name] = q.value;
     return { type: o.type, name: o.name, x: o.x, y: o.y, w: o.width, h: o.height, ...p };
   });
-  return { key, W: j.width, H: j.height, ground, objs };
+  return { key, W: j.width, H: j.height, ground, objs, walls: crackedWalls(ground, j.width, objs) };
+}
+/** Paredes rachadas: os blocos de cada uma (posição na grade) e a carga de pólvora encravada nela, se houver */
+function crackedWalls(ground, W, objs) {
+  const seen = new Set();
+  const walls = [];
+  ground.forEach((_, first) => {
+    const cells = [];
+    for (const queue = [first]; queue.length; ) {
+      const i = queue.pop();
+      if (ground[i] !== CRACKED || seen.has(i)) continue;
+      seen.add(i);
+      cells.push(i);
+      queue.push(i + 1, i - 1, i + W, i - W);
+    }
+    const charge = objs.find((o) => o.type === 'charge' && cells.includes((o.y / T) * W + o.x / T));
+    if (cells.length) walls.push({ cells, charge, at: `${first % W},${Math.floor(first / W)}` });
+  });
+  return walls;
 }
 
 /** Mundo para um estado de progressão: grade de colisão (0 livre, 1 sólido, 2 viga) */
@@ -64,7 +83,7 @@ function world(map, st) {
     const t = map.ground[i];
     if (t === 0 || t === SPIKES) grid[i] = 0;
     else if (t === BEAM) grid[i] = 2;
-    else if (t === CRACKED && st.broken) grid[i] = 0;
+    else if (st.broken.has(i)) grid[i] = 0;
     else grid[i] = 1;
   }
   // paredes de coral: só a investida quebra
@@ -314,8 +333,8 @@ const areaHit = (a, cells) => {
   return false;
 };
 
-/** Linha de tiro livre (grades e vigas deixam passar) */
-function los(wd, x0, y0, x1, y1) {
+/** Linha de tiro livre (grades e vigas deixam passar); `into` = área do próprio alvo, encravado na parede */
+function los(wd, x0, y0, x1, y1, into = null) {
   const d = Math.hypot(x1 - x0, y1 - y0);
   if (d > wd.reach) return false;
   const n = Math.ceil(d / 8);
@@ -323,13 +342,15 @@ function los(wd, x0, y0, x1, y1) {
     const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
     const cx = Math.floor(x / T), cy = Math.floor(y / T);
     const t = wd.rawGround[cy * wd.W + cx];
-    if (wd.grid[cy * wd.W + cx] === 1 && t !== GRATE) return false;
+    if (wd.grid[cy * wd.W + cx] === 1 && t !== GRATE && !(into && overlap(into, x, y, x, y))) return false;
   }
   return true;
 }
+/** Dali se acerta a carga desta parede? Com qualquer arma: a pistola não acaba, as granadas sim */
+const hitsCharge = (wd, n, { charge }) => los(wd, n.x, n.y - 32, charge.x + charge.w / 2, charge.y + charge.h / 2, charge);
 
 function check(map, carry) {
-  const st = { open: new Set(), broken: false, dj: carry.dj, dash: !!carry.dash, keys: new Set(), weapons: new Set(carry.weapons) };
+  const st = { open: new Set(), broken: new Set(), dj: carry.dj, dash: !!carry.dash, keys: new Set(), weapons: new Set(carry.weapons) };
   // portões de chefe: entrada aberta antes da luta; saída abre quando o chefe cai (alcançar a arena)
   const gates = map.objs.filter((o) => o.type === 'gate');
   for (const g of gates) if (g.boss === 'entry') st.open.add(g.id);
@@ -352,11 +373,13 @@ function check(map, carry) {
         (o.type === 'key' && !st.keys.has(o.color)) || (o.type === 'weapon' && !st.weapons.has(o.id)) ||
         (o.type === 'powerup' && o.id === 'doubleJump' && !st.dj) || (o.type === 'powerup' && o.id === 'dash' && !st.dash) ||
         ((o.type === 'lever' || o.type === 'rune') && (gatesShut.some((g) => g.id === o.target) || map.objs.some((w) => w.type === 'water' && w.id === o.target && !st.open.has(w.id)))));
+      const charged = map.walls.filter((w) => w.charge && !st.broken.has(w.cells[0]));
       const arena = gatesShut.some((g) => g.boss === 'exit') && map.objs.find((o) => o.type === 'bossArena' || o.type === 'boss');
       const exitsHere = map.objs.filter((o) => o.type === 'exit');
       // em cima de espinhos: morre aos poucos (não fica preso)
       const onSpikes = (n) => [n.x - 6, n.x, n.x + 6].some((x) => map.ground[(n.y / T - 1) * map.W + Math.floor(x / T)] === SPIKES);
       const isGoal = (n) => onSpikes(n) || goals.some((o) => near(n, o) || (o.type === 'rune' && los(wd, n.x, n.y - 32, o.x, o.y - 16))) ||
+        charged.some((w) => hitsCharge(wd, n, w)) ||
         (arena && overlap(arena, n.x - 7, n.y - 44, n.x + 7, n.y)) ||
         exitsHere.some((e) => overlap(e, n.x - 7, n.y - 44, n.x + 7, n.y + 1) || (Math.abs(n.x - (e.x + e.w / 2)) < e.w / 2 + 40 && n.y > e.y && n.y <= e.y + e.h + 4));
       for (const c of stuckIn(res, isGoal)) if (!stuckSeen.has(c)) stuckSeen.set(c, log.length ? log[log.length - 1] : 'início');
@@ -392,13 +415,20 @@ function check(map, carry) {
       }
       if (open) { st.open.add(g.id); changed = true; log.push(`portão ${g.id}`); }
     }
-    if (!st.broken && BREAKERS.some((w) => st.weapons.has(w)) && map.ground.includes(CRACKED)) { st.broken = true; changed = true; log.push('paredes rachadas'); }
+    for (const wall of map.walls.filter((w) => !st.broken.has(w.cells[0]))) {
+      if (!(wall.charge ? [...res.nodes.values()].some((n) => hitsCharge(wd, n, wall)) : BREAKERS.some((w) => st.weapons.has(w)))) continue;
+      wall.cells.forEach((i) => st.broken.add(i));
+      changed = true;
+      log.push(`parede rachada ${wall.at}`);
+    }
     if (!changed) break;
   }
   // relatório
   const cells = res.cellsAll;
   const out = [];
   const exits = map.objs.filter((o) => o.type === 'exit');
+  // No Ato 1 quem quebra parede gasta munição; no 2, o Malho não gasta nada
+  if (!ACT2.includes(map.key)) for (const w of map.walls) if (!w.charge) out.push(`parede rachada sem carga de pólvora em ${w.at}: quem gasta as granadas fica preso`);
   for (const e of exits) if (!areaHit(e, cells)) out.push(`SAÍDA inalcançável (→ ${e.to}) em ${e.x / T},${e.y / T}`);
   for (const o of map.objs) {
     const at = `${Math.floor(o.x / T)},${Math.floor((o.y - 1) / T)}`;

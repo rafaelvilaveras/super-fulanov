@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FITTINGS, LAVA } from '../art/scenes';
 import { weaponTexture } from '../art/sprites';
+import { TILE_SIZE } from '../config';
 import type { Hit, Target } from '../combat/types';
 import { TILE, tileFrame, tileSheet, torchAnim } from '../data/tiles';
 import { isGun, WEAPONS, type WeaponId } from '../data/weapons';
@@ -250,6 +251,46 @@ export class Rune extends Trigger {
     if (this.used) return;
     play('rune', this);
     super.activate();
+  }
+}
+
+/** O corpo da carga passa tanto da parede para cada lado (px): o tiro que bate na rocha ao lado dela também a acerta */
+const CHARGE_REACH = 14;
+
+/**
+ * Carga de pólvora encravada numa parede rachada: um tiro de qualquer arma a estoura (evento `blow`) e a parede inteira
+ * vai junto (systems/Level.ts). É a saída de quem gastou as granadas.
+ */
+export class Charge extends Phaser.Physics.Arcade.Sprite implements Target {
+  declare body: Phaser.Physics.Arcade.Body;
+  readonly prop = true;
+  readonly matter = 'wood';
+  alive = true;
+  private aura: Phaser.GameObjects.Image;
+
+  constructor(scene: Phaser.Scene, { x, y, w, h }: Area) {
+    super(scene, x + w / 2, y + h / 2, FITTINGS, w > TILE_SIZE ? 'charge' : 'charge-small');
+    scene.add.existing(this);
+    scene.physics.add.existing(this);
+    const [bw, bh] = [w + CHARGE_REACH * 2, h + CHARGE_REACH * 2];
+    this.body.setAllowGravity(false).setImmovable(true).setSize(bw, bh, false).setOffset(this.displayOriginX - bw / 2, this.displayOriginY - bh / 2);
+    this.body.moves = false;
+    this.aura = addTargetGlow(scene, this.x, this.y, w > TILE_SIZE ? 1.2 : 0.7);
+    // Como a alavanca e o olho: por cima da escuridão, visível de longe
+    this.setDepth(GLOW_DEPTH + 1);
+  }
+
+  takeHit(_hit: Hit) {
+    this.emit('blow');
+    return true;
+  }
+
+  /** Some no estouro (o corpo fica: quem a acertou ainda pergunta onde ela estava) */
+  spend() {
+    this.alive = false;
+    this.setVisible(false);
+    this.scene.tweens.killTweensOf(this.aura);
+    this.aura.destroy();
   }
 }
 

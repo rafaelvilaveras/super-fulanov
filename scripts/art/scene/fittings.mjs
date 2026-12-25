@@ -1,9 +1,9 @@
 // Peças que se mexem ou somem no jogo (src/entities/LevelProps.ts): portão levadiço, fechadura, alavanca, olho rúnico,
-// chave, plataforma de salto e o altar de salvar (para os mapas sem cenário desenhado). Um atlas só, para todas as fases.
+// carga de pólvora, chave, plataforma de salto e o altar de salvar (para os mapas sem cenário desenhado). Um atlas só, para todas as fases.
 import { toFrame } from '../atlas.mjs';
 import { develop, mat } from '../develop.mjs';
 import { PLANE } from '../normals.mjs';
-import { model, render } from '../sculpt.mjs';
+import { model, noise3, render } from '../sculpt.mjs';
 import { LIMESTONE } from './looks.mjs';
 import { fbm, hash } from './noise.mjs';
 import { prop } from './props.mjs';
@@ -17,6 +17,7 @@ const MATS = {
   apagado: mat(0xd83038, { glow: true, shadow: 0x5a0a14, light: 0xffc0b0 }),
   marfim: mat(0xe6dabc, { spec: 0.5, gloss: 16, light: 0xffffff, shadow: 0x6a2a20 }),
   aceso: mat(0x5ae0ea, { glow: true, shadow: 0x104a5a, light: 0xeaffff }),
+  zarcao: mat(0xa02a20, { spec: 0.2, shadow: 0x2a0a14, light: 0xffb08a }),
 };
 
 /** Relevo → quadro com o apoio no meio da base */
@@ -133,6 +134,67 @@ function rune({ look = 0, open = 1, on = false }) {
   return carve({ m, w: c * 2, h: c * 2, ox: c, oy: c });
 }
 
+/** Barrilete de pólvora em pé, com a base em (cx, y1): vermelho gasto, aros de ferro e uma caveira pintada */
+function keg(m, cx, y1, z, seed) {
+  const worn = (p) => (noise3(p[0] * 0.3 + seed * 7, p[1] * 0.16, p[2] * 0.3) > 0.66 ? 'madeira' : null);
+  m.part('zarcao', { bump: [0.3, 0.3], paint: worn }, (g) =>
+    g
+      .cone([cx, y1 - 13, z], [cx, y1 - 2, z], 11, 9)
+      .cone([cx, y1 - 13, z], [cx, y1 - 24, z], 11, 9)
+      .box([cx, y1 - 35, z], [14, 9, 14], 0, undefined, true)
+      .box([cx, y1 + 9, z], [14, 9, 14], 0, undefined, true),
+  );
+  for (const [up, r] of [
+    [2.5, 9.7],
+    [7.6, 10.9],
+    [18.4, 10.9],
+    [23.6, 9.6],
+  ])
+    m.part('ferro', { bump: [0.2, 0.5] }, (g) => g.ring([cx, y1 - up, z], [0, 1, 0], r, 0.95));
+  m.part('madeira2', {}, (g) => g.cyl([cx, y1 - 25, z], [cx, y1 - 26.4, z], 8, 0.4));
+  m.part('marfim', { k: 0.8 }, (g) => g.ball([cx, y1 - 14.2, z + 10.6], [3.7, 3.3, 1.3]).box([cx, y1 - 11, z + 10.6], [2.1, 1.3, 1], 0.4));
+  m.part('breu', {}, (g) => g.ball([cx - 1.6, y1 - 13.8, z + 11.9], [1, 1.1, 0.8]).ball([cx + 1.6, y1 - 13.8, z + 11.9], [1, 1.1, 0.8]));
+}
+/** Pavio que sai da tampa de um barrilete com a base em (cx, y1) */
+const fuse = (m, cx, y1, z) =>
+  m.part('corda', {}, (g) =>
+    g.cone([cx + 2, y1 - 26, z + 1], [cx + 7, y1 - 28.6, z + 7], 0.8).cone([cx + 7, y1 - 28.6, z + 7], [cx + 12.4, y1 - 21, z + 11], 0.8),
+  );
+/** Buraco escuro de beira quebrada, quase quadrado, em volta de (cx, cy) */
+function hole(m, cx, cy, rx, ry, seed) {
+  const n = 26;
+  const rim = Array.from({ length: n }, (_, i) => {
+    const [u, v] = [Math.cos((i / n) * Math.PI * 2), Math.sin((i / n) * Math.PI * 2)];
+    const k = (0.79 + hash(i, seed, 9) * 0.15) / Math.max(Math.abs(u), Math.abs(v)) ** 0.55;
+    return [cx + u * rx * k, cy + v * ry * k];
+  });
+  m.part('breu', {}, (g) => g.pol(rim, 1, 0.4, -16));
+}
+/** Carga de pólvora no buraco que abriram para ela no meio da parede: três barriletes amarrados. O apoio é o centro */
+function charge() {
+  const m = model();
+  const [s, c] = [72, 36];
+  const floor = c + 27;
+  hole(m, c, c, 32, 31, 2);
+  keg(m, c, floor - 26, -5, 1);
+  keg(m, c - 11.6, floor, 0, 2);
+  keg(m, c + 11.6, floor, 0, 3);
+  m.part('corda', { bump: [0.4, 0.9] }, (g) =>
+    g.cone([c - 22.6, floor - 20, 6], [c, floor - 27.4, 11], 1).cone([c, floor - 27.4, 11], [c + 22.6, floor - 20, 6], 1),
+  );
+  fuse(m, c, floor - 26, -5);
+  return carve({ m, w: s, h: s, ox: c, oy: c });
+}
+/** A da laje fina: um barrilete meio enterrado, com a tampa acima do piso. O apoio é o centro do bloco */
+function chargeSmall() {
+  const m = model();
+  const [cx, cy] = [18, 34]; // o piso fica 16 px acima do centro
+  hole(m, cx, cy - 5, 17, 10, 4);
+  keg(m, cx, cy + 2, 0, 3);
+  fuse(m, cx, cy + 2, 0);
+  return carve({ m, w: 36, h: 46, ox: cx, oy: cy });
+}
+
 /** Chave deitada, em metal neutro */
 function key() {
   const m = model();
@@ -187,6 +249,8 @@ export function fittings() {
       'rune-half': rune({ open: 0.35 }),
       'rune-shut': rune({ open: 0 }),
       'rune-on': rune({ open: 0, on: true }),
+      charge: charge(),
+      'charge-small': chargeSmall(),
       key: key(),
       jumppad: cast(32, 14, jumppad),
       altar: toFrame(altar, PLANE.ground),

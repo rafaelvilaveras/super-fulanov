@@ -1,7 +1,8 @@
 // Fase 2 — Masmorras de Ferro (zigue-zague de três andares). Armas: Metralhadora, Lança-granadas.
 // Em cima, da guarita ao salão do carrasco: o portão de osso (Z) está trancado, e um alçapão derruba no andar do meio, que
 // volta para oeste. No arsenal fica o Lança-granadas, que quebra a parede rachada antes do buraco para o andar de baixo.
-// Este vai para leste até a chave (X), atrás de outra parede rachada. A alavanca (Y) abre o poço que sobe direto ao lado
+// Este vai para leste até a chave (X), atrás de outra parede rachada. Quem gastou as granadas derruba cada uma com um tiro
+// na carga de pólvora encravada nela. A alavanca (Y) abre o poço que sobe direto ao lado
 // do portão.
 //
 // O cenário desta fase é desenhado em cima desta planta (scripts/art/scene/rooms/masmorras.mjs): mudou a planta, rode
@@ -46,8 +47,8 @@ export default function masmorras() {
   m.beam(30, 21, 4).beam(27, 18, 3);
   m.carve(26, 13, 8, 2).beam(29, 15, 2);
   m.secret(26, 13, 8, 2).powerup('mk-mg', 32, 14).powerup('hpUp1', 27, 14);
-  // Parede rachada: só o Lança-granadas abre o caminho até o buraco para baixo
-  m.cracked(12, 16, 2, 8).carve(5, 17, 7, 7).carve(6, 24, 3, 6);
+  // Parede rachada: uma granada ou um tiro na carga abre o caminho até o buraco para baixo
+  m.cracked(12, 16, 2, 8).charge(12, 19).carve(5, 17, 7, 7).carve(6, 24, 3, 6);
   // Armadura I: parede falsa no fim do andar
   m.fakewall(4, 22, 1, 2).carve(1, 22, 3, 2).secret(1, 22, 3, 2).powerup('armor1', 2, 23);
 
@@ -66,7 +67,7 @@ export default function masmorras() {
   m.beam(56, 35, 5).beam(64, 32, 5).beam(68, 35, 5).beam(70, 29, 6).item('health25', 66, 31).item('a-mg', 73, 28);
   m.enemy('gunner', 56, 37).enemy('spitter', 61, 37).enemy('brute', 70, 37).enemy('carcass', 74, 31, { air: true });
   // 13. Câmara da chave (X), atrás da outra parede rachada, com a alavanca do poço (Y)
-  m.cracked(80, 30, 2, 8).carve(82, 29, 11, 9);
+  m.cracked(80, 30, 2, 8).charge(80, 33).carve(82, 29, 11, 9);
   m.key('osso', 86, 37).lever('poco', 90, 37);
 
   // Poço de atalho: sobe do lado da chave até o piso do salão do carrasco

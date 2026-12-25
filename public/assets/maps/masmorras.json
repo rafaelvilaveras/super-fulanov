@@ -16454,6 +16454,18 @@
           "id": 31,
           "rotation": 0,
           "visible": true,
+          "type": "charge",
+          "name": "charge",
+          "x": 384,
+          "y": 608,
+          "width": 64,
+          "height": 64,
+          "properties": []
+        },
+        {
+          "id": 32,
+          "rotation": 0,
+          "visible": true,
           "type": "fakewall",
           "name": "fakewall",
           "x": 128,
@@ -16463,7 +16475,7 @@
           "properties": []
         },
         {
-          "id": 32,
+          "id": 33,
           "rotation": 0,
           "visible": true,
           "type": "secret",
@@ -16475,7 +16487,7 @@
           "properties": []
         },
         {
-          "id": 33,
+          "id": 34,
           "rotation": 0,
           "visible": true,
           "type": "powerup",
@@ -16494,7 +16506,7 @@
           ]
         },
         {
-          "id": 34,
+          "id": 35,
           "rotation": 0,
           "visible": true,
           "type": "save",
@@ -16513,7 +16525,7 @@
           ]
         },
         {
-          "id": 35,
+          "id": 36,
           "rotation": 0,
           "visible": true,
           "type": "spawn",
@@ -16526,7 +16538,7 @@
           "properties": []
         },
         {
-          "id": 36,
+          "id": 37,
           "rotation": 0,
           "visible": true,
           "type": "secret",
@@ -16538,7 +16550,7 @@
           "properties": []
         },
         {
-          "id": 37,
+          "id": 38,
           "rotation": 0,
           "visible": true,
           "type": "powerup",
@@ -16557,7 +16569,7 @@
           ]
         },
         {
-          "id": 38,
+          "id": 39,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -16576,7 +16588,7 @@
           ]
         },
         {
-          "id": 39,
+          "id": 40,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -16595,7 +16607,7 @@
           ]
         },
         {
-          "id": 40,
+          "id": 41,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -16614,7 +16626,7 @@
           ]
         },
         {
-          "id": 41,
+          "id": 42,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -16633,7 +16645,7 @@
           ]
         },
         {
-          "id": 42,
+          "id": 43,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -16652,7 +16664,7 @@
           ]
         },
         {
-          "id": 43,
+          "id": 44,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -16671,7 +16683,7 @@
           ]
         },
         {
-          "id": 44,
+          "id": 45,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -16690,7 +16702,7 @@
           ]
         },
         {
-          "id": 45,
+          "id": 46,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -16709,7 +16721,7 @@
           ]
         },
         {
-          "id": 46,
+          "id": 47,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -16728,7 +16740,7 @@
           ]
         },
         {
-          "id": 47,
+          "id": 48,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -16747,7 +16759,19 @@
           ]
         },
         {
-          "id": 48,
+          "id": 49,
+          "rotation": 0,
+          "visible": true,
+          "type": "charge",
+          "name": "charge",
+          "x": 2560,
+          "y": 1056,
+          "width": 64,
+          "height": 64,
+          "properties": []
+        },
+        {
+          "id": 50,
           "rotation": 0,
           "visible": true,
           "type": "key",
@@ -16766,7 +16790,7 @@
           ]
         },
         {
-          "id": 49,
+          "id": 51,
           "rotation": 0,
           "visible": true,
           "type": "lever",
@@ -16785,7 +16809,7 @@
           ]
         },
         {
-          "id": 50,
+          "id": 52,
           "rotation": 0,
           "visible": true,
           "type": "gate",
@@ -16803,7 +16827,7 @@
           ]
         },
         {
-          "id": 51,
+          "id": 53,
           "rotation": 0,
           "visible": true,
           "type": "save",
@@ -16822,7 +16846,7 @@
           ]
         },
         {
-          "id": 52,
+          "id": 54,
           "rotation": 0,
           "visible": true,
           "type": "spawn",
@@ -16835,7 +16859,7 @@
           "properties": []
         },
         {
-          "id": 53,
+          "id": 55,
           "rotation": 0,
           "visible": true,
           "type": "enemy",
@@ -16854,7 +16878,7 @@
           ]
         },
         {
-          "id": 54,
+          "id": 56,
           "rotation": 0,
           "visible": true,
           "type": "exit",
@@ -16872,7 +16896,7 @@
           ]
         },
         {
-          "id": 55,
+          "id": 57,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -16891,7 +16915,7 @@
           ]
         },
         {
-          "id": 56,
+          "id": 58,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -16910,7 +16934,7 @@
           ]
         },
         {
-          "id": 57,
+          "id": 59,
           "rotation": 0,
           "visible": true,
           "type": "item",
@@ -16946,5 +16970,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 58
+  "nextobjectid": 60
 }

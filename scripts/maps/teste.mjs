@@ -32,7 +32,7 @@ export default function teste() {
   // Lança-granadas e a parede rachada
   m.weapon('grenade', 41, 19);
   m.solid(45, 1, 2, 15);
-  m.cracked(45, 16, 2, 4);
+  m.cracked(45, 16, 2, 4).charge(45, 17);
 
   // Grade baixa (dá para pular; tiros passam) e o olho rúnico atrás do portão g2
   m.grate(50, 18, 2);

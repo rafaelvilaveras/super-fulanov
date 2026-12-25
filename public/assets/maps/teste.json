@@ -5116,6 +5116,18 @@
           "id": 11,
           "rotation": 0,
           "visible": true,
+          "type": "charge",
+          "name": "charge",
+          "x": 1440,
+          "y": 544,
+          "width": 64,
+          "height": 64,
+          "properties": []
+        },
+        {
+          "id": 12,
+          "rotation": 0,
+          "visible": true,
           "type": "gate",
           "name": "g2",
           "x": 1792,
@@ -5131,7 +5143,7 @@
           ]
         },
         {
-          "id": 12,
+          "id": 13,
           "rotation": 0,
           "visible": true,
           "type": "rune",
@@ -5150,7 +5162,7 @@
           ]
         },
         {
-          "id": 13,
+          "id": 14,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -5163,7 +5175,7 @@
           "properties": []
         },
         {
-          "id": 14,
+          "id": 15,
           "rotation": 0,
           "visible": true,
           "type": "lever",
@@ -5182,7 +5194,7 @@
           ]
         },
         {
-          "id": 15,
+          "id": 16,
           "rotation": 0,
           "visible": true,
           "type": "gate",
@@ -5200,7 +5212,7 @@
           ]
         },
         {
-          "id": 16,
+          "id": 17,
           "rotation": 0,
           "visible": true,
           "type": "hazard",
@@ -5218,7 +5230,7 @@
           ]
         },
         {
-          "id": 17,
+          "id": 18,
           "rotation": 0,
           "visible": true,
           "type": "save",
@@ -5237,7 +5249,7 @@
           ]
         },
         {
-          "id": 18,
+          "id": 19,
           "rotation": 0,
           "visible": true,
           "type": "spawn",
@@ -5250,7 +5262,7 @@
           "properties": []
         },
         {
-          "id": 19,
+          "id": 20,
           "rotation": 0,
           "visible": true,
           "type": "torch",
@@ -5263,7 +5275,7 @@
           "properties": []
         },
         {
-          "id": 20,
+          "id": 21,
           "rotation": 0,
           "visible": true,
           "type": "exit",
@@ -5298,5 +5310,5 @@
       "spacing": 0
     }
   ],
-  "nextobjectid": 21
+  "nextobjectid": 22
 }
