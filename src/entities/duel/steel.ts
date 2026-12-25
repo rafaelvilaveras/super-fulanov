@@ -9,6 +9,7 @@ import { CHARGED, FURIES, STANCES } from './arts';
 import type { Duelist } from './Duelist';
 import { cutHit, planted, raise, swing, type OnHit } from './swing';
 import { gather, pierce, RAD, slash } from './trails';
+import { thump } from './wakes';
 
 const { Clamp: clamp } = Phaser.Math;
 
@@ -17,23 +18,30 @@ const HESITATE = 90;
 
 /** Um corte da sequência, inclinado pela mira de quando começou */
 export function* chop(d: Duelist, cut: Cut, nth: number): Script {
-  const { heft, pace, crush } = BLADES[d.blade!];
+  const { voice, pace, crush } = BLADES[d.blade!];
   d.pace = pace;
   yield* swing(d, cut, d.tilt, cutHit(d, cut), {
-    voice: () => d.whoosh(heft, { pitch: 1 - nth * 0.012, vol: cut.deep ? 1.2 : 1 }),
-    each: crush ? smash(d) : undefined,
+    voice: () => d.whoosh(voice, { pitch: 1 - nth * 0.012, vol: cut.deep ? 1.2 : 1 }),
+    each: crush ? smash(d, cut.to > cut.from) : undefined,
   });
 }
-/** Uma vez por golpe: onde a cabeça do Malho bate, a parede rachada cai */
-function smash(d: Duelist) {
-  let done = false;
+/** Onde a cabeça do Malho bate, uma vez por golpe: a parede rachada cai e, descendo (`down`), o chão cospe pedra */
+function smash(d: Duelist, down: boolean) {
+  const { player, combat, rig, fx } = d;
+  let [broke, landed] = [false, !down];
   return () => {
-    const { x, y } = d.rig.tip(d.player);
-    if (done || !d.combat.cracked(x, y)) return;
-    done = true;
-    d.combat.emit('explode', x, y, SMASH);
-    play('slam.1', { x, y });
-    d.weigh(true);
+    const { x, y } = rig.tip(player);
+    if (!broke && combat.cracked(x, y)) {
+      broke = true;
+      combat.emit('explode', x, y, SMASH);
+      play('slam.1', { x, y });
+      d.weigh(true);
+    }
+    if (landed || rig.blade < 10 || !combat.solid(x, y, true)) return;
+    landed = true;
+    play('blade.thud', { x, y });
+    thump(fx, x, player.onGround ? Math.min(y, player.y) : y);
+    d.shake(90, 0.004);
   };
 }
 

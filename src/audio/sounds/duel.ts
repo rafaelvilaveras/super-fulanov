@@ -1,7 +1,7 @@
 // O combate do Ato 2: aço que corta o ar, morde e canta; e a carne no braço, que estica, rasga e mastiga.
 
 import {
-  backwards, bp, brown, crackWave, drift, drive, drop, env, fall, hp, level, lp, noise, pink, place, put, ring, shape, shock, silence, slide, SR, tap, tone, unit, wide,
+  backwards, bp, brown, crackWave, drift, drive, drop, env, fall, hp, level, loop, lp, noise, pink, place, put, ring, shape, shock, silence, slide, SR, tap, tone, unit, wide,
   type Mode, type Rng, type Sig, type Stereo,
 } from '../dsp';
 import { bubbles, debris, flame, knock, squelch } from '../matter';
@@ -39,13 +39,24 @@ const slit = (r: Rng, dur: number, hz: number): Sig => unit(fall(bp(noise(r, dur
 /** Pancada no peito: o tambor de guerra */
 const drum = (dur: number, from: number, to: number): Sig => drive(fall(tone(dur, drop(from, to, 0.028)), dur * 0.8, 0.001), 2.2);
 
-/** O corte passando. Quem o toca é o começo do corte: o ar é mais forte no meio dele */
+/** O corte passando. Quem o toca é o começo do corte: o ar é mais forte no meio dele. Este é o de quem apara */
 export function light(r: Rng): Sig {
   const s = silence(0.24);
   put(s, gust(r, 0.17, 800, 4300 * r.near(0.12), 0.24, 1.2));
   put(s, gust(r, 0.12, 2600, 8200, 0.3, 1.7), 0.004, 0.42);
   return put(s, sing(r, 1720 * r.near(0.05), 0.15), 0.02, 0.05);
 }
+/** Degoladoras: dois fios curtos, um atrás do outro */
+export function twin(r: Rng): Sig {
+  const s = silence(0.28);
+  for (const [at, hi, g] of [[0, 5000, 1], [0.05 * r.near(0.1), 6700, 0.85]]) {
+    put(s, gust(r, 0.1, 1100, hi * r.near(0.1), 0.26, 1.3), at, g);
+    put(s, gust(r, 0.075, 3600, 9800, 0.3, 1.9), at + 0.003, g * 0.45);
+    put(s, sing(r, (at ? 2620 : 2210) * r.near(0.03), 0.12), at + 0.014, 0.05);
+  }
+  return s;
+}
+/** Montante: a lâmina larga abre o ar */
 export function mid(r: Rng): Sig {
   const s = silence(0.46);
   put(s, gust(r, 0.32, 330, 2100 * r.near(0.1), 0.25));
@@ -53,6 +64,35 @@ export function mid(r: Rng): Sig {
   put(s, env(tone(0.24, drop(150, 74, 0.05)), [0, 0.02], [0.07, 1], [0.24, 0.01]), 0, 0.4);
   return put(s, sing(r, 780 * r.near(0.04), 0.4), 0.03, 0.06);
 }
+/** Partasana: o ar furado sobe reto e para de repente; a haste verga */
+export function thrust(r: Rng): Sig {
+  const s = silence(0.46);
+  put(s, unit(env(bp(pink(r, 0.22), slide(620, 5400 * r.near(0.08), 0.095), 2.3), [0, 0.02], [0.088, 1], [0.12, 0.1], [0.22, 0.004])));
+  put(s, unit(env(bp(noise(r, 0.14), slide(2400, 9600, 0.09), 2.6), [0, 0.01], [0.08, 1], [0.105, 0.06], [0.14, 0.004])), 0, 0.4);
+  const bend = fall(tone(0.3, drop(250, 158, 0.03)), 0.24, 0.002);
+  put(s, shape(bend, (t) => 0.55 + 0.45 * Math.cos(t * 6.28 * 31)), 0.088, 0.42);
+  put(s, knock(r, 'action', 1.7), 0.088, 0.16);
+  return put(s, sing(r, 1310 * r.near(0.03), 0.3), 0.088, 0.07);
+}
+/** Ceifadeira: assobio comprido que dá a volta, com a corrente atrás */
+export function reaping(r: Rng): Sig {
+  const s = silence(0.72);
+  const hi = 2500 * r.near(0.08);
+  put(s, gust(r, 0.6, 420, hi, 0.19, 2.2));
+  put(s, gust(r, 0.58, 880, hi * 0.8, 0.21, 9), 0.01, 0.5);
+  for (let t = 0.05; t < 0.5; t += r.between(0.022, 0.05)) put(s, knock(r, 'link', r.between(1.3, 1.9)), t, r.between(0.06, 0.16));
+  return put(s, sing(r, 655 * r.near(0.03), 0.55), 0.06, 0.05);
+}
+/** Rodela: o disco gira e canta, dente a dente */
+export function saw(r: Rng): Sig {
+  const s = silence(0.42);
+  const teeth = r.between(66, 78);
+  const bite = (t: number) => 0.25 + 0.75 * Math.abs(Math.sin(Math.PI * teeth * t * (1 - 0.55 * t))) ** 0.6;
+  put(s, shape(gust(r, 0.3, 900, 3500 * r.near(0.08), 0.28, 1.6), bite));
+  put(s, shape(sing(r, 1240 * r.near(0.03), 0.34, fall(hp(noise(r, 0.12), 2600), 0.1, 0.01)), bite), 0.006, 0.34);
+  return put(s, shape(gust(r, 0.22, 3400, 8800, 0.3, 2), bite), 0.004, 0.3);
+}
+/** Malho */
 export function heavy(r: Rng): Sig {
   const s = silence(0.62);
   put(s, gust(r, 0.46, 130, 950 * r.near(0.1), 0.22, 0.9));
@@ -61,6 +101,16 @@ export function heavy(r: Rng): Sig {
   for (let i = 0; i < 4; i++) put(s, knock(r, 'link', 1.5), 0.02 + i * r.between(0.02, 0.05), 0.045);
   put(s, sing(r, 410 * r.near(0.04), 0.42), 0.04, 0.05);
   return drive(unit(s), 1.5);
+}
+/** A cabeça do Malho no chão */
+export function thud(r: Rng): Sig {
+  const s = silence(0.7);
+  put(s, drum(0.4, 126, 40), 0, 0.8);
+  put(s, knock(r, 'block', 0.8), 0, 0.8);
+  put(s, unit(fall(lp(noise(r, 0.16), 760), 0.13, 0.0006)), 0, 0.6);
+  put(s, knock(r, 'plate', 0.7), 0.001, 0.16);
+  debris(s, r, 'stone', { at: 0.02, dur: 0.4, count: 14, size: [0.5, 1.5], g: 0.2 });
+  return drive(unit(s), 1.8);
 }
 /** Mk III: o fogo na lâmina lambe o ar */
 export const ember = (r: Rng): Sig => env(flame(r, 0.42, (t) => 420 + 1500 * Math.exp(-(((t - 0.1) / 0.09) ** 2)), 30), [0, 0.02], [0.09, 1], [0.42, 0.004]);
@@ -330,6 +380,79 @@ export function spit(r: Rng): Sig {
   drive(unit(s), 2.2);
   debris(s, r, 'bone', { at: 0.004, dur: 0.3, count: 20, size: [0.6, 1.5], g: 0.42 });
   return put(s, level(echoes(r, 0.8, 0.7), 0.07), 0.006);
+}
+/** O tentáculo aperta: couro molhado que range e osso que estala */
+export function squeeze(r: Rng): Sig {
+  const s = silence(0.44);
+  put(s, env(strain(r, 0.34, 30, 120, 1.6), [0, 0.3], [0.13, 1], [0.34, 0.02]), 0, 0.95);
+  put(s, squelch(r, 0.24, 2), 0.02, 0.55);
+  put(s, env(tone(0.32, drop(96, 56, 0.1)), [0, 0.02], [0.09, 1], [0.32, 0.01]), 0, 0.5);
+  if (r.chance(0.8)) debris(s, r, 'bone', { at: 0.07, dur: 0.15, count: 6, size: [0.8, 1.8], g: 0.5 });
+  return drive(unit(s), 1.5);
+}
+/** O chicote de carne sai do braço: o assobio corre até a ponta */
+export function lash(r: Rng): Sig {
+  const s = silence(0.4);
+  put(s, squelch(r, 0.12, 2.2), 0, 0.5);
+  put(s, gust(r, 0.32, 260, 4300 * r.near(0.1), 0.5, 1.3), 0, 1);
+  return put(s, env(strain(r, 0.2, 110, 420, 0.8), [0, 0.6], [0.2, 0.02]), 0.02, 0.35);
+}
+/** O estalo da ponta */
+export function snapTip(r: Rng): Sig {
+  const s = silence(0.55);
+  put(s, crackWave(0.2), 0, 1);
+  put(s, shock(0.5), 0, 0.45);
+  put(s, unit(fall(bp(noise(r, 0.12), (t) => 1700 + 5400 * Math.exp(-t / 0.012), 0.8), 0.08, 0.0004)), 0, 0.85);
+  put(s, squelch(r, 0.16, 2.4), 0.004, 0.45);
+  return put(s, level(echoes(r, 0.5, 0.5), 0.08), 0.008);
+}
+/** A Bocarra puxa o ar: o vento geme na goela e os dentes batem (laço) */
+export function suck(r: Rng): Sig {
+  const dur = 2.4;
+  const s = silence(dur);
+  const [slow, flap] = [drift(r, 3), drift(r, 24)];
+  put(s, unit(bp(pink(r, dur), (t) => 820 + 260 * slow(t), 1.3)), 0, 0.75);
+  put(s, unit(bp(noise(r, dur), (t) => 300 + 70 * slow(t + 9), 7)), 0, 0.6);
+  put(s, unit(shape(bp(pink(r, dur), 2700, 1), (t) => 0.3 + 0.7 * Math.abs(flap(t)))), 0, 0.32);
+  put(s, unit(shape(lp(brown(r, dur), 150, 0.8), (t) => 0.7 + 0.4 * flap(t * 0.5))), 0, 0.5);
+  for (let t = 0.03; t < dur - 0.08; t += r.between(0.05, 0.17)) put(s, knock(r, 'bone', r.between(0.8, 1.5)), t, r.between(0.05, 0.15));
+  return loop(s, 0.3);
+}
+/** O gole desce */
+export function gulp(r: Rng): Sig {
+  const s = silence(0.62);
+  put(s, squelch(r, 0.16, 2.2), 0, 0.6);
+  put(s, unit(env(bp(brown(r, 0.28), slide(620, 150, 0.22), 3.2), [0, 0.05], [0.07, 1], [0.28, 0.01])), 0.05, 0.9);
+  put(s, fall(tone(0.26, drop(230, 80, 0.06)), 0.19, 0.006), 0.07, 0.65);
+  return bubbles(s, r, { at: 0.09, dur: 0.4, count: 14, mm: [2, 6], g: 0.18, rise: 0.2 });
+}
+/** A bolsa se espreme e o jato sai */
+export function squirt(r: Rng): Sig {
+  const s = silence(0.52);
+  put(s, squelch(r, 0.2, 2.6), 0, 0.8);
+  put(s, unit(env(bp(noise(r, 0.36), slide(640, 3400, 0.2), 1.2), [0, 0.02], [0.15, 1], [0.36, 0.02])), 0.02, 0.5);
+  put(s, fall(tone(0.2, drop(176, 70, 0.04)), 0.15, 0.004), 0, 0.6);
+  return bubbles(s, r, { at: 0.03, dur: 0.34, count: 46, mm: [0.7, 3.2], g: 0.14, rise: 0.08 });
+}
+/** Ácido sob pressão (laço) */
+export function spray(r: Rng): Sig {
+  const dur = 2;
+  const s = silence(dur);
+  const [sway, shiver] = [drift(r, 8), drift(r, 34)];
+  put(s, unit(shape(bp(noise(r, dur), (t) => 2200 + 620 * sway(t), 0.8), (t) => 0.8 + 0.3 * shiver(t))), 0, 0.5);
+  put(s, unit(shape(bp(pink(r, dur), (t) => 560 + 150 * sway(t + 6), 1.5), (t) => 0.75 + 0.45 * shiver(t + 4))), 0, 0.85);
+  bubbles(s, r, { dur, count: 460, mm: [0.6, 3], g: 0.12, thin: 1, rise: 0.06 });
+  return loop(s, 0.25);
+}
+/** O ácido comendo carne e pedra (laço) */
+export function sizzle(r: Rng): Sig {
+  const dur = 2.2;
+  const s = silence(dur);
+  const boil = drift(r, 13);
+  put(s, unit(shape(hp(noise(r, dur), 3800), (t) => 0.3 + 0.7 * Math.abs(boil(t)))), 0, 0.5);
+  for (let t = 0.01; t < dur - 0.03; t += r.between(0.004, 0.03)) put(s, unit(fall(bp(noise(r, 0.016), r.log(1800, 6800), 2.2), 0.01, 0.0004)), t, r.between(0.08, 0.34));
+  bubbles(s, r, { dur, count: 260, mm: [0.5, 1.8], g: 0.12, thin: 1, rise: 0.12 });
+  return loop(s, 0.3);
 }
 /** Faminta, morde quem a carrega */
 export function gnaw(r: Rng): Sig {

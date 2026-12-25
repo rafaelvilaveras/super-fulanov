@@ -16,7 +16,9 @@ import type { Missile } from '../Missile';
 import type { Duelist, Hittable } from './Duelist';
 import { haul, seek } from './grapple';
 import { cutHit, planted, raise, swing } from './swing';
-import { chain, crack, slash, streak, wavefront, type Spot } from './trails';
+import { chain } from './sinews';
+import { crack, streak, wavefront, type Spot } from './trails';
+import { cross, wake } from './wakes';
 
 // O que cada lâmina solta depois de carregada: o golpe pronto (CHARGED) e, com a fúria cheia, o especial (FURIES).
 
@@ -115,10 +117,7 @@ function* pass(d: Duelist): Script {
       const b = t.body;
       if (struck.has(t) || b.left > body.right + 24 || b.right < body.left - 24 || b.top > body.bottom || b.bottom < body.top) continue;
       struck.add(t);
-      const { x, y } = b.center;
-      const cross = slash(fx, () => ({ x, y, side }), 30, -150, 40, d.heat, 0.4);
-      cross.at = 1;
-      cross.over = true;
+      cross(fx, b.center.x, b.center.y, d.level === 2 ? 'fire' : d.heat);
       d.weigh(true);
       if (
         !d.strike(t, { weapon: 'twins', damage: d.power(PASS.damage), dx: side, dy: -0.4, kx: 0, ky: -40, deep: true, slice: -0.4 * side }) &&
@@ -143,8 +142,9 @@ function* dance(d: Duelist): Script {
     const last = i === DANCE.hits - 1;
     const from = between(-180, 180);
     const to = from + (i % 2 ? 1 : -1) * between(190, 270);
-    const trail = (d.trail = slash(fx, rig.pivot(player), 48 + (i % 3) * 12, from, to, i % 3 === 1 ? 'edge' : rage, 0.36));
-    d.whoosh('light', { pitch: 0.95 + i * 0.03 });
+    const r = 48 + (i % 3) * 12;
+    const trail = (d.trail = wake(fx, 'twins', { pivot: rig.pivot(player), from, to, r, level: d.level, heat: i % 3 === 1 ? 'edge' : rage }));
+    d.whoosh('twin', { pitch: 0.95 + i * 0.03 });
     let landed = false;
     d.around(d.chest.x, d.chest.y, DANCE.r, (t, away) => {
       landed = true;
@@ -218,14 +218,13 @@ function* quake(d: Duelist): Script {
   }
   const cut: Cut = { from: -158, to: 42, windup: 0, ms: high ? 90 : 150, hold: 0, damage: 48, reach: 54, push: 300, deep: true };
   d.whoosh('heavy', { pitch: 0.9 });
-  yield* swing(d, cut, 0, cutHit(d, cut), { heat: d.level ? d.heat : 'fire' });
+  yield* swing(d, cut, 0, cutHit(d, cut));
   if (!player.onGround) return;
   play('quake');
   play('slam.2', player);
   d.weigh(true);
   d.shake(260, 0.011);
-  for (const side of high ? [-1, 1] : [d.side])
-    rend(d, side, QUAKE.to * (high ? 0.7 : 1), d.power(QUAKE.damage), QUAKE.toss, d.level === 1 ? 'blood' : 'fire');
+  for (const side of high ? [-1, 1] : [d.side]) rend(d, side, QUAKE.to * (high ? 0.7 : 1), d.power(QUAKE.damage), QUAKE.toss, d.heat);
   // Quebra as paredes rachadas por perto
   d.combat.emit('explode', player.x + d.side * 40, player.y - 24, QUAKE.wall);
   yield 260;
@@ -520,7 +519,7 @@ function* whirl(d: Duelist): Script {
   const sickle = loosen(d);
   const at = rig.palm(player);
   const links = chain(fx, () => [rig.palm(player), at]);
-  const trail = (d.trail = slash(fx, rig.pivot(player), r - 8, -90, -90 + TURNS * 360, rage, 0.22));
+  const trail = (d.trail = wake(fx, 'scythe', { pivot: rig.pivot(player), from: -90, to: -90 + TURNS * 360, r: r - 8, level: d.level, heat: rage }));
   d.protect(ms + 200);
   d.pace = 0.95;
   rig.stretch = 1;
@@ -536,7 +535,7 @@ function* whirl(d: Duelist): Script {
       sickle.put(at, deg + 60);
       if (TURNS * k * 2 > turns) {
         turns++;
-        d.whoosh('mid', { pitch: 0.9 + turns * 0.02 });
+        d.whoosh('reap', { pitch: 0.9 + turns * 0.02 });
       }
       for (const m of combat.missiles.getChildren() as Missile[])
         if (m.active && m.owner?.team === 'monster' && Math.hypot(m.x - c.x, m.y - c.y) < r + 10) d.deflect(m, true);

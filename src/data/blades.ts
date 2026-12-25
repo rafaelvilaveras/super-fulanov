@@ -24,6 +24,9 @@ export interface Cut {
   deep?: boolean;
 }
 
+/** O som de um corte passando: um por lâmina, e o golpe leve de quem apara (receitas em audio/sounds/duel.ts) */
+export type BladeVoice = 'mid' | 'twin' | 'heavy' | 'thrust' | 'reap' | 'saw' | 'light';
+
 export interface BladeDef {
   /** Em repouso: ângulo da lâmina e da mão que a segura */
   rest: [blade: number, hand: number];
@@ -36,15 +39,14 @@ export interface BladeDef {
   bleeds?: boolean;
   /** Fora dos golpes, segura os tiros que vêm de frente */
   guards?: boolean;
-  /** Peso do som do corte */
-  heft: 'light' | 'mid' | 'heavy';
+  voice: BladeVoice;
   /** O que ela faz, no aviso de quando é achada */
   hint: string;
 }
 
 export const BLADES: Record<BladeId, BladeDef> = {
   greatsword: {
-    rest: [62, 58], pace: 0.55, heft: 'mid', hint: 'Três cortes largos. Segure: giro',
+    rest: [62, 58], pace: 0.55, voice: 'mid', hint: 'Três cortes largos. Segure: giro',
     cuts: [
       { from: -135, to: 48, windup: 80, ms: 150, hold: 110, damage: 26, reach: 58, push: 420, step: 120 },
       { from: 70, to: -112, windup: 70, ms: 150, hold: 110, damage: 26, reach: 58, push: 420, step: 120 },
@@ -52,7 +54,7 @@ export const BLADES: Record<BladeId, BladeDef> = {
     ],
   },
   twins: {
-    rest: [50, 40], pace: 0.8, bleeds: true, heft: 'light', hint: 'Sete cortes que fazem sangrar. Segure: atravessa',
+    rest: [50, 40], pace: 0.8, bleeds: true, voice: 'twin', hint: 'Sete cortes que fazem sangrar. Segure: atravessa',
     cuts: [
       { from: -85, to: 50, windup: 34, ms: 80, hold: 36, damage: 9, reach: 42, push: 180, step: 70 },
       { from: 60, to: -75, windup: 30, ms: 80, hold: 36, damage: 9, reach: 42, push: 180, step: 70 },
@@ -64,14 +66,14 @@ export const BLADES: Record<BladeId, BladeDef> = {
     ],
   },
   maul: {
-    rest: [-62, 24], pace: 0.4, crush: true, heft: 'heavy', hint: 'Quebra casca e parede. Segure: racha o chão',
+    rest: [-62, 24], pace: 0.4, crush: true, voice: 'heavy', hint: 'Quebra casca e parede. Segure: racha o chão',
     cuts: [
       { from: -150, to: 50, windup: 190, ms: 180, hold: 190, damage: 48, reach: 54, push: 760, step: 130, deep: true },
       { from: 66, to: -140, windup: 150, ms: 180, hold: 260, damage: 62, reach: 54, push: 520, lift: 430, step: 130, deep: true },
     ],
   },
   partisan: {
-    rest: [-6, 30], pace: 0.6, heft: 'mid', hint: 'Estoca de longe. Segure: arremessa',
+    rest: [-6, 30], pace: 0.6, voice: 'thrust', hint: 'Estoca de longe. Segure: arremessa',
     cuts: [
       { from: 0, to: 0, stab: true, windup: 80, ms: 90, hold: 90, damage: 20, reach: 88, push: 300, step: 70 },
       { from: -4, to: -4, stab: true, windup: 80, ms: 90, hold: 90, damage: 20, reach: 88, push: 300, step: 70 },
@@ -79,7 +81,7 @@ export const BLADES: Record<BladeId, BladeDef> = {
     ],
   },
   scythe: {
-    rest: [-40, 30], pace: 0.55, heft: 'mid', hint: 'Corta longe e no alto. Segure: corrente que puxa',
+    rest: [-40, 30], pace: 0.55, voice: 'reap', hint: 'Corta longe e no alto. Segure: corrente que puxa',
     cuts: [
       { from: -140, to: 60, windup: 110, ms: 180, hold: 120, damage: 22, reach: 78, push: -260, step: 60 },
       { from: 75, to: -130, windup: 100, ms: 180, hold: 120, damage: 22, reach: 78, push: -260, step: 60 },
@@ -87,7 +89,7 @@ export const BLADES: Record<BladeId, BladeDef> = {
     ],
   },
   roundel: {
-    rest: [0, 20], pace: 0.8, guards: true, heft: 'light', hint: 'Segura os tiros de frente. Segure: arremessa',
+    rest: [0, 20], pace: 0.8, guards: true, voice: 'saw', hint: 'Segura os tiros de frente. Segure: arremessa',
     cuts: [
       { from: -90, to: 30, windup: 50, ms: 110, hold: 80, damage: 15, reach: 44, push: 260, step: 90 },
       { from: 45, to: -80, windup: 50, ms: 110, hold: 80, damage: 15, reach: 44, push: 260, step: 90 },

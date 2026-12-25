@@ -71,10 +71,8 @@ export interface HudDuel {
   /** 0 a 100 */
   fury: number;
   hunger: number;
-  /** Cargas de ossos da Bocarra */
-  bones: number;
-  /** O golpe do último devorado (forma "Poder roubado") */
-  power: string | null;
+  /** O que a Bocarra tem para cuspir: um golpe roubado ou ossos, e quantas vezes (vazio: nada) */
+  loaded: string;
 }
 
 export interface HudArsenal {
@@ -116,8 +114,8 @@ export function bindHud(scene: Phaser.Scene, player: Player) {
   const pushArsenal = () => scene.registry.set(HUD_ARSENAL, { current: arsenal.current, arm: arsenal.arm, weapons: arsenal.list() } satisfies HudArsenal);
   const pushDuel = () => {
     const { duelist: d } = player;
-    const power = (d?.learned && STOLEN[d.learned]?.name) ?? null;
-    scene.registry.set(HUD_DUEL, d ? ({ fury: d.fury, hunger: d.hunger, bones: d.bones, power } satisfies HudDuel) : null);
+    const loaded = d?.stolen ? `${STOLEN[d.stolen.kind]!.name} ×${d.stolen.left}` : d?.bones ? `Ossos ×${d.bones}` : '';
+    scene.registry.set(HUD_DUEL, d ? ({ fury: d.fury, hunger: d.hunger, loaded } satisfies HudDuel) : null);
   };
   // Power-ups: atualiza quando muda e a cada meio segundo (contagem regressiva)
   const pushPowers = () =>

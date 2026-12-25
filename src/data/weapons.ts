@@ -4,7 +4,7 @@
 
 export const GUN_IDS = ['pistol', 'mg', 'shotgun', 'dshotgun', 'grenade', 'rocket', 'lightning', 'rail', 'plasma', 'disintegrator'] as const;
 export const BLADE_IDS = ['greatsword', 'twins', 'maul', 'partisan', 'scythe', 'roundel'] as const;
-export const ARM_IDS = ['claw', 'tentacle', 'maw', 'stolen'] as const;
+export const ARM_IDS = ['claw', 'tentacle', 'maw', 'gland'] as const;
 export type GunId = (typeof GUN_IDS)[number];
 export type BladeId = (typeof BLADE_IDS)[number];
 export type ArmId = (typeof ARM_IDS)[number];
@@ -140,10 +140,11 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   partisan: own('blade', 'partisan', 'Partasana', 4, 20, 0xc8d0d8),
   scythe: own('blade', 'scythe', 'Ceifadeira', 5, 22, 0xc8d0d8),
   roundel: own('blade', 'roundel', 'Rodela', 6, 18, 0xc8d0d8),
+  // Cada forma do braço tem a sua cor: carne viva, violeta, osso e ácido
   claw: own('arm', 'claw', 'Garra', 7, 30, 0xd8604e),
-  tentacle: own('arm', 'tentacle', 'Tentáculo', 8, 24, 0xd8604e),
-  maw: own('arm', 'maw', 'Bocarra', 9, 34, 0xd8604e),
-  stolen: own('arm', 'stolen', 'Poder roubado', 0, 30, 0xd8604e),
+  tentacle: own('arm', 'tentacle', 'Tentáculo', 8, 24, 0xa878d8),
+  maw: own('arm', 'maw', 'Bocarra', 9, 34, 0xe4d2a4),
+  gland: own('arm', 'gland', 'Glândula', 0, 32, 0x9ed83a),
 };
 
 // Ato da campanha em jogo (a GameScene põe ao montar a sala e volta a 1 ao sair): decide sons (pés secos ou molhados) e textos
@@ -218,11 +219,11 @@ export const WEAPON_ORDER: GunId[] = ['disintegrator', 'rocket', 'rail', 'lightn
 export const MAX_WEAPON_LEVEL = 2;
 /** Multiplicador de dano de cada nível */
 export const WEAPON_LEVEL_MULT = [1, 1.25, 1.5];
-/** Cor da arma em cada nível: as de fogo vão para o ciano; as lâminas e o braço, para o sangue (Mk II) e a brasa (Mk III) */
+/** Cor da arma em cada nível: as de fogo vão para o ciano; as lâminas, para o sangue (Mk II) e a brasa (Mk III); o braço só se acende */
 export function levelColor({ id, color }: WeaponDef, level: number) {
   if (!level) return color;
-  const to = isGun(id) ? 0x5ae8ff : level === 1 ? 0xff4a3a : 0xffa04a;
-  const t = level === 1 ? 0.6 : 1;
+  const to = isGun(id) ? 0x5ae8ff : isArm(id) ? 0xffffff : level === 1 ? 0xff4a3a : 0xffa04a;
+  const t = isArm(id) ? level * 0.17 : level === 1 ? 0.6 : 1;
   const ch = (c: number, s: number) => (c >> s) & 255;
   const mixed = (s: number) => Math.round(ch(color, s) + (ch(to, s) - ch(color, s)) * t);
   return (mixed(16) << 16) | (mixed(8) << 8) | mixed(0);

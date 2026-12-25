@@ -3,8 +3,8 @@ import type { Heat } from '../../art/heat';
 import { weaponTexture } from '../../art/sprites';
 import { closestPoint, type Combat } from '../../combat/Combat';
 import type { Matter, Target } from '../../combat/types';
-import { ARM_HOLD_MS, CLAW, DEVOUR, HUNGER, HURL } from '../../data/arm';
-import { BLADES, BLEED, EXECUTE, FURY, FURY_MAX, PARRY, PLUNGE, type BladeDef } from '../../data/blades';
+import { ARM_HOLD_MS, CLAW, DEVOUR, GLAND, HUNGER, HURL, MAW, STOLEN } from '../../data/arm';
+import { BLADES, BLEED, EXECUTE, FURY, FURY_MAX, PARRY, PLUNGE, type BladeVoice } from '../../data/blades';
 import type { MonsterKind } from '../../data/monsters';
 import { isBlade, WEAPON_LEVEL_MULT, type ArmId, type BladeId, type WeaponId } from '../../data/weapons';
 import { play, type Touch } from '../../systems/Audio';
@@ -20,11 +20,14 @@ import { Puppet, type Handler } from '../enemies/Puppet';
 import type { Missile } from '../Missile';
 import type { Player } from '../Player';
 import { BladeRig } from './BladeRig';
-import { act, devour, gnaw, inReach, swat } from './flesh';
+import { Acid } from './acid';
+import { devour } from './devour';
+import { act, gnaw, inReach, swat } from './flesh';
 import { ahead } from './grapple';
 import { charge, chop, execute, flick, plunge } from './steel';
 import { nearest } from './swing';
 import { clash, RAD, type Spot, type Trail } from './trails';
+import { TINTS } from './wakes';
 
 const { Clamp: clamp } = Phaser.Math;
 
@@ -66,8 +69,10 @@ export interface Strike {
   deep?: boolean;
   /** Linha por onde parte (radianos; padrão: o rumo) */
   slice?: number;
-  /** Não enche a fúria (os golpes que ela paga) */
+  /** Não enche a fúria (os golpes que ela paga, e o ácido) */
   free?: boolean;
+  /** Corrói: não tira sangue nem faz recuar */
+  seep?: boolean;
 }
 
 /**
@@ -75,8 +80,8 @@ export interface Strike {
  * Clique = sequência; segurar = golpe carregado ou, com a fúria cheia, o especial; o direito apara e, segurado, o braço
  * age. Bater enche a fúria; usar o braço dá fome, e comer a mata.
  * Aqui ficam o que ele tem, a mira, os acertos e o aparar. Os golpes são roteiros: swing.ts (como a lâmina anda), steel.ts
- * (os de toda lâmina), arts.ts (os de cada uma), flesh.ts e theft.ts (o braço), grapple.ts (puxar). Números em
- * data/blades.ts e data/arm.ts; desenhos em trails.ts e BladeRig.ts.
+ * (os de toda lâmina), arts.ts (os de cada uma), flesh.ts (o braço, com um arquivo por forma), grapple.ts (puxar). Números em
+ * data/blades.ts e data/arm.ts; desenhos em trails.ts, wakes.ts (o rastro de cada lâmina), sinews.ts e BladeRig.ts.
  * Eventos no jogador: `duel` (fúria, fome ou ossos mudaram), `parry`, `devour` (monstro), `blur` (ms: um arranque, que deixa vultos).
  */
 export class Duelist implements Handler {
@@ -84,10 +89,11 @@ export class Duelist implements Handler {
   /** 0 a 100 */
   fury = 0;
   hunger = 0;
-  /** Cargas de ossos na bocarra */
+  /** O que a Bocarra tem para cuspir: cargas de ossos, e o golpe de quem ele engoliu por último, tantas vezes */
   bones = 0;
-  /** O último devorado: o golpe da forma "Poder roubado" */
-  learned: MonsterKind | null = null;
+  stolen: { kind: MonsterKind; left: number } | null = null;
+  /** O ácido da Glândula: gotas, poças e quem está encharcado */
+  readonly acid = new Acid(this);
   /** Fração da velocidade ao andar durante um golpe */
   pace = 1;
   /** Não se vira no meio do golpe */
@@ -166,9 +172,9 @@ export class Duelist implements Handler {
   power(damage: number, level = this.level) {
     return damage * WEAPON_LEVEL_MULT[level];
   }
-  /** Cor dos rastros: aço, sangue e brasa, por nível; os de fúria nunca são só aço */
+  /** Cor da luz dos golpes: a da lâmina; nos de fúria, sangue ou brasa */
   get heat(): Heat {
-    return (['edge', 'blood', 'fire'] as const)[this.level];
+    return TINTS[this.blade ?? 'greatsword'];
   }
   get rage(): Heat {
     return this.level === 2 ? 'fire' : 'blood';
@@ -211,7 +217,7 @@ export class Duelist implements Handler {
   }
   /** Avisa o HUD do que mudou */
   private tell() {
-    const now = [Math.round(this.fury), Math.round(this.hunger), this.bones, this.learned].join();
+    const now = [Math.round(this.fury), Math.round(this.hunger), this.bones, this.stolen?.kind, this.stolen?.left].join();
     if (now === this.told) return;
     this.told = now;
     this.player.emit('duel');
@@ -307,6 +313,7 @@ export class Duelist implements Handler {
 
   /** O que já saiu da mão dele segue, mesmo com ele morto */
   coast(dt: number) {
+    this.acid.update(dt);
     const { things } = this;
     if (!things.length) return;
     this.things = [];
@@ -442,6 +449,7 @@ export class Duelist implements Handler {
     }
     const { deep, weapon } = blow;
     const { x, y } = t.body.center;
+    if (isBlade(weapon) && this.acid.on(t)) blow.damage *= GLAND.soften;
     if (isBlade(weapon) && !t.prop) {
       const heavy = BLADES[weapon].crush;
       if (heavy || SOFT.includes(t.matter ?? 'flesh'))
@@ -468,8 +476,8 @@ export class Duelist implements Handler {
     this.scene.cameras.main.shake(ms, force);
   }
   /** O corte passando; a lâmina Mk III lambe o ar com fogo */
-  whoosh(heft: BladeDef['heft'], touch: Touch = {}) {
-    play(`blade.${heft}`, null, touch);
+  whoosh(voice: BladeVoice, touch: Touch = {}) {
+    play(`blade.${voice}`, null, touch);
     if (this.blade && this.level === 2) play('blade.ember', null, touch);
   }
   /** Clarão no cenário, na cor do golpe */
@@ -691,14 +699,15 @@ export class Duelist implements Handler {
   tire(amount: number) {
     if (!this.player.god) this.hunger = Math.min(HUNGER.max, this.hunger + amount);
   }
-  /** Comeu: `food` tira da fome, `heal` volta em vida, e ele aprende o golpe do bicho */
+  /** Comeu: `food` tira da fome, `heal` volta em vida, e o golpe do bicho (ou os ossos dele) fica guardado para a Bocarra cuspir */
   feed(kind: MonsterKind | null, food: number, heal: number) {
     const { player } = this;
     this.hunger = Math.max(0, this.hunger - food);
     this.bites = 0;
     if (player.vitals.heal(heal)) this.fx.popText(player.x, player.y - 58, `+${heal}`, 0xff7a6a);
     if (!kind) return;
-    this.learned = kind;
+    if (STOLEN[kind]) this.stolen = { kind, left: MAW.charges + player.arsenal.levelOf('maw') };
+    else this.bones = Math.min(MAW.maxBones, this.bones + MAW.bones);
     player.emit('devour', kind);
   }
   /** Banquete dos segredos: fúria cheia e fome nenhuma. Devolve falso se nada disso faz falta */

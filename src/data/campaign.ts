@@ -23,7 +23,7 @@ export const WEAPON_PHASE: Record<WeaponId, string> = {
   partisan: 'mercado',
   scythe: 'farol',
   maw: 'farol',
-  stolen: 'cisternas',
+  gland: 'cisternas',
   roundel: 'palacio',
 };
 

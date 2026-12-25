@@ -2,8 +2,9 @@ import type { Heat } from '../../art/heat';
 import { STONE, type Fx } from '../../systems/Fx';
 import { pixelColor, type Pen } from '../../systems/PixelFx';
 
-// Desenhos do combate de perto, pixel a pixel: rastro da lâmina, estocada, rasgo da garra, carne esticada, corrente, onda de
-// corte, chão que racha e a estrela de quem aparou. Ângulos em graus, com quem golpeia olhando para a direita.
+// Desenhos do combate de perto, pixel a pixel: a meia-lua de um corte, estocada, rasgo da garra, onda de corte, chão que racha e a
+// estrela de quem aparou (o rastro de cada lâmina fica em wakes.ts; a carne esticada e a corrente, em sinews.ts). Ângulos em graus,
+// com quem golpeia olhando para a direita.
 
 const TAU = Math.PI * 2;
 export const RAD = Math.PI / 180;
@@ -28,41 +29,72 @@ export interface Trail {
   at: number;
   over: boolean;
 }
-function trailing(fx: Fx, draw: (pen: Pen, at: number, left: number) => void): Trail {
+/** `left`: 1 durante o golpe, e daí a 0 enquanto o rastro some; `ms` desde o começo */
+type Draw = (pen: Pen, at: number, left: number, ms: number) => void;
+/** Desenha um rastro na luz (`draw`) e, se for o caso, também no mundo (`under`) */
+export function trailing(fx: Fx, draw: Draw, under?: Draw): Trail {
   const trail = { at: 0, over: false };
-  let last = 0;
-  let gone = 0;
-  const stop = fx.pixels.paint('glow', Infinity, (pen, _k, ms) => {
-    if (trail.over) gone += ms - last;
-    last = ms;
-    if (gone < FADE_MS) draw(pen, trail.at, 1 - gone / FADE_MS);
-    else stop();
-  });
+  const paint = (layer: 'glow' | 'matter', stroke: Draw) => {
+    let last = 0;
+    let gone = 0;
+    const stop = fx.pixels.paint(layer, Infinity, (pen, _k, ms) => {
+      if (trail.over) gone += ms - last;
+      last = ms;
+      if (gone < FADE_MS) stroke(pen, trail.at, 1 - gone / FADE_MS, ms);
+      else stop();
+    });
+  };
+  if (under) paint('matter', under);
+  paint('glow', draw);
   return trail;
 }
 
-/** Meia-lua que a lâmina deixa ao ir de `from` a `to`; `thick` = quanto do raio ela enche */
-export function slash(fx: Fx, pivot: Pivot, r: number, from: number, to: number, heat: Heat, thick = 0.55) {
+/** Um arco em andamento, em radianos: onde a lâmina está, para que lado vai, quanto já varreu (até `tail`) e quanto andou agora */
+export interface Arc extends ReturnType<Pivot> {
+  now: number;
+  turn: number;
+  tail: number;
+  swept: number;
+  fresh: number;
+}
+type DrawArc = (pen: Pen, arc: Arc, left: number, ms: number) => void;
+/** Rastro de um corte que vai de `from` a `to`; `tail` = até onde ele vai atrás da lâmina (radianos) */
+export function arcing(fx: Fx, pivot: Pivot, from: number, to: number, tail: number, draw: DrawArc, under?: DrawArc) {
   const [start, sweep] = [from * RAD, (to - from) * RAD];
-  const turn = Math.sign(sweep);
-  const tail = Math.min(Math.abs(sweep), TAIL);
-  return trailing(fx, (pen, at, left) => {
-    const { x, y, side } = pivot();
-    const [cx, cy] = [Math.floor(x), Math.floor(y)];
-    const now = start + sweep * at;
-    const swept = Math.min(tail, Math.abs(sweep) * at + 0.02);
-    for (let j = -r; j <= r; j++)
-      for (let i = -r; i <= r; i++) {
-        const d2 = i * i + j * j;
-        if (d2 > r * r || d2 * 16 < r * r) continue;
-        const behind = ((((now - Math.atan2(j, i)) * turn) % TAU) + TAU) % TAU;
-        if (behind > swept) continue;
-        const k = 1 - behind / tail;
-        const inner = r * (1 - thick * (0.25 + 0.75 * Math.sin(Math.min(1, k * 1.05) * Math.PI * 0.62)));
-        const d = Math.sqrt(d2);
-        if (d >= inner) pen.dot(cx + i * side, cy + j, k * (0.35 + (0.65 * (d - inner)) / (r - inner)) * left * 1.12, heat);
-      }
-  });
+  const long = Math.min(Math.abs(sweep), tail);
+  const along = (stroke: DrawArc): Draw => {
+    let was = 0;
+    return (pen, at, left, ms) => {
+      const done = Math.abs(sweep) * at;
+      const arc = { ...pivot(), now: start + sweep * at, turn: Math.sign(sweep), tail: long, swept: Math.min(long, done + 0.02), fresh: done - was };
+      was = done;
+      stroke(pen, arc, left, ms);
+    };
+  };
+  return trailing(fx, along(draw), under && along(under));
+}
+/** Passa por cada ponto da faixa já varrida, entre `r0` e `r1` px do ombro: a `d` px dele e `behind` radianos atrás da lâmina */
+export function fan({ x, y, side, now, turn, swept }: Arc, r0: number, r1: number, put: (x: number, y: number, d: number, behind: number) => void) {
+  const [cx, cy] = [Math.floor(x), Math.floor(y)];
+  const r = Math.floor(r1);
+  for (let j = -r; j <= r; j++)
+    for (let i = -r; i <= r; i++) {
+      const d2 = i * i + j * j;
+      if (d2 > r1 * r1 || d2 < r0 * r0) continue;
+      const behind = ((((now - Math.atan2(j, i)) * turn) % TAU) + TAU) % TAU;
+      if (behind <= swept) put(cx + i * side, cy + j, Math.sqrt(d2), behind);
+    }
+}
+
+/** Meia-lua que a lâmina deixa ao ir de `from` a `to`; `thick` = quanto do raio ela enche; `rim` = os últimos px de outra cor */
+export function slash(fx: Fx, pivot: Pivot, r: number, from: number, to: number, heat: Heat, thick = 0.55, rim: [Heat, number] = [heat, 0]) {
+  return arcing(fx, pivot, from, to, TAIL, (pen, arc, left) =>
+    fan(arc, r / 4, r, (x, y, d, behind) => {
+      const k = 1 - behind / arc.tail;
+      const inner = r * (1 - thick * (0.25 + 0.75 * Math.sin(Math.min(1, k * 1.05) * Math.PI * 0.62)));
+      if (d >= inner) pen.dot(x, y, k * (0.35 + (0.65 * (d - inner)) / (r - inner)) * left * 1.12, d > r - rim[1] ? rim[0] : heat);
+    }),
+  );
 }
 
 /** Risco de luz de uma estocada, de `near` a `far` px do ombro */
@@ -155,90 +187,20 @@ export function spurt(fx: Fx, x: number, y: number, n: number, angle = -Math.PI 
   fx.chips(x, y, [0xd8404a, 0x7a1422], n, { angle, spread, speed: [60, 280], size: [1, 3] });
 }
 
-// ---------- carne e corrente ----------
-/** Cores da carne esticada em cada nível: contorno, escura, clara, luz e ventosa */
-const FLESH = [
-  [0x1c0610, 0x7a2229, 0xa03a34, 0xe07a68, 0xe8c8a0],
-  [0x0c0810, 0x2a2030, 0x43344a, 0x9a86a4, 0xc83a4a],
-  [0x0a0606, 0x241614, 0x3a2420, 0xff8a3a, 0xffc86a],
-].map((colors) => colors.map((c) => pixelColor(c)));
-const LINK = [0x14161c, 0x5a6472, 0xb8c2cc, 0xf0f4f8].map((c) => pixelColor(c));
-
-function blot(pen: Pen, x: number, y: number, r: number, pixel: number) {
-  const [cx, cy, n] = [Math.round(x), Math.round(y), Math.ceil(r)];
-  for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (i * i + j * j <= r * r + 0.3) pen.color(cx + i, cy + j, pixel);
-}
-
-/** O que se estica entre dois pontos: `sway` = quanto ondula; `gone` = largou */
-export interface Rope {
-  sway: number;
-  gone: boolean;
-}
-type Ends = () => [from: Spot, to: Spot];
-
-/** Carne da Abominação esticada do punho até o que ela alcança */
-export function tendon(fx: Fx, ends: Ends, level: number): Rope {
-  const rope = { sway: 9, gone: false };
-  const [line, dark, mid, light, sucker] = FLESH[level];
-  const stop = fx.pixels.paint('matter', Infinity, (pen, _k, ms) => {
-    if (rope.gone) return stop();
-    const [a, b] = ends();
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (len < 3) return;
-    const [nx, ny] = [-(b.y - a.y) / len, (b.x - a.x) / len];
-    const n = Math.max(4, Math.round(len / 3));
-    const points = Array.from({ length: n + 1 }, (_, i) => {
-      const k = i / n;
-      const off = Math.sin(k * Math.PI) * rope.sway * Math.sin(ms * 0.011 + k * 5);
-      return [a.x + (b.x - a.x) * k + nx * off, a.y + (b.y - a.y) * k + ny * off, 4.4 - k * 2] as const;
-    });
-    for (const [x, y, r] of points) blot(pen, x, y, r + 1, line);
-    points.forEach(([x, y, r], i) => {
-      blot(pen, x, y, r, i % 5 < 2 ? dark : mid);
-      pen.color(Math.round(x), Math.round(y - r + 0.6), light);
-      if (i % 4 === 1) pen.color(Math.round(x), Math.round(y + r - 1), sucker);
-    });
-    blot(pen, b.x, b.y, 4.4, line);
-    blot(pen, b.x, b.y, 3.2, mid);
-  });
-  return rope;
-}
-
-/** Corrente da Ceifadeira: elos de frente e de lado, alternados */
-export function chain(fx: Fx, ends: Ends): Rope {
-  const rope = { sway: 0, gone: false };
-  const [line, dark, mid, light] = LINK;
-  const stop = fx.pixels.paint('matter', Infinity, (pen) => {
-    if (rope.gone) return stop();
-    const [a, b] = ends();
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const [ux, uy] = [(b.x - a.x) / (len || 1), (b.y - a.y) / (len || 1)];
-    for (let d = 2, i = 0; d < len - 1; d += 4, i++) {
-      const hang = Math.sin((d / len) * Math.PI) * rope.sway;
-      const [x, y] = [a.x + ux * d, a.y + uy * d + hang];
-      blot(pen, x, y, 2, line);
-      if (i % 2) for (const s of [-1, 0, 1]) pen.color(Math.round(x + ux * s), Math.round(y + uy * s), s ? dark : light);
-      else {
-        blot(pen, x, y, 1, mid);
-        pen.color(Math.round(x), Math.round(y), line);
-        pen.color(Math.round(x), Math.round(y - 1), light);
-      }
-    }
-  });
-  return rope;
-}
-
 // ---------- ondas ----------
-/** Onda de corte: meia-lua que anda no rumo `angle` (radianos); `k` = força */
-export function wavefront(pen: Pen, x: number, y: number, angle: number, r: number, heat: Heat, k: number) {
+/** Onda de corte com a frente em (x, y), no rumo `angle` (radianos): o que sobra entre dois círculos de raio `r`, `thick` px um do outro; `k` = força */
+export function wavefront(pen: Pen, x: number, y: number, angle: number, r: number, heat: Heat, k: number, thick = r * 0.55, rim = heat) {
   const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
-  for (let layer = 0; layer < 10; layer++) {
-    const [ring, back, open] = [r - layer * 0.5, r * 0.88 + layer * 1.5, 0.98 - layer * 0.055];
-    for (let a = -open; a <= open; a += 0.8 / ring) {
-      const [u, v] = [Math.cos(a) * ring - back, Math.sin(a) * ring];
-      pen.dot(x + ux * u - uy * v, y + uy * u + ux * v, k * (1 - layer * 0.1), heat);
+  const [cx, cy] = [Math.floor(x - ux * r), Math.floor(y - uy * r)];
+  const box = Math.ceil(r);
+  for (let j = -box; j <= box; j++)
+    for (let i = -box; i <= box; i++) {
+      const [u, w] = [i * ux + j * uy, j * ux - i * uy];
+      const [ahead, behind] = [r - Math.sqrt(u * u + w * w), Math.sqrt((u + thick) ** 2 + w * w) - r];
+      if (ahead < 0 || behind < 0) continue;
+      const q = behind / (ahead + behind + 0.01);
+      pen.dot(cx + i, cy + j, k * (0.2 + 0.9 * q * q), q > 0.75 ? rim : heat);
     }
-  }
 }
 
 /** O chão racha para um lado, de `from` a `to` px de `x`, com brasa na fenda e pedra saltando na frente */

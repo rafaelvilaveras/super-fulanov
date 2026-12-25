@@ -5,7 +5,8 @@ import { play } from '../../systems/Audio';
 import { during, type Script } from '../../systems/Script';
 import { Enemy } from '../enemies/Enemy';
 import type { Duelist } from './Duelist';
-import { smooth, tendon, type Spot } from './trails';
+import { tendon } from './sinews';
+import { smooth, type Spot } from './trails';
 
 // Alcançar e puxar: quem está na mira, a carne que se estica até ele, e quem vai até quem.
 
@@ -78,7 +79,7 @@ export function* cast(d: Duelist, goal: () => Spot, speed: number, work?: (hold:
     Object.assign(tip, { x, y });
     rig.limb = d.limbAngle(tip);
   };
-  const flesh = tendon(fx, () => [rig.fist(player), tip], d.armLevel);
+  const flesh = tendon(fx, () => [rig.fist(player), tip], d.arm === 'claw' ? 'claw' : 'tentacle', d.armLevel);
   const from = { ...tip };
   const to = goal();
   rig.fore = true;
@@ -89,6 +90,7 @@ export function* cast(d: Duelist, goal: () => Spot, speed: number, work?: (hold:
       const at = goal();
       hold({ x: from.x + (at.x - from.x) * k, y: from.y + (at.y - from.y) * k });
     });
+    flesh.open = 0;
     if (work) yield* work(hold);
     flesh.sway = 4;
     const end = { ...tip };

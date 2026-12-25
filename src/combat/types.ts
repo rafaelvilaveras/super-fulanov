@@ -26,6 +26,8 @@ export interface Hit {
   crush?: boolean;
   /** Golpe fundo: quem não é chefe cambaleia por este tempo (ms) */
   stun?: number;
+  /** Dano que corrói aos poucos: quem o leva não recua nem larga o que faz */
+  seep?: boolean;
 }
 
 /** Qualquer coisa que pode levar tiro: jogadores, inimigos, alvos de treino. */

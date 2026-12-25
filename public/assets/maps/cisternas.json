@@ -19312,7 +19312,7 @@
           "rotation": 0,
           "visible": true,
           "type": "weapon",
-          "name": "stolen",
+          "name": "gland",
           "point": true,
           "x": 2992,
           "y": 1184,
@@ -19322,7 +19322,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "stolen"
+              "value": "gland"
             }
           ]
         },
@@ -19522,7 +19522,7 @@
           "rotation": 0,
           "visible": true,
           "type": "powerup",
-          "name": "mk-stolen",
+          "name": "mk-gland",
           "point": true,
           "x": 2704,
           "y": 1856,
@@ -19532,7 +19532,7 @@
             {
               "name": "id",
               "type": "string",
-              "value": "mk-stolen"
+              "value": "mk-gland"
             }
           ]
         },

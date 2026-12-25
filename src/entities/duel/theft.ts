@@ -13,9 +13,10 @@ import type { Missile } from '../Missile';
 import type { Duelist, Hittable } from './Duelist';
 import { ahead, seek } from './grapple';
 import { inArc, nearest, planted } from './swing';
-import { bolt, chain, jaws, RAD, slash, smooth, spurt, streak, wavefront } from './trails';
+import { chain } from './sinews';
+import { bolt, jaws, RAD, slash, smooth, spurt, streak, wavefront } from './trails';
 
-// Poder roubado: o golpe do último monstro devorado (nomes e dicas em data/arm.ts: STOLEN; números: THEFT).
+// O que a Bocarra cospe: o golpe do último monstro engolido (nomes e dicas em data/arm.ts: STOLEN; números: THEFT).
 
 const { Clamp: clamp, FloatBetween: between } = Phaser.Math;
 
@@ -72,7 +73,7 @@ function* ball(d: Duelist): Script {
         struck.add(t);
         const side = Math.sign(t.body.center.x - x0) || d.side;
         d.strike(t, {
-          weapon: 'stolen',
+          weapon: 'maw',
           damage: mine(d, damage),
           dx: side,
           dy: -0.3,
@@ -112,7 +113,7 @@ function* toll(d: Duelist): Script {
   d.light(x, y, r, 300, 'gold');
   d.shake(160, 0.005);
   d.around(x, y, r, (t, away) => {
-    const died = d.strike(t, { weapon: 'stolen', damage: mine(d, damage), dx: away, dy: -0.4, kx: away * 120, ky: -40, crush: true });
+    const died = d.strike(t, { weapon: 'maw', damage: mine(d, damage), dx: away, dy: -0.4, kx: away * 120, ky: -40, crush: true });
     if (!died && t instanceof Enemy && t.weight !== 'boss') t.daze(daze);
   });
   yield 240;
@@ -134,7 +135,7 @@ function* shock(d: Duelist): Script {
     const thing = combat.clutter?.along(from.x, from.y, from.x + u.x * reach, from.y + u.y * reach)[0];
     if (thing) {
       bolt(fx, from, thing.body.center, 'arc', 300);
-      d.strike(thing, { weapon: 'stolen', damage: mine(d, damage), dx: u.x, dy: u.y - 0.4, kx: 0, ky: 0 });
+      d.strike(thing, { weapon: 'maw', damage: mine(d, damage), dx: u.x, dy: u.y - 0.4, kx: 0, ky: 0 });
     } else fx.discharge(from.x, from.y, 26, 'arc');
   }
   const struck = new Set<Target>();
@@ -145,7 +146,7 @@ function* shock(d: Duelist): Script {
     bolt(fx, from, { x, y }, 'arc', 240);
     fx.sparks(x, y, 'arc', 12, { speed: [80, 260] });
     d.light(x, y, 45, 180, 'arc');
-    d.strike(prey, { weapon: 'stolen', damage: mine(d, damage), dx: Math.sign(x - from.x), dy: -0.5, kx: 0, ky: -20 });
+    d.strike(prey, { weapon: 'maw', damage: mine(d, damage), dx: Math.sign(x - from.x), dy: -0.5, kx: 0, ky: -20 });
     if (prey instanceof Enemy) prey.stagger(daze);
     from = { x, y };
     let least = jump;
@@ -183,7 +184,7 @@ function* lunge(d: Duelist): Script {
         if (struck.has(t) || b.left > body.right + 22 || b.right < body.left - 22 || b.top > body.bottom || b.bottom < body.top) continue;
         struck.add(t);
         bolt(fx, d.chest, b.center, 'arc', 300);
-        d.strike(t, { weapon: 'stolen', damage: mine(d, damage), dx: side, dy: -0.5, kx: side * 160, ky: -120, deep: true });
+        d.strike(t, { weapon: 'maw', damage: mine(d, damage), dx: side, dy: -0.5, kx: side * 160, ky: -120, deep: true });
         d.weigh(true);
       }
       return !(side > 0 ? body.blocked.right : body.blocked.left);
@@ -225,14 +226,16 @@ function* scream(d: Duelist): Script {
   play('beast.banshee.attack', player);
   d.shake(220, 0.006);
   fx.pixels.paint('glow', 460, (pen, k) => {
-    for (const lag of [0, 0.2, 0.4])
-      if (k > lag)
-        wavefront(pen, x + u.x * reach * (k - lag), y + u.y * reach * (k - lag), angle, 14 + reach * 0.42 * (k - lag), 'steel', (1 - k) * 1.1);
+    for (const lag of [0, 0.16, 0.32, 0.48]) {
+      if (k <= lag) continue;
+      const far = reach * (k - lag);
+      wavefront(pen, x + u.x * (26 + far), y + u.y * (26 + far), angle, 14 + far * 0.42, 'steel', (1 - k) * 1.15, 5);
+    }
   });
   for (const t of d.hittable) {
     const { center, halfWidth } = t.body;
     if (!inCone(center.x, center.y, halfWidth) || !combat.clearLine(x, y, center.x, center.y)) continue;
-    const died = d.strike(t, { weapon: 'stolen', damage: mine(d, damage), dx: u.x, dy: u.y - 0.2, kx: u.x * 400, ky: u.y * 400 - 60 });
+    const died = d.strike(t, { weapon: 'maw', damage: mine(d, damage), dx: u.x, dy: u.y - 0.2, kx: u.x * 400, ky: u.y * 400 - 60 });
     if (!died && t instanceof Enemy) d.toss(t, u.x * push * 0.55, u.y * push * 0.4 - 190);
   }
   for (const m of combat.missiles.getChildren() as Missile[]) {
@@ -267,7 +270,7 @@ function* jaw(d: Duelist): Script {
       landed = true;
       spurt(fx, t.body.center.x, t.body.center.y, 20);
       d.strike(t, {
-        weapon: 'stolen',
+        weapon: 'maw',
         damage: mine(d, THEFT.jaw.damage),
         dx: -u.x * 0.4,
         dy: -1,
@@ -309,9 +312,13 @@ const RANGES: Partial<Record<MonsterKind, number>> = {
 /** O golpe de `kind` pegaria alguém agora? */
 export const targeted = (d: Duelist, kind: MonsterKind) => !!seek(d, long(d, RANGES[kind] ?? 0), { cone: 0.6 }) || !!ahead(d, 70);
 
-export function* steal(d: Duelist, kind: MonsterKind): Script {
+/** Cospe uma vez o golpe guardado */
+export function* steal(d: Duelist): Script {
+  const { kind, left } = d.stolen!;
+  d.stolen = left > 1 ? { kind, left: left - 1 } : null;
   d.tire(HUNGER.stolen);
   d.rig.fore = true;
-  d.rig.shape = 1;
+  d.rig.shape = 2;
+  play('flesh.spit', d.player, { vol: 0.7, pitch: 1.1 });
   yield* POWERS[kind]!(d);
 }

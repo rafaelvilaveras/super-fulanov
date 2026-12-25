@@ -1,7 +1,7 @@
-// Cisternas Profundas. O braço aprende a roubar poderes.
+// Cisternas Profundas. O braço aprende a cuspir ácido.
 // A sala das colunas: um passadiço de pedra partido cruza a água calma até a comporta fechada. Embaixo dela a cisterna
 // continua por três andares em serpentina (o buraco para o de baixo alterna de lado), longos demais para um fôlego só: os
-// respiradouros é que deixam atravessar. No fim do terceiro andar, um sifão leva à câmara seca do Poder roubado, com um altar; a
+// respiradouros é que deixam atravessar. No fim do terceiro andar, um sifão leva à câmara seca da Glândula, com um altar; a
 // alavanca fica no fundo oeste do último, e a corrente do vazadouro devolve quem a puxou à galeria de entrada.
 import { createMap } from './lib.mjs';
 
@@ -39,11 +39,11 @@ export default function cisternas() {
   m.vent(17, 42).vent(35, 42).vent(57, 42);
   m.enemy('jelly', 28, 37, { air: true }).enemy('eel', 44, 42).enemy('angler', 64, 42);
   m.item('health25', 40, 42);
-  // Sifão e câmara seca: o Poder roubado
+  // Sifão e câmara seca: a Glândula
   m.carve(79, 39, 8, 4);
   m.carve(87, 32, 12, 5).carve(87, 37, 4, 6);
   m.water(87, 37, 12, 23);
-  m.weapon('stolen', 93, 36);
+  m.weapon('gland', 93, 36);
   m.checkpoint(96, 36);
 
   // Quarto andar: a nave do fundo
@@ -54,8 +54,8 @@ export default function cisternas() {
   m.item('fury', 50, 57);
   m.solid(5, 46, 3, 7);
   m.lever('comporta', 9, 57);
-  // Câmara atrás da parede rachada, no fim do quarto andar: Poder roubado Mk II
-  m.carve(79, 52, 7, 6).cracked(79, 52, 1, 6).secret(80, 52, 6, 6).powerup('mk-stolen', 84, 57);
+  // Câmara atrás da parede rachada, no fim do quarto andar: Glândula Mk II
+  m.carve(79, 52, 7, 6).cracked(79, 52, 1, 6).secret(80, 52, 6, 6).powerup('mk-gland', 84, 57);
   // Vazadouro: a corrente sobe do fundo até a galeria de entrada
   m.current(2, 11, 3, 47, { vy: -620 });
 

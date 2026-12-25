@@ -76,9 +76,8 @@ export class DuelHud {
       places.push([x, held, i ? INK.blood : INK.gold]);
       x += Math.round(drawnWidth(this.scene, texture) * icon.scaleX) + HANDS.gap;
     });
-    // O que a forma do braço guarda: ossos na boca, ou o golpe do último devorado
-    const arm = this.hands[1]?.id;
-    note.setText(arm === 'maw' ? `${now.bones}` : arm === 'stolen' ? (now.power ?? '...') : '').setX(x - 3);
+    // O que a Bocarra tem para cuspir
+    note.setText(this.hands[1]?.id === 'maw' ? now.loaded : '').setX(x - 3);
     if (places.length) shade(back, HANDS.x - 5, x + note.width, HANDS.y);
     for (const [at, held, color] of places) levelPips(back, at + 2, HANDS.y + 8, held.level, color);
   }

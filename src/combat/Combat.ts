@@ -58,6 +58,8 @@ export interface Blow {
   stun?: number;
   /** Tira mais pedaços de quem morre */
   deep?: boolean;
+  /** Corrói: não tira sangue nem faz recuar */
+  seep?: boolean;
 }
 
 interface TraceResult {
@@ -190,9 +192,9 @@ export class Combat extends Phaser.Events.EventEmitter {
   }
 
   /** Dá um golpe de lâmina ou de braço em `target`. Devolve se o matou. */
-  wound(target: Target, by: Target, { weapon, damage, dx, dy, kx, ky, crush, stun, deep }: Blow) {
+  wound(target: Target, by: Target, { weapon, damage, dx, dy, kx, ky, crush, stun, deep, seep }: Blow) {
     const amount = Math.max(1, Math.round(damage * (by.damageScale ?? 1)));
-    return this.land(target, { damage: amount, kx, ky, attacker: by, weapon, crush, stun }, dx, dy, deep);
+    return this.land(target, { damage: amount, kx, ky, attacker: by, weapon, crush, stun, seep }, dx, dy, deep);
   }
 
   /** Tiro aparado: volta para quem o disparou (ou por onde veio), mais rápido e mais forte */
@@ -356,7 +358,7 @@ export class Combat extends Phaser.Events.EventEmitter {
     if (target.blood !== undefined && (hit.damage > 0 || died)) {
       const c = target.body.center;
       const n = Math.round(Phaser.Math.Clamp(hit.damage * 0.5, 3, 30));
-      this.show({ k: 'blood', x: r(c.x), y: r(c.y), dx: r100(dirX), dy: r100(dirY), n, c: target.blood, ...(target.matter ? { m: target.matter } : {}) });
+      if (!hit.seep) this.show({ k: 'blood', x: r(c.x), y: r(c.y), dx: r100(dirX), dy: r100(dirY), n, c: target.blood, ...(target.matter ? { m: target.matter } : {}) });
       if (died) this.show({ k: 'gibs', x: r(c.x), y: r(c.y), n: deep ? 14 : 8, c: target.blood });
     }
     return died;

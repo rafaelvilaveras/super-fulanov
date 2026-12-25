@@ -14,7 +14,7 @@ const DRAWS: Record<GunId, 'light' | 'heavy' | 'energy'> = {
   disintegrator: 'energy',
 };
 /** A arma vindo para a mão, ou a carne mudando de forma */
-export const drawSound = (id: WeaponId) => `draw.${isArm(id) ? 'flesh' : isBlade(id) ? `steel.${BLADES[id].heft}` : DRAWS[id]}`;
+export const drawSound = (id: WeaponId) => `draw.${isArm(id) ? 'flesh' : isBlade(id) ? `steel.${BLADES[id].voice}` : DRAWS[id]}`;
 
 /** Um som do corpo (`step`, `jump`, `airjump`, `land`, `landhard`, `hurt`, `death`), com a roupa do ato */
 export const bodySound = (name: string, at?: Spot | null, touch?: Touch) => play(`${name}.${weaponAct() === 2 ? 'wet' : 'dry'}`, at, touch);

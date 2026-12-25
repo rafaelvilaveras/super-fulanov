@@ -20,10 +20,10 @@ export function shaderSheet(scene: Phaser.Scene, name: string, fragmentSource: s
   const pass = new Phaser.GameObjects.Shader(scene, config, 0, 0, w, h).setRenderToTexture(key);
   pass.renderImmediate();
   const image = scene.add.image(0, 0, key).setOrigin(0).setScale(PX);
-  // A folha some com a imagem (no fim da cena ou antes)
+  // A folha some com a imagem, no fim da cena ou antes (destruir o shader já apaga a textura dele)
   image.once(Phaser.GameObjects.Events.DESTROY, () => {
     pass.destroy();
-    scene.textures.remove(key);
+    if (scene.textures.exists(key)) scene.textures.remove(key);
   });
   return { image, paint: () => image.active && pass.renderImmediate() };
 }

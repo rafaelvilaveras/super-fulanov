@@ -456,7 +456,8 @@ export class PixelLight implements Lights {
     this.lightPass?.destroy();
     this.glowPass?.destroy();
     for (const t of this.twins) t.destroy();
-    for (const key of ['light-normals', 'light-rock']) this.scene.textures.remove(key);
+    const { textures } = this.scene;
+    for (const key of ['light-normals', 'light-rock']) if (textures.exists(key)) textures.remove(key);
   }
 }
 

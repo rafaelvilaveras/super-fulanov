@@ -14,9 +14,9 @@ export const STONE = [0xa89c8a, 0x5a5046];
 const BRASS = [0xf4d078, 0x8c5c22];
 const GHOST = { color: 0x4a7c88, alpha: 0.42, ms: 190 };
 /** Baforadas que servem a cada cor de calor */
-const PUFF: Record<Heat, string> = { fire: 'fire', arc: 'arc', tide: 'tide', hex: 'hex', acid: 'acid', coral: 'fire', gold: 'fire', laser: 'fire', blood: 'fire', steel: 'smoke', edge: 'smoke' };
+const PUFF: Record<Heat, string> = { fire: 'fire', arc: 'arc', tide: 'tide', hex: 'hex', acid: 'acid', coral: 'fire', gold: 'fire', laser: 'fire', blood: 'fire', steel: 'smoke', edge: 'smoke', moon: 'hex' };
 /** Estalo de um golpe na cor de outra, para as que não têm um próprio */
-const HIT: Partial<Record<Heat, Heat>> = { steel: 'fire', edge: 'fire', laser: 'fire', blood: 'coral' };
+const HIT: Partial<Record<Heat, Heat>> = { steel: 'fire', edge: 'fire', laser: 'fire', blood: 'coral', moon: 'hex' };
 
 export interface Play {
   /** Rumo (radianos), nos efeitos com um desenho por ângulo ou por lado */

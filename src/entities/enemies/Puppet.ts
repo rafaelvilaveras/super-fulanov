@@ -68,6 +68,12 @@ export class Puppet {
     this.angle = lean;
   }
 
+  /** Arrasta com esta velocidade (px/s), inclinado de `lean` (radianos) */
+  drag(vx: number, vy: number, lean = 0) {
+    this.enemy.body.setVelocity(vx, vy);
+    this.angle = lean;
+  }
+
   /** Solta no ar */
   hurl(vx: number, vy: number, spin = Math.sign(vx || 1) * 11) {
     this.loose = true;

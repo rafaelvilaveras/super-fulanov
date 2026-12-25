@@ -37,8 +37,8 @@ export interface Rules {
   harm: number;
   /** A trégua depois de um golpe (nada o fere por um instante), vezes isto */
   mercy: number;
-  /** Quanta munição vem num objeto quebrado: entre estes dois números */
-  scraps: readonly [number, number];
+  /** Do punhado de munição de um objeto quebrado (HANDFUL em loot.ts), a parte que vem */
+  scraps: number;
   /** Do que os monstros derrubam de munição, fúria e carne, a parte que cai */
   spoils: number;
 }
@@ -61,7 +61,7 @@ export const RULES: Record<Difficulty, Rules> = {
     fury: 0,
     harm: 1,
     mercy: 1,
-    scraps: [2, 3],
+    scraps: 1,
     spoils: 1,
   },
   hard: {
@@ -81,7 +81,7 @@ export const RULES: Record<Difficulty, Rules> = {
     fury: 0.2,
     harm: 1.25,
     mercy: 0.8,
-    scraps: [1, 2],
+    scraps: 0.6,
     spoils: 0.7,
   },
   pedro: {
@@ -101,7 +101,7 @@ export const RULES: Record<Difficulty, Rules> = {
     fury: 0.4,
     harm: 1.6,
     mercy: 0.45,
-    scraps: [1, 1],
+    scraps: 0.35,
     spoils: 0.5,
   },
 };

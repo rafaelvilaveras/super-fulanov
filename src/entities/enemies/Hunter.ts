@@ -198,7 +198,7 @@ export abstract class Hunter extends Enemy {
       this.unseen = 0;
       this.mark.set(this.player.x, this.player.y);
     }
-    if (this.puppet) return;
+    if (this.puppet || hit.seep) return;
     const steel = hit.weapon in WEAPONS && !isGun(hit.weapon);
     if (steel) this.cutAt = now;
     if ((hit.stun || hit.damage >= this.maxHp * REEL_SHARE) && now > this.firmUntil) {

@@ -33,10 +33,10 @@ export class Cataract {
     this.pass = new Phaser.GameObjects.Shader(scene, config, 0, 0, width, height, [sheet]).setRenderToTexture(key);
     this.pass.renderImmediate();
     this.image = scene.add.image(0, 0, key).setOrigin(0);
-    // A folha some com a imagem, no fim da cena
+    // A folha some com a imagem, no fim da cena (destruir o shader já apaga a textura dele)
     this.image.once(Phaser.GameObjects.Events.DESTROY, () => {
       this.pass.destroy();
-      scene.textures.remove(key);
+      if (scene.textures.exists(key)) scene.textures.remove(key);
     });
   }
 

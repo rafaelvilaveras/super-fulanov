@@ -94,7 +94,7 @@ export function bladeSet(id, t) {
 }
 /** O braço da Abominação numa forma e num nível: cada desenho em todas as direções, e o ícone */
 export function armSet(id, t) {
-  const mats = ARM_MATS(t);
+  const mats = ARM_MATS(id, t);
   const name = `braço ${id} Mk ${t + 1}`;
   const draw = (state) => (m, pivot, ang) => cursedArm(m, id, state, t, pivot, ang);
   const states = ARM_FORMS[id].map((_, state) => turn(ARM_DIRS, (ang) => checkMargins(toFrame(loose(draw(state), mats, ang, 50)), `${name}/${state} a ${ang}°`)));

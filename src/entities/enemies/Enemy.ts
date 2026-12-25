@@ -52,6 +52,8 @@ export const TELL_MS = 300;
 const QUICKEST_MS = 320;
 /** Aparado, fica aberto por este tempo (ms) */
 const PARRIED_MS = 1700;
+/** Tempo (ms) entre dois gritos de quem está sendo corroído */
+const SEEP_PAIN_MS = 1500;
 /** Sem ver o jogador por este tempo (ms), o monstro dá o alarme quando o vê de novo */
 const FORGET_MS = 4000;
 /** Resmungos (ms): intervalo de cada monstro e folga entre dois monstros */
@@ -154,11 +156,12 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
     // Dano sempre inteiro (arredondado; o que era > 0 tira ao menos 1)
     const damage = raw > 0 ? Math.max(1, Math.round(raw)) : 0;
     this.hp = kill ? 0 : this.hp - damage;
-    this.flash(!isGun(hit.weapon));
+    if (hit.seep) this.setTint(0x2a5010).setTintMode(Phaser.TintModes.ADD);
+    else this.flash(!isGun(hit.weapon));
     this.scene.time.delayedCall(60, () => this.active && !this.dead && this.restoreTint());
     if (this.hp > 0) {
       const now = performance.now();
-      if (damage && now - this.painAt > this.painGap) {
+      if (damage && now - this.painAt > (hit.seep ? SEEP_PAIN_MS : this.painGap)) {
         this.painAt = now;
         this.cry('pain');
       }

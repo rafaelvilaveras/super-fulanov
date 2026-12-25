@@ -383,12 +383,17 @@ export const ARM_SIGHTS: Record<ArmId, Draw> = {
       for (let i = -2; i <= 2; i++) p.ray(jaw + i * 0.32, r + 2, r - (i % 2 ? 0 : 2), BONE, s.grip);
     }
   },
-  /** Quatro pontas em losango */
-  stolen(p, s) {
-    const r = 23 - s.grip * 5;
-    for (const a of [E, S, W, N]) {
-      const [c, q] = [cos(a), sin(a)];
-      for (const side of [-1, 1]) p.line(c * r, q * r, c * (r + 4) - q * 4 * side, q * (r + 4) + c * 4 * side, s.color, s.grip);
+  /** Três gotas que escorrem e pingam */
+  gland(p, s) {
+    const r = 23 - s.grip * 4;
+    for (let i = 0; i < 3; i++) {
+      const a = N + (i * TAU) / 3;
+      const fall = ((s.t * 0.0014 + i / 3) % 1) * 5;
+      const [x, y] = [cos(a) * r, sin(a) * r + fall];
+      for (let k = 0; k <= 9; k++) {
+        const half = k < 4 ? k * 0.45 : 2.6 * sin(((9.6 - k) / 5.6) * (PI / 2));
+        for (let w = -floor(half); w <= half; w++) p.dot(x + w, y - 5 + k, s.color, s.grip * (1 - fall * 0.12));
+      }
     }
   },
 };

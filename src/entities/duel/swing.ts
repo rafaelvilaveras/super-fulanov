@@ -7,7 +7,9 @@ import { Thing } from '../../systems/Thing';
 import { during, type Script } from '../../systems/Script';
 import { Enemy } from '../enemies/Enemy';
 import type { Duelist, Hittable } from './Duelist';
-import { chain, pierce, RAD, slash, smooth, type Rope, type Spot } from './trails';
+import { chain, type Rope } from './sinews';
+import { RAD, smooth, type Spot } from './trails';
+import { wake } from './wakes';
 
 // Como a lâmina anda e em quem ela pega. Ângulos em graus, com o herói olhando para a direita (negativo = para cima).
 
@@ -50,12 +52,12 @@ export function* swing(
   tilt: number,
   onHit: OnHit,
   {
-    heat = d.heat,
+    heat,
     pose = null,
     voice,
     each,
   }: {
-    heat?: Heat;
+    /** Cor do rastro no lugar da cor da lâmina */ heat?: Heat;
     pose?: number | null;
     /** O som, quando o corte começa */ voice?: () => void;
     /** A cada quadro do corte */ each?: () => void;
@@ -78,9 +80,15 @@ export function* swing(
   const reach = cut.reach + d.level * 3;
   // O que falta à lâmina para chegar lá: ela se adianta à mão (a Ceifadeira, presa na corrente)
   const long = Math.max(0, reach - ARM - rig.length - RIM);
-  const trail = (d.trail = stab
-    ? pierce(fx, pivot, tilt, 16, reach + 4, heat)
-    : slash(fx, pivot, Math.round(rig.length + RIM + long * 0.9), from, to, heat));
+  const trail = (d.trail = wake(fx, d.blade!, {
+    pivot,
+    from: stab ? tilt : from,
+    to,
+    stab,
+    r: stab ? reach + 4 : Math.round(rig.length + RIM + long * 0.9),
+    level: d.level,
+    heat,
+  }));
   if (d.pose !== null) d.pose = pose ?? (stab ? DUEL_POSE.cut : !down ? DUEL_POSE.high : cut.deep ? DUEL_POSE.cleave : DUEL_POSE.cut);
   const links: Rope | null = d.blade === 'scythe' && long ? chain(fx, () => [rig.palm(player), rig.grip(player)]) : null;
   const struck = new Set<Hittable>();

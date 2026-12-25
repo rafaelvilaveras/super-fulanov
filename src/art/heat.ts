@@ -79,6 +79,15 @@ export const HEAT = {
     [0.28, 0xa81e28, 0.9],
     [0.14, 0x560e1c, 0.6],
   ],
+  /** Luar: o rastro da Ceifadeira */
+  moon: [
+    [0.84, 0xffffff],
+    [0.64, 0xdfe6ff],
+    [0.44, 0x9fb4ff],
+    [0.29, 0x5a6ae0],
+    [0.17, 0x2c2f8c, 0.88],
+    [0.08, 0x161848, 0.5],
+  ],
   /** Mira dos inimigos armados */
   laser: [
     [0.84, 0xffffff],

@@ -67,7 +67,12 @@ add('arc.end', -25, 2, guns.arcEnd, { echo: 0.4 });
 // ---------- lâminas (Ato 2)
 add('blade.light', -26, 6, duel.light, { sway: 0.07, echo: 0.14 });
 add('blade.mid', -22.5, 5, duel.mid, { sway: 0.05, echo: 0.2 });
+add('blade.twin', -25, 6, duel.twin, { sway: 0.07, echo: 0.14 });
 add('blade.heavy', -19.5, 4, duel.heavy, { sway: 0.05, echo: 0.26 });
+add('blade.thud', -18.5, 4, duel.thud, { sway: 0.05, echo: 0.3 });
+add('blade.thrust', -22.5, 5, duel.thrust, { sway: 0.05, echo: 0.2 });
+add('blade.reap', -22.5, 5, duel.reaping, { sway: 0.05, echo: 0.28 });
+add('blade.saw', -23.5, 5, duel.saw, { sway: 0.05, echo: 0.2 });
 add('blade.ember', -27, 4, duel.ember, { sway: 0.08, echo: 0.2 });
 add('blade.bite', -21.5, 6, duel.bite, { sway: 0.07, echo: 0.14 });
 add('blade.crush', -18, 4, duel.crush, { sway: 0.05, echo: 0.26 });
@@ -97,6 +102,14 @@ add('flesh.bite', -17, 3, duel.chomp, { sway: 0.05 });
 add('flesh.chew', -24, 5, duel.chew, { sway: 0.08, echo: 0.1 });
 add('flesh.spit', -15.5, 3, duel.spit, { echo: 0.36 });
 add('flesh.gnaw', -18, 3, duel.gnaw, { echo: 0.2 });
+add('flesh.squeeze', -20.5, 4, duel.squeeze, { sway: 0.05, echo: 0.16 });
+add('flesh.lash', -21, 3, duel.lash, { sway: 0.05 });
+add('flesh.crack', -16, 3, duel.snapTip, { sway: 0.05, echo: 0.45, reach: 1000 });
+add('flesh.suck', -22.5, 1, duel.suck, LOOP);
+add('flesh.gulp', -20, 3, duel.gulp, { sway: 0.05, echo: 0.12 });
+add('flesh.squirt', -20.5, 3, duel.squirt, { sway: 0.05 });
+add('flesh.spray', -23, 1, duel.spray, LOOP);
+add('flesh.sizzle', -28, 1, duel.sizzle, LOOP);
 
 // ---------- o que voa
 levels('fly.rocket', -27, 1, guns.rocketFlight, LOOP);
@@ -186,7 +199,8 @@ add('heartbeat', -25, 1, () => body.heartbeat(), { sway: 0, echo: 0 });
 add('draw.light', -30, 3, (r) => guns.draw(r, 0.9), { echo: 0.12 });
 add('draw.heavy', -28, 3, (r) => guns.draw(r, 1.7), { echo: 0.12 });
 add('draw.energy', -29, 3, (r) => guns.drawEnergy(r, 1.2), { echo: 0.12 });
-for (const [heft, hz] of [['light', 1560], ['mid', 960], ['heavy', 560]] as const) add(`draw.steel.${heft}`, -27, 3, (r) => duel.drawSteel(r, hz), { echo: 0.2 });
+for (const [voice, hz] of [['mid', 960], ['twin', 1780], ['heavy', 560], ['thrust', 1240], ['reap', 780], ['saw', 1500]] as const)
+  add(`draw.steel.${voice}`, -27, 3, (r) => duel.drawSteel(r, hz), { echo: 0.2 });
 add('draw.flesh', -27, 4, duel.morph, { echo: 0.12 });
 add('dry', -32, 2, guns.dryFire, { echo: 0.1 });
 

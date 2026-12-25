@@ -324,7 +324,7 @@ export class Wraith extends Hunter {
 
   protected override onHurt(hit: Hit) {
     super.onHurt(hit);
-    if (this.blinkIn > 0 || this.dazed || !this.tracking) return;
+    if (hit.seep || this.blinkIn > 0 || this.dazed || !this.tracking) return;
     this.abandon();
     this.vanish();
   }

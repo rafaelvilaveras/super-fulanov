@@ -51,7 +51,7 @@ export interface SaveData {
 /** Magias do Ato 2 até a v0.13 (usavam os ids das armas de fogo) e o que ficou no lugar de cada uma nos mapas */
 const SPELLS: Record<string, WeaponId> = {
   saw: 'greatsword', shotgun: 'claw', mg: 'twins', grenade: 'maul', lightning: 'tentacle', rail: 'partisan',
-  dshotgun: 'scythe', rocket: 'maw', plasma: 'stolen', disintegrator: 'roundel',
+  dshotgun: 'scythe', rocket: 'maw', plasma: 'gland', disintegrator: 'roundel',
 };
 /** Save de antes das lâminas: as magias viram o que ficou no lugar delas, e as armas do Ato 1, que ele perdia ao mudar de ato, voltam */
 function fromSpells(save: SaveData): SaveData {
@@ -73,6 +73,15 @@ function fromSpells(save: SaveData): SaveData {
   return { ...save, arsenal, powerups: save.powerups.map((id) => (id.startsWith('mkm-') ? `mk-${SPELLS[id.slice(4)]}` : id)), blades: true };
 }
 
+/** Na v1.0, a quarta forma do braço era o Poder roubado: virou a Glândula, e quem cospe os golpes roubados é a Bocarra */
+function fromStolen(save: SaveData): SaveData {
+  const renamed = (id: string) => id.replace(/^(weapon:|mk-)stolen(?=@|$)/, '$1gland');
+  const { stolen, ...arsenal } = save.arsenal;
+  if (stolen !== undefined) arsenal.gland ??= stolen;
+  for (const level of Object.values(save.levels)) level.taken = level.taken.map(renamed);
+  return { ...save, arsenal, powerups: save.powerups.map(renamed) };
+}
+
 let discardedOld = false;
 
 export function loadSave(): SaveData | null {
@@ -90,7 +99,7 @@ export function loadSave(): SaveData | null {
       arsenal: data.arsenal ?? {},
       levels: data.levels ?? {},
     } as SaveData;
-    return save.blades ? save : fromSpells(save);
+    return fromStolen(save.blades ? save : fromSpells(save));
   } catch {
     return null; // save corrompido ou localStorage indisponível
   }
