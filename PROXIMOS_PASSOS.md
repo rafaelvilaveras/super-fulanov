@@ -25,7 +25,9 @@ Ideias que ficaram de fora: a lâmina cortar o objeto ao meio; mais objetos na F
 
 Achados fora do pedido, inofensivos, à espera de resposta: ao sair de uma fase o console mostra "No texture found matching key" (`light-normals`, com LUZ: SIMPLES, e `cataract-Game`, na Fenda).
 
-Esperando resposta do usuário: se começa o Ato 3 (abaixo); número da versão (v0.14.0?) e tag; relay do PvP (em espera a pedido dele); Escopeta de 6 para 7 por chumbo; equilíbrio da Metralhadora no PvP; nomes novos para "Metralhadora" e "Raio".
+Respondido em 2026-12-24: a versão é a **v1.0.0**, com tag; a Escopeta fica como está ("O MK1 é para ser fraco mesmo, o MK2 e 3 já são fortes o suficiente").
+
+Esperando resposta do usuário: se começa o Ato 3 (abaixo); relay do PvP (em espera a pedido dele); equilíbrio da Metralhadora no PvP; nomes novos para "Metralhadora" e "Raio".
 
 ## ATO 3 — a fuga (só começa com o aval do usuário)
 

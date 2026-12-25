@@ -1,9 +1,13 @@
 # Versões do Super Fulanov
 
 A versão fica no `package.json` e aparece no canto da tela de título e da pausa (com o commit do build).
-Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do meio sobe a cada conjunto de novidades e o último a cada correção.
+Cada versão publicada ganha uma tag git `vX.Y.Z`: o número do meio sobe a cada conjunto de novidades e o último a cada correção. A 1.0.0 é a campanha completa, em dois atos.
 
-## Próxima versão, segunda parte (no site desde 2026-12-24, ainda sem número)
+## v1.0.0 — 2026-12-24 (a campanha completa, em dois atos)
+
+Dezesseis fases, dois chefes de três formas, três dificuldades e PvP para até quatro. As novidades desde a v0.13.0 entraram em duas partes; onde a segunda muda algo da primeira (as magias, a música, o número de fases), vale a segunda.
+
+### Segunda parte (2026-12-24)
 
 - **Ato 2 com um combate próprio: lâmina e braço.** Saem as dez magias. Entram seis lâminas (teclas 1 a 6) e o braço da Abominação, que tomou o lugar do braço esquerdo do Fulanov e muda de forma (teclas 7 a 0). Não há munição.
   - **Lâminas**, cada uma com a sua sequência de cortes, um golpe carregado (segurar o botão) e um de fúria (barra cheia): Montante (cortes largos e giro), Degoladoras (sete cortes que fazem sangrar), Malho (quebra casca, sino e parede), Partasana (estoca de longe e é arremessada), Ceifadeira (corrente que puxa) e Rodela (segura os tiros de frente e ricocheteia). No ar, mirando para baixo, a lâmina crava e ele quica.
@@ -31,7 +35,7 @@ Cada versão publicada ganha uma tag git `vX.Y.Z`. Antes da 1.0: o número do me
 - **Uma mira para cada arma**, que também mostra o estado dela: o círculo da Escopeta marca onde o chumbo cai e acende na recarga, a da granada tem a escada da queda, a da Metralhadora abre com a rajada, a do Trilho se fecha quando carrega. No Ato 2, cada lâmina tem a sua: acende com alguém ao alcance e se enche com o golpe carregado.
 - **Música nova, gravada:** um tema para cada fase, para o título e para o epílogo, todos com a mesma melodia escondida. O Ato 1 é um ritual de guerra, com metais, coro de homens, tambores e guitarra; o Ato 2 é um réquiem em três tempos, com órgão, cravo, coro e sino. Ela acompanha a partida sem cortes: um canto só no altar, calma ao explorar, tensa quando alguém procura o jogador, guerra na luta. Cada chefe tem três movimentos, um por forma. Segredo, arma nova, fase vencida e morte ganharam frases próprias.
 
-## Próxima versão, primeira parte (já no site desde 2026-12-23, ainda sem número)
+### Primeira parte (2026-12-23)
 
 - Visual novo do Ato 1: o fuzileiro e suas armaduras, os 4 modelos do PvP, as 11 armas, as magias, as skins do MARINE e os 10 inimigos foram redesenhados com volume, luz e materiais de verdade. A arma e os braços acompanham a mira em 19 ângulos desenhados um a um (antes o desenho girava e serrilhava). Dano, velocidade e área de acerto não mudaram.
 - As 7 fases do Ato 1 refeitas: planta nova e cenário desenhado por inteiro no lugar dos tiles repetidos, com paisagem ao fundo, objetos e silhuetas na frente. Cada uma tem a sua cara: Cripta de calcário com vitrais e ossários; Masmorras de ferro em três andares, com celas, engrenagens e fornalha; Catedral quase negra, com órgão, rosácea, torre do sino e a cidade em brasa lá fora; Fosso numa caverna com cogumelos que brilham e o esqueleto de um gigante; Fundição com altos-fornos e metal derretido caindo; Claustro com um jardim sob a lua e as criptas embaixo; Covil, uma catedral engolida por carne viva. Chaves, armas, segredos e a ordem das fases continuam os mesmos.
