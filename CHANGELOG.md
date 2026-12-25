@@ -3,7 +3,9 @@
 A versão fica no `package.json` e aparece no canto da tela de título e da pausa (com o commit do build).
 Cada versão publicada ganha uma tag git `vX.Y.Z`: o número do meio sobe a cada conjunto de novidades e o último a cada correção. A 1.0.0 é a campanha completa, em dois atos.
 
-## Próxima versão
+## v1.1.0 — 2026-12-25 (controle e celular)
+
+Joga-se também com controle e no celular, com mira automática. O braço e as lâminas do Ato 2 deixam de se parecer uns com os outros, e o Carniçal fica mais justo.
 
 - **Joga-se com controle e no celular.**
   - **Controle:** o analógico esquerdo (ou o direcional) anda, o direito mira, A pula, RT ou X ataca, LT usa o braço, B dá a investida, RB e LB trocam de arma (segurar RB abre uma roda com todas) e Start pausa. View abre o mapa; no PvP, mostra o placar. Menus, nome e código da sala também se fazem por ele. Os botões aparecem com o nome que têm no controle ligado: Xbox, PlayStation ou Nintendo.
