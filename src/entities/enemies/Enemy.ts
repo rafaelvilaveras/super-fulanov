@@ -197,6 +197,9 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite implements Targ
   get attacking() {
     return false;
   }
+  get offAim() {
+    return !!this.puppet || !this.visible || this.alpha < 0.3;
+  }
   /** Não fere quem encosta */
   get harmless() {
     return this.opened > 0 || !!this.puppet;

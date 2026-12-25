@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
 import { COLORS, GAME_HEIGHT, GAME_WIDTH, GRAVITY, ZOOM } from './config';
+import { sendCommand, sendCommands } from './controls/commands';
+import { device, watchDevices } from './controls/device';
+import { pads } from './controls/pads';
+import { setupPhone } from './controls/phone';
+import { touch } from './controls/touch';
 import { ArenaScene } from './scenes/ArenaScene';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
@@ -18,8 +23,9 @@ import { initAudio } from './systems/Audio';
 
 initNetLog();
 initAudio();
+watchDevices();
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: GAME_WIDTH * ZOOM,
@@ -31,9 +37,22 @@ new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
+  input: { activePointers: 3 },
   physics: {
     default: 'arcade',
     arcade: { gravity: { x: 0, y: GRAVITY }, debug: false },
   },
   scene: [BootScene, PreloadScene, TitleScene, GameScene, LobbyScene, TrainingScene, ArenaScene, UIScene, PauseScene, GameOverScene, ScoreScene, CheatScene, PassageScene],
+});
+
+setupPhone(game);
+
+// O controle e os botões na tela são lidos uma vez por quadro, antes das cenas; se o controle se desliga no meio do jogo, abre a pausa
+let plugged = false;
+game.events.on(Phaser.Core.Events.PRE_STEP, (_time: number, delta: number) => {
+  pads.update();
+  touch.read();
+  sendCommands(delta);
+  if (plugged && !pads.connected && device() === 'pad') sendCommand('pause');
+  plugged = pads.connected;
 });

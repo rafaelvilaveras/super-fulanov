@@ -11,7 +11,7 @@ import { RelayPeer, relayAvailable } from './relay';
 // No `pnpm dev` usa o relay LAN (mensagens pelo servidor do Vite); ?rede=p2p força o WebRTC.
 
 const PREFIX = 'super-fulanov-';
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem I e O, para não confundir com 1 e 0
+export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem I e O, para não confundir com 1 e 0
 const CONNECT_TIMEOUT_MS = 10_000;
 
 const params = new URLSearchParams(location.search);

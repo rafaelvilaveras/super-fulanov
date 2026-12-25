@@ -72,7 +72,7 @@ const aboutBlade = ({ id }) => {
   const { cuts, hint } = BLADES[id];
   return `${hint} · dano ${cuts.map((c) => c.damage).join(', ')} · alcance ${Math.max(...cuts.map((c) => c.reach))}`;
 };
-const aboutArm = ({ id }) => `${ARM_HINTS[id]}${id === 'maw' ? ` (${Object.values(STOLEN).map((p) => p.name).join(', ')})` : ''}`;
+const aboutArm = ({ id }) => `${ARM_HINTS[id].replace('{braço}', 'Botão direito')}${id === 'maw' ? ` (${Object.values(STOLEN).map((p) => p.name).join(', ')})` : ''}`;
 
 const html = `<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Super Fulanov — catálogo de inimigos e armas</title>
 <style>

@@ -12,7 +12,7 @@ const FEED_MAX = 4;
 /** Com menos tempo que isto (s), o relógio avisa */
 const LAST = 30;
 
-/** Partida do PvP: relógio e frags no alto, quem abateu quem à direita e o placar (TAB) */
+/** Partida do PvP: relógio e frags no alto, quem abateu quem à direita e o placar (TAB, ou o dedo no relógio) */
 export class MatchHud {
   private top: Phaser.GameObjects.Container;
   private time: Phaser.GameObjects.BitmapText;
@@ -21,6 +21,8 @@ export class MatchHud {
   private board: Phaser.GameObjects.Container | null = null;
   private match: HudMatch | null = null;
   private t = 0;
+  /** O dedo está no relógio */
+  private pressed = false;
 
   constructor(
     private scene: Phaser.Scene,
@@ -41,6 +43,13 @@ export class MatchHud {
       .container(0, 0, [back, piece(scene, cx - 40, 9, 'ampulheta'), this.time, piece(scene, cx + 9, 9, 'caveira'), this.frags])
       .setVisible(false);
     hud.add(this.top);
+    const letGo = () => (this.pressed = false);
+    scene.add
+      .zone(cx, 10, 104, 24)
+      .setInteractive()
+      .on('pointerdown', (p: Phaser.Input.Pointer) => (this.pressed = p.wasTouch))
+      .on('pointerup', letGo)
+      .on('pointerout', letGo);
   }
 
   show(m: HudMatch | null | undefined) {
@@ -78,6 +87,7 @@ export class MatchHud {
   update(delta: number, wantBoard: boolean) {
     this.t += delta;
     const m = this.match;
+    const board = (wantBoard || this.pressed) && !!m;
     if (m) this.time.setTint(m.timeLeft <= LAST && Math.sin(this.t / 120) > 0 ? 0xff6a5a : INK.bone);
     this.feed = this.feed.filter((f) => {
       f.left -= delta;
@@ -85,7 +95,7 @@ export class MatchHud {
       return f.left > 0;
     });
     this.feed.forEach(({ row, left }, i) => row.setPosition(this.at.x, this.at.y + i * 10).setAlpha(this.board ? 0 : Math.min(1, left / 400)));
-    if (!!this.board !== (wantBoard && !!m)) this.table(wantBoard && !!m);
+    if (!!this.board !== board) this.table(board);
     return !!this.board;
   }
 

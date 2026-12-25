@@ -184,6 +184,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements Target {
   hasPower(id: PowerId) {
     return this.powers.has(id);
   }
+  get offAim() {
+    return this.hasPower('invis');
+  }
 
   get damageScale() {
     return this.hasPower('quad') ? 3 : 1;

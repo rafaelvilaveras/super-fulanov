@@ -1,5 +1,8 @@
-// Tela OPÇÕES (título e pausa): volumes, sangue, luz e a tela dos controles.
+// Tela OPÇÕES (título e pausa): volumes, sangue, luz, a mira automática, a tela cheia do celular e a tela dos controles.
 import type Phaser from 'phaser';
+import { device, onDevice } from '../controls/device';
+import { pads } from '../controls/pads';
+import { canFill, fill, isFull } from '../controls/phone';
 import { applyVolumes } from '../systems/Audio';
 import { getSetting, setSetting, VOLUME_MAX, type VolumeKey } from '../systems/Settings';
 import { controlsScreen } from './controls';
@@ -18,7 +21,7 @@ const volume = (label: string, key: VolumeKey): MenuItem => ({
     },
   },
 });
-const toggle = (label: string, key: 'blood' | 'light', [on, off]: [string, string]): MenuItem => ({
+const toggle = (label: string, key: 'blood' | 'light' | 'autoAim', [on, off]: [string, string]): MenuItem => ({
   label,
   value: () => (getSetting(key) ? on : off),
   turn: () => setSetting(key, !getSetting(key)),
@@ -26,51 +29,66 @@ const toggle = (label: string, key: 'blood' | 'light', [on, off]: [string, strin
 
 const LINE = 11;
 const WIDTH = 158;
-const size = (lines: number) => [WIDTH + 30, lines * LINE + 17] as const;
-export const OPTIONS_SIZE = size(7);
 
-/**
- * As opções num quadro com o canto em (x, y); `back` volta ao menu de onde vieram; `wide` = abriu ou fechou uma tela inteira;
- * `extra` = linhas só de quem abriu
- */
-export function optionsScreen(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  act: number,
-  back: () => void,
-  { wide = () => {}, extra = [] }: { wide?: (on: boolean) => void; extra?: MenuItem[] } = {},
-): Screen {
+interface Look {
+  /** Canto do quadro, que tem este tamanho */
+  at: (w: number, h: number) => readonly [x: number, y: number];
+  act: number;
+  /** Abriu ou fechou uma tela inteira (ou o quadro mudou de lugar): `top` = onde ele começa, 0 na tela inteira */
+  moved?: (top: number) => void;
+  /** Linhas só de quem abriu */
+  extra?: MenuItem[];
+}
+
+/** As opções num quadro; `back` volta ao menu de onde vieram */
+export function optionsScreen(scene: Phaser.Scene, back: () => void, { at, act, moved = () => {}, extra = [] }: Look): Screen {
   const accent = accentOf(act);
   let parts: { destroy(): void }[] = [];
+  let menu: Menu | null = null;
   const clear = () => {
     for (const o of parts) o.destroy();
     parts = [];
+    menu = null;
   };
-  const main = (selected = 0) => {
+  /** As linhas de agora: a mira automática só existe para quem joga sem mouse; a tela cheia, no celular */
+  const lines = (): MenuItem[] => [
+    volume('GERAL', 'volMaster'),
+    volume('MÚSICA', 'volMusic'),
+    volume('EFEITOS', 'volSfx'),
+    toggle('SANGUE', 'blood', ['LIGADO', 'DESLIGADO']),
+    toggle('LUZ', 'light', ['COMPLETA', 'SIMPLES']),
+    ...(pads.connected || device() !== 'mouse' ? [toggle('MIRA AUTOMÁTICA', 'autoAim', ['LIGADA', 'DESLIGADA'])] : []),
+    // O navegador leva um instante para trocar
+    ...(canFill()
+      ? [{ label: 'TELA CHEIA', value: () => (isFull() ? 'LIGADA' : 'DESLIGADA'), turn: () => void fill(!isFull()).then(() => menu?.refresh()) }]
+      : []),
+    ...extra,
+    { label: 'CONTROLES', action: controls },
+    { label: 'VOLTAR', back: true, action: back },
+  ];
+  const main = (selected?: string) => {
     clear();
-    wide(false);
-    const items: MenuItem[] = [
-      volume('GERAL', 'volMaster'),
-      volume('MÚSICA', 'volMusic'),
-      volume('EFEITOS', 'volSfx'),
-      toggle('SANGUE', 'blood', ['LIGADO', 'DESLIGADO']),
-      toggle('LUZ', 'light', ['COMPLETA', 'SIMPLES']),
-      ...extra,
-      { label: 'CONTROLES', action: controls },
-      { label: 'VOLTAR', back: true, action: back },
-    ];
-    parts = [
-      panel(scene, x, y, ...size(items.length), act),
-      write(scene, x + 20, y + 7, 'OPÇÕES', { color: accent }),
-      new Menu(scene, x + 20, y + 19, items, selected, { accent, line: LINE, width: WIDTH, escape: back }),
-    ];
+    const items = lines();
+    const [w, h] = [WIDTH + 30, items.length * LINE + 17];
+    const [x, y] = at(w, h);
+    moved(y);
+    const index = items.findIndex(({ label }) => label === selected);
+    parts = [panel(scene, x, y, w, h, act), write(scene, x + 20, y + 7, 'OPÇÕES', { color: accent })];
+    menu = new Menu(scene, x + 20, y + 19, items, index, { accent, line: LINE, width: WIDTH, escape: back });
+    parts.push(menu);
   };
   const controls = () => {
     clear();
-    wide(true);
-    parts = [controlsScreen(scene, act, () => main(5 + extra.length))];
+    moved(0);
+    parts = [controlsScreen(scene, act, () => main('CONTROLES'))];
   };
   main();
-  return { destroy: clear };
+  // Ligou um controle ou tocou na tela: a linha da mira automática aparece
+  const off = onDevice(scene, () => menu && main(menu.label));
+  return {
+    destroy() {
+      off();
+      clear();
+    },
+  };
 }

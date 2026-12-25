@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { UI_SCALE } from '../config';
+import { onDevice } from '../controls/device';
 import { EXECUTE } from '../data/blades';
 import type { Player } from '../entities/Player';
 import { HUD_LESSONS, type HudLessons } from '../ui/hud';
 import { LessonPlate } from '../ui/LessonHud';
-import { accentOf } from '../ui/panel';
 import { TOAST, TOAST_MS } from '../ui/Toasts';
 import { play } from './Audio';
 import { OVERLAY_DEPTH } from './Lighting';
@@ -92,6 +92,16 @@ export class Signs {
         // O golpe de fúria também é um golpe carregado
         if (deed === 'fury') this.done('charge');
       });
+    // Com outro aparelho nas mãos, a mesma placa com as teclas dele
+    onDevice(scene, () => {
+      for (const s of this.signs) {
+        const old = s.plate?.root;
+        if (!old) continue;
+        s.plate = this.plateOf(s.def);
+        s.plate.root.setPosition(old.x, old.y).setAlpha(old.alpha);
+        old.destroy();
+      }
+    });
     const { events } = scene.game;
     const wait = () => (this.hush = Math.max(this.hush, TOAST_MS));
     events.on(TOAST, wait);
@@ -141,7 +151,7 @@ export class Signs {
   }
 
   private plateOf(def: SignDef) {
-    const plate = new LessonPlate(this.scene, def, accentOf(this.player.act));
+    const plate = new LessonPlate(this.scene, def, this.player.act);
     plate.root.setScale(UI_SCALE).setDepth(OVERLAY_DEPTH).setAlpha(0);
     return plate;
   }

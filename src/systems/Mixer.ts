@@ -86,7 +86,15 @@ function ensure() {
     applyVolumes();
     setPlace(place);
   }
-  if (desk.ctx.state === 'suspended') void desk.ctx.resume();
+  // No iPhone, uma ligação deixa o áudio "interrompido", e não suspenso
+  if (desk.ctx.state !== 'running' && !hushed) void desk.ctx.resume();
+}
+
+let hushed = false;
+/** Cala tudo enquanto o jogo está fora da vista (no celular) */
+export function hushAudio(on: boolean) {
+  hushed = on;
+  if (desk) void (on ? desk.ctx.suspend() : desk.ctx.resume());
 }
 
 /** A mesa, se o navegador já liberou o som */
@@ -105,7 +113,8 @@ export function applyVolumes() {
 
 /** Navegadores só liberam o som após uma interação; N liga/desliga o som (M abre o mapa). */
 export function initAudio() {
-  window.addEventListener('pointerdown', ensure);
+  // No toque, só o fim dele libera o som. Na captura: os botões na tela não deixam o toque passar adiante
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) window.addEventListener(type, ensure, true);
   window.addEventListener('keydown', (e) => {
     ensure();
     if (e.code === 'KeyN' && !isTyping()) {

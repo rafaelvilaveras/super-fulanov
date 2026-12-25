@@ -5,11 +5,12 @@ import type { ArmId } from './weapons';
 // uma coisa: a Garra puxa, rasga e escala; o Tentáculo segura e chicoteia de longe; a Bocarra engole e devolve; a Glândula
 // corrói. Quem executa: entities/duel/ (flesh.ts a garra e devorar, tendril.ts, maw.ts com theft.ts, e acid.ts).
 
+/** Entre chaves, o que muda com o aparelho em que se joga (controls/words.ts) */
 export const ARM_HINTS: Record<ArmId, string> = {
-  claw: 'Botão direito: agarra, rasga e se prende à parede',
-  tentacle: 'Botão direito: arremessa, estrangula e chicoteia',
-  maw: 'Botão direito: suga, engole e cospe o que roubou',
-  gland: 'Segure o botão direito: jato de ácido',
+  claw: '{braço}: agarra, rasga e se prende à parede',
+  tentacle: '{braço}: arremessa, estrangula e chicoteia',
+  maw: '{braço}: suga, engole e cospe o que roubou',
+  gland: '{braço}: jato de ácido enquanto segurar',
 };
 
 /** Um toque só apara; segurando mais que isto, o braço age */

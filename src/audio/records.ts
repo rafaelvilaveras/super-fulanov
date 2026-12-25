@@ -1,11 +1,12 @@
 // A estante da música: os trechos gravados (public/assets/music/, feitos por pnpm gen:music) são baixados e abertos aqui, na
 // ordem em que fazem falta, até o limite de memória. Funciona antes de o navegador liberar o áudio.
 
+import { HANDHELD } from '../controls/device';
 import { RATE } from './baker';
 
 const DIR = 'assets/music/';
-/** Memória para os trechos abertos (uma fase inteira ocupa uns 80 MB); menos em computador com pouca */
-const LIMIT = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 52 << 20 : 112 << 20;
+/** Memória para os trechos abertos (uma fase inteira ocupa uns 80 MB); menos no celular e em computador com pouca */
+const LIMIT = HANDHELD || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ? 52 << 20 : 112 << 20;
 /** Por quantos segundos, no máximo, um trecho ainda soa depois do último compasso */
 export const TAIL = 5.2;
 /** Trechos sendo abertos ao mesmo tempo */

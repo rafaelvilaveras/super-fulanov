@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Combat } from '../combat/Combat';
 import { TILE, tileFrame, tileSheet } from '../data/tiles';
 import { TILE_SIZE as TS } from '../config';
+import { swapHint } from '../controls/words';
 import { ARM_HINTS } from '../data/arm';
 import { BLADES } from '../data/blades';
 import { WEAPON_PHASE } from '../data/campaign';
@@ -119,7 +120,7 @@ export const campaignArsenal = (registry: Phaser.Data.DataManager) =>
 
 /** O que a arma recém-achada faz, no aviso; a primeira de todas ainda não tem com que trocar */
 const hintOf = (id: WeaponId, first: boolean) =>
-  isArm(id) ? ARM_HINTS[id] : isBlade(id) ? BLADES[id].hint : first ? 'A mira segue o mouse; a munição não acaba' : `Tecla ${WEAPONS[id].slot} ou Q/E troca de arma`;
+  isArm(id) ? ARM_HINTS[id] : isBlade(id) ? BLADES[id].hint : first ? '{mira}; a munição não acaba' : swapHint(WEAPONS[id].slot);
 
 /** Monta e opera as mecânicas de nível de uma sala (campanha). */
 export class Level {

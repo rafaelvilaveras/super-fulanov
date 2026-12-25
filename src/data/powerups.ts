@@ -26,7 +26,7 @@ export const POWERUPS: Record<string, PowerUpDef> = {
   dash: {
     kind: 'ability',
     title: 'INVESTIDA',
-    hint: 'Shift: arranca e quebra coral',
+    hint: '{investida}: arranca e quebra coral',
     color: 0x7ff0e0,
     look: 'dash',
   },

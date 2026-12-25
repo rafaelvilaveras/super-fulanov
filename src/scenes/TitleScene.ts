@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { UI_HEIGHT, UI_WIDTH } from '../config';
+import { onCommand } from '../controls/commands';
+import { canFill, isIphone, pinned } from '../controls/phone';
+import { speak } from '../controls/words';
 import { START } from '../data/rooms';
 import { codeFromUrl } from '../net/Peer';
 import { startMusic, stopMusic } from '../systems/Audio';
@@ -21,8 +24,11 @@ import type { PassageData } from './PassageScene';
 /** Meio e topo do nome do jogo, e a primeira linha do menu */
 const LOGO = [107.75, 5] as const;
 const MENU = { x: 24, y: 88, line: 11 } as const;
-/** Canto dos quadros que entram no lugar do menu */
+/** Canto dos quadros que entram no lugar do menu, e a última linha em que eles cabem */
 const FRAME = [7, 72] as const;
+const FLOOR = 177;
+/** O Safari do iPhone não dá tela cheia a um site; aberto pela Tela de Início, ele ocupa tudo */
+const PIN_TIP = 'Tela cheia: Compartilhar, depois Adicionar à Tela de Início';
 
 /** As telas que o menu abre */
 interface Doors {
@@ -97,11 +103,26 @@ export class TitleScene extends Phaser.Scene {
         phases: () => show(() => new PhaseMap(this, play, () => main('FASES')), false),
         options: () =>
           show(() =>
-            optionsScreen(this, ...FRAME, save?.cleared ? 2 : 1, () => main('OPÇÕES'), { wide: (wide) => name(!wide), extra: [difficultyItem()] }),
+            optionsScreen(this, () => main('OPÇÕES'), {
+              // Com muitas linhas o quadro sobe, e o nome do jogo lhe dá lugar
+              at: (_w, h) => [FRAME[0], Math.min(FRAME[1], FLOOR - h)],
+              act: save?.cleared ? 2 : 1,
+              moved: (top) => name(top >= FRAME[1]),
+              extra: [difficultyItem()],
+            }),
           ),
       });
       const index = items.findIndex((item) => item.label === selected);
-      show(() => new Menu(this, MENU.x, MENU.y, items, index, { line: MENU.line, width: 110 }));
+      show(() => {
+        const menu = new Menu(this, MENU.x, MENU.y, items, index, { line: MENU.line, width: 110, start: true });
+        const tip = isIphone && !canFill() && !pinned() ? write(this, 7, 174, PIN_TIP, { color: INK.dim }) : null;
+        return {
+          destroy: () => {
+            menu.destroy();
+            tip?.destroy();
+          },
+        };
+      });
     };
     // O progresso (armas, upgrades, fases) é o do save, que só muda no próximo checkpoint ou fim de fase
     const play = (room: string) => {
@@ -164,12 +185,13 @@ export class TitleScene extends Phaser.Scene {
     const [x, y] = [UI_WIDTH / 2, 78];
     heading(this, x, y, 'ATÉ A PRÓXIMA', 1, 96);
     write(this, x, y + 18, 'Já pode fechar esta aba', { align: 0.5 });
-    write(this, x, 168, 'Clique ou aperte uma tecla para voltar', { color: INK.dim, align: 0.5 });
+    write(this, x, 168, speak('{confirma} para voltar'), { color: INK.dim, align: 0.5 });
     // Espera um pouco para o clique/tecla que escolheu SAIR não voltar na hora
     this.time.delayedCall(400, () => {
       const back = () => this.scene.restart();
       this.input.once('pointerdown', back);
       this.input.keyboard!.once('keydown', back);
+      onCommand(this, back);
     });
   }
 }

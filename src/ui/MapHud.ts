@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { UI_WIDTH } from '../config';
+import { UI_HEIGHT, UI_WIDTH } from '../config';
+import { device } from '../controls/device';
 import { actOf, mapName } from '../data/rooms';
 import { UI_CLICK } from '../systems/Input';
 import { getMinimap, MAP_COLORS } from '../systems/Minimap';
@@ -27,6 +28,8 @@ export class MapHud {
   private mini: Phaser.GameObjects.Image;
   private eye: Phaser.GameObjects.Image;
   private zone: Phaser.GameObjects.Zone;
+  /** O minimapa como botão: com o dedo, abre o mapa inteiro */
+  private window: Phaser.GameObjects.Zone;
   private mode: MinimapMode = getSetting('minimap');
   private key = '';
   private full: Phaser.GameObjects.Container | null = null;
@@ -56,14 +59,19 @@ export class MapHud {
         this.mode = MINIMAP_MODES[(MINIMAP_MODES.indexOf(this.mode) + 1) % MINIMAP_MODES.length];
         setSetting('minimap', this.mode);
       });
+    this.window = scene.add
+      .zone(MINI.x + MINI.w / 2, MINI.y + MINI.h / 2, MINI.w + 6, MINI.h + 8)
+      .setInteractive()
+      .on('pointerdown', (p: Phaser.Input.Pointer) => p.wasTouch && this.mini.visible && this.toggle(true));
     scene.input.keyboard!.on('keydown-M', () => {
       if (isTyping() || !scene.scene.isVisible()) return;
-      this.toggle(!this.open);
+      this.toggle();
     });
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => (this.full = null));
   }
 
-  private toggle(on: boolean) {
+  /** Abre ou fecha o mapa inteiro */
+  toggle(on = !this.open) {
     const mm = getMinimap();
     this.open = on && !!mm;
     this.full?.destroy();
@@ -82,12 +90,14 @@ export class MapHud {
       eye.setVisible(false);
       frame.clear();
       zone.disableInteractive();
+      this.window.disableInteractive();
       return;
     }
     if (mm.key !== this.key) {
       this.key = mm.key;
       mini.setTexture(mm.key);
       zone.setInteractive({ useHandCursor: true });
+      this.window.setInteractive();
       // A fase mudou com o mapa aberto
       if (this.open) this.toggle(true);
     }
@@ -174,6 +184,11 @@ export class MapHud {
       legend.fillStyle(0x08060a).fillRect(right - 1.5, 165, 4, 4);
       legend.fillStyle(color).fillRect(right - 1, 165.5, 3, 3);
       right -= 9;
+    }
+    // Com o dedo, tocar em qualquer lugar fecha
+    if (device() === 'touch') {
+      const all = scene.add.zone(0, 0, UI_WIDTH, UI_HEIGHT).setOrigin(0).setInteractive();
+      parts.push(all.on('pointerdown', () => this.toggle(false)));
     }
     return scene.add.container(0, 0, parts).setDepth(5);
   }

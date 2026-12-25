@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { UI_HEIGHT } from '../config';
+import { device, onDevice } from '../controls/device';
+import { keysFor } from '../controls/words';
 import type { HudLesson, HudLessons } from './hud';
 import { type Keycap, keycaps, keysWidth, layKeys } from './keycaps';
 import { diamond } from './ornaments';
@@ -36,7 +38,7 @@ function rhythm(caps: Keycap[]) {
   return { beats, cycle: Math.max(...beats.map((b) => b.to)) + BEAT.rest };
 }
 
-/** Uma lição desenhada: as teclas, afundando do jeito certo, e o que elas fazem */
+/** Uma lição desenhada: as teclas do aparelho em uso, afundando do jeito certo, e o que elas fazem */
 export class LessonPlate {
   readonly root: Phaser.GameObjects.Container;
   /** Comprimento dela em linha */
@@ -49,18 +51,16 @@ export class LessonPlate {
   private readonly more: Phaser.GameObjects.BitmapText;
   /** Onde o texto fica com o meio das letras na altura 0 */
   private readonly rise: number;
+  private readonly accent: number;
   private readonly beats;
   private readonly cycle: number;
   private t = 0;
   /** Quantas vezes o movimento das teclas já se repetiu */
   private turns = 0;
 
-  constructor(
-    scene: Phaser.Scene,
-    { keys, verb, more }: Pick<HudLesson, 'keys' | 'verb' | 'more'>,
-    private accent: number,
-  ) {
-    const caps = (this.caps = keycaps(scene, keys));
+  constructor(scene: Phaser.Scene, { keys, verb, more }: Pick<HudLesson, 'keys' | 'verb' | 'more'>, act: number) {
+    const accent = (this.accent = accentOf(act));
+    const caps = (this.caps = keycaps(scene, keysFor(keys, act)));
     this.wide = keysWidth(caps);
     this.verb = write(scene, 0, 0, verb);
     this.more = write(scene, 0, 0, more, { color: INK.dim });
@@ -122,8 +122,11 @@ export class LessonPlate {
 
 /** Onde fica a mais antiga, a altura de cada linha e a distância entre as duas colunas */
 const AT = { x: 13, y: UI_HEIGHT - 13, step: 13, column: 152 } as const;
+/** Nos cantos de baixo do celular estão os polegares: ali as linhas ficam mais para cima, embaixo dos avisos */
+const ABOVE = { x: 13, y: 78 } as const;
 /** Três por coluna: até a sexta, todas ficam abaixo do piso em que ele anda, sem esconder ninguém */
 function slot(i: number) {
+  if (device() === 'touch') return { x: ABOVE.x, y: ABOVE.y + i * AT.step };
   const [column, row] = i < 6 ? [Math.floor(i / 3), i % 3] : [i % 2, i >> 1];
   return { x: AT.x + column * AT.column, y: AT.y - row * AT.step };
 }
@@ -135,6 +138,7 @@ const MS = { fly: 520, glow: 640, fall: 240 } as const;
 const TURNS = 3;
 
 interface Row {
+  lesson: HudLesson;
   plate: LessonPlate;
   from: HudLesson['from'];
   /** Há quanto tempo está aqui e, se já foi cumprida, há quanto tempo (ms) */
@@ -148,7 +152,7 @@ interface Row {
 export class LessonHud {
   private back: Phaser.GameObjects.Graphics;
   private rows = new Map<string, Row>();
-  private accent: number = INK.gold;
+  private act = 1;
 
   constructor(
     private scene: Phaser.Scene,
@@ -156,6 +160,20 @@ export class LessonHud {
   ) {
     this.back = scene.add.graphics();
     hud.add(this.back);
+    // Trocou o teclado pelo controle, ou o contrário: as mesmas linhas, com as teclas de lá
+    onDevice(scene, () => {
+      for (const row of this.rows.values()) {
+        row.plate.root.destroy();
+        row.plate = this.draw(row.lesson);
+        if (row.over !== null) row.plate.light();
+      }
+    });
+  }
+
+  private draw(lesson: HudLesson) {
+    const plate = new LessonPlate(this.scene, lesson, this.act);
+    this.hud.add(plate.root);
+    return plate;
   }
 
   show(now: HudLessons | null) {
@@ -166,7 +184,7 @@ export class LessonHud {
       this.back.clear();
       return;
     }
-    this.accent = accentOf(now.act);
+    this.act = now.act;
     const waiting = new Set(now.list.map(({ id }) => id));
     for (const [id, row] of rows) {
       if (waiting.has(id) || row.over !== null) continue;
@@ -175,9 +193,7 @@ export class LessonHud {
     }
     for (const lesson of now.list) {
       if (rows.has(lesson.id)) continue;
-      const plate = new LessonPlate(this.scene, lesson, this.accent);
-      this.hud.add(plate.root);
-      rows.set(lesson.id, { plate, from: lesson.from, t: 0, over: null, at: slot(rows.size) });
+      rows.set(lesson.id, { lesson, plate: this.draw(lesson), from: lesson.from, t: 0, over: null, at: slot(rows.size) });
     }
   }
 
@@ -219,7 +235,7 @@ export class LessonHud {
     shade(g, x - 10, x + plate.length, y, 0.62 * alpha);
     g.fillStyle(0x08060a, alpha);
     diamond(g, x - 6, y, 3);
-    g.fillStyle(this.accent, alpha);
+    g.fillStyle(accentOf(this.act), alpha);
     diamond(g, x - 6, y, 2);
     if (over === null) {
       g.fillStyle(0x08060a, alpha);

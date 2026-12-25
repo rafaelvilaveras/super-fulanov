@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { onCommand } from '../controls/commands';
 
 /** Esconde o cursor durante o jogo: quem mostra a mira é o HUD (ui/Crosshair.ts) */
 export function setupMouseAim(scene: Phaser.Scene) {
@@ -9,7 +10,7 @@ export function setupMouseAim(scene: Phaser.Scene) {
 }
 
 /**
- * ESC/Enter abrem o menu de pausa por cima da cena (se `canPause`).
+ * ESC/Enter, o botão de pausa do controle e o da tela abrem o menu de pausa por cima da cena (se `canPause`).
  * `live`: multiplayer: o menu abre, mas o jogo continua rodando por baixo.
  */
 export function setupPause(scene: Phaser.Scene, canPause: () => boolean, live = false) {
@@ -21,4 +22,5 @@ export function setupPause(scene: Phaser.Scene, canPause: () => boolean, live = 
   };
   scene.input.keyboard!.on('keydown-ESC', pause);
   scene.input.keyboard!.on('keydown-ENTER', pause);
+  onCommand(scene, (command) => (command === 'menu' || command === 'pause') && pause());
 }

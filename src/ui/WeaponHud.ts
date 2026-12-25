@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { weaponTexture } from '../art/sprites';
 import { UI_HEIGHT, UI_WIDTH } from '../config';
+import { device } from '../controls/device';
 import { isGun, MAX_WEAPON_LEVEL, SLOT_ORDER, slotRank, weaponName, WEAPONS } from '../data/weapons';
 import type { HudArsenal } from './hud';
 import { diamond } from './ornaments';
@@ -159,27 +160,29 @@ export class WeaponHud {
     popIcon.setTexture(texture);
     popIcon.setScale(Math.min(PX, 40 / popIcon.width, 14 / popIcon.height));
     popName.setText(this.label(w));
-    popKey.setText(String(WEAPONS[w.id].slot));
-    const parts = [9, Math.ceil(popIcon.displayWidth), popName.width];
-    const total = parts[0] + parts[1] + parts[2] + 12;
+    // A tecla só interessa a quem está no teclado
+    const keyed = device() === 'mouse';
+    popKey.setText(keyed ? String(WEAPONS[w.id].slot) : '');
+    const [lead, drawn] = [keyed ? 15 : 0, Math.ceil(popIcon.displayWidth)];
+    const total = lead + drawn + popName.width + 6;
     const left = Math.round(-total / 2);
     popKey.setX(left + 4.5 - popKey.width / 2);
-    popIcon.setPosition(left + 15 + parts[1] / 2, 0);
-    popName.setX(left + 21 + parts[1]);
+    popIcon.setPosition(left + lead + drawn / 2, 0);
+    popName.setX(left + lead + 6 + drawn);
     popBack.clear();
     for (let d = 0; d < total / 2 + 14; d += 2)
       popBack
         .fillStyle(0x040206, 0.72 * Math.min(1, 2 * (1 - d / (total / 2 + 14))))
         .fillRect(d, -8, 2, 16)
         .fillRect(-d - 2, -8, 2, 16);
-    // A tecla
-    popBack
-      .fillStyle(0x08060a)
-      .fillRect(left, -4.5, 9, 9.5)
-      .fillStyle(0x57495e)
-      .fillRect(left + 0.5, -4, 8, 8.5)
-      .fillStyle(0x3a3042)
-      .fillRect(left + 1, -3.5, 7, 6.5);
+    if (keyed)
+      popBack
+        .fillStyle(0x08060a)
+        .fillRect(left, -4.5, 9, 9.5)
+        .fillStyle(0x57495e)
+        .fillRect(left + 0.5, -4, 8, 8.5)
+        .fillStyle(0x3a3042)
+        .fillRect(left + 1, -3.5, 7, 6.5);
     scene.tweens.killTweensOf(pop);
     pop.setAlpha(1).setY(POP_Y + 3);
     scene.tweens.add({ targets: pop, y: POP_Y, duration: 140, ease: 'Cubic.easeOut' });

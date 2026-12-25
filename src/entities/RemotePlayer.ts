@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { FighterAnimator } from '../art/anims';
 import { FIGHTER_ORIGIN } from '../art/sprites';
+import { PLAYER } from '../config';
+import type { Mark } from '../controls/marksman';
 import { play } from '../systems/Audio';
 import { bodySound, landSound } from '../systems/BodySounds';
 import { lightingOf } from '../systems/Lighting';
@@ -61,6 +63,13 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
   /** Aparece no minimapa (vivo e não invisível) */
   get onMap() {
     return !!this.net?.alive && !this.net.invisible;
+  }
+
+  /** Onde a mira automática o vê */
+  get mark(): Mark {
+    const { x, y, net } = this;
+    const height = net?.crouch ? PLAYER.crouchHeight : PLAYER.height;
+    return { id: this, left: x - PLAYER.width / 2, right: x + PLAYER.width / 2, top: y - height, bottom: y, vx: net?.vx ?? 0, vy: net?.vy ?? 0 };
   }
 
   push(state: RemoteState, now: number) {

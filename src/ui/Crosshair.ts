@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { isArm, isBlade, isGun, type WeaponDef } from '../data/weapons';
+import type { Sighting } from '../systems/Input';
 import { ARM_SIGHTS, bare, BLADE_SIGHTS, execution, GUN_SIGHTS, newSight, PLATE, Plate, type Sight } from './reticles';
 import { INK, piece, PX } from './type';
 
@@ -13,7 +14,7 @@ export const HIT_MARK = 'aim-hit';
 export interface AimReading {
   /** Arma em mãos, no nível dela; null: nenhuma */
   def: WeaponDef | null;
-  /** Do ombro ao ponteiro: rumo (rad) e distância (px) */
+  /** Do ombro até onde ele mira: rumo (rad) e distância (px) */
   aim: number;
   distance: number;
   /** Recarga, 0 a 1 */
@@ -23,7 +24,11 @@ export interface AimReading {
   /** Lâmina e braço (Ato 2) */
   duel: { near: boolean; charge: number; fury: boolean; away: boolean; grab: boolean; open: boolean; arm: WeaponDef | null } | null;
 }
-export type Aim = () => AimReading;
+export interface Aim {
+  read(): AimReading;
+  /** Onde ela se desenha, com a câmera deste quadro; null: não se sabe ainda */
+  place(): Sighting | null;
+}
 export interface HitMark {
   died?: boolean;
   head?: boolean;
@@ -35,6 +40,8 @@ const BURST_MS = 200;
 /** O círculo do espalhamento não cobre a tela */
 const MAX_GAP = 30;
 const TEXTURE = 'mira';
+/** Sem o mouse, a mira desliza de um alvo para o outro (meia-vida, ms) se o salto passa disto (unidades da tela) */
+const GLIDE = { ms: 38, jump: 7 } as const;
 
 /** Aproxima `from` de `to`, com a meia-vida de `ms` */
 const ease = (from: number, to: number, delta: number, ms: number) => from + (to - from) * (1 - Math.exp(-delta / ms));
@@ -51,6 +58,11 @@ export class Crosshair {
   private arm: WeaponDef | null = null;
   private burst = false;
   private mark = { left: 0, ms: 1, died: false };
+  private aim: Aim | null = null;
+  private delta = 0;
+  private lock: object | null | undefined;
+  /** Quanto falta para ela chegar ao lugar (unidades da tela) */
+  private lag = { x: 0, y: 0 };
 
   constructor(private scene: Phaser.Scene) {
     const { textures, game } = scene;
@@ -68,22 +80,43 @@ export class Crosshair {
       for (const m of this.marks) m.setTint(died ? 0xff4a40 : head ? INK.gold : 0xffffff);
     };
     game.events.on(SHOT, onShot).on(HIT_MARK, onHit);
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => game.events.off(SHOT, onShot).off(HIT_MARK, onHit));
+    // Só na hora de desenhar a câmera do jogo está onde vai ficar neste quadro
+    scene.events.on(Phaser.Scenes.Events.PRE_RENDER, this.place, this);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      game.events.off(SHOT, onShot).off(HIT_MARK, onHit);
+      scene.events.off(Phaser.Scenes.Events.PRE_RENDER, this.place, this);
+    });
   }
 
   update(delta: number, on: boolean) {
-    const { scene, box } = this;
-    const p = scene.input.activePointer;
-    const read = scene.registry.get(HUD_AIM) as Aim | null | undefined;
-    // Antes de o mouse se mexer não se sabe onde ele está
-    on = on && !!read && p.moveTime > 0;
-    box.setVisible(on);
+    const aim = on ? (this.scene.registry.get(HUD_AIM) as Aim | null | undefined) : null;
+    this.aim = aim ?? null;
+    this.delta = delta;
     this.mark.left = Math.max(0, this.mark.left - delta);
-    if (!on) return;
-    const { zoom } = scene.cameras.main;
-    box.setPosition(p.x / zoom, p.y / zoom);
-    this.paint(read!(), delta);
+    if (!aim) return;
+    this.paint(aim.read(), delta);
     this.showMarks();
+  }
+
+  private place() {
+    const { box, lag } = this;
+    const at = this.aim?.place();
+    if (!at) return void box.setVisible(false);
+    const { zoom } = this.scene.cameras.main;
+    const [x, y] = [at.x / zoom, at.y / zoom];
+    const fade = 1 - Math.exp(-this.delta / GLIDE.ms);
+    if (at.lock === undefined || !box.visible) lag.x = lag.y = 0;
+    else if (at.lock !== this.lock) {
+      const [dx, dy] = [box.x - x, box.y - y];
+      if (Math.hypot(dx, dy) > GLIDE.jump) [lag.x, lag.y] = [dx, dy];
+    }
+    lag.x -= lag.x * fade;
+    lag.y -= lag.y * fade;
+    this.lock = at.lock;
+    box
+      .setPosition(x + lag.x, y + lag.y)
+      .setAlpha(at.lock === undefined || !box.visible ? at.strength : box.alpha + (at.strength - box.alpha) * fade)
+      .setVisible(true);
   }
 
   private paint({ def, duel, aim, distance, ready, firing }: AimReading, delta: number) {

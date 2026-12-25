@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { UI_WIDTH } from '../config';
+import { speak } from '../controls/words';
 import { band, rule } from './ornaments';
 import { INK, write } from './type';
 
@@ -33,7 +34,7 @@ export class Toasts {
 
   show(title: string, hint = '') {
     this.title.setLetterSpacing(0).setText(title.toUpperCase());
-    this.hint.setText(hint);
+    this.hint.setText(speak(hint));
     this.half = clamp(Math.max(this.title.width, this.hint.width) / 2 + 8, 50, 140);
     this.t = 0;
   }

@@ -3,7 +3,10 @@ import { ZOOM } from '../config';
 import { STOLEN } from '../data/arm';
 import type { PowerId } from '../data/items';
 import type { ArmId, WeaponId } from '../data/weapons';
+import { weaponTexture } from '../art/sprites';
+import type { TouchFace } from '../controls/touch';
 import type { Player } from '../entities/Player';
+import type { Input } from '../systems/Input';
 import type { LevelStats } from '../systems/Level';
 import { type Aim, HUD_AIM, SHOT } from './Crosshair';
 
@@ -19,6 +22,9 @@ export const HUD_MATCH = 'hudMatch';
 export const HUD_PHASE = 'hudPhase';
 /** As lições à espera no canto da tela (fases que ensinam); null fora delas */
 export const HUD_LESSONS = 'hudLessons';
+/** Do que os botões na tela do celular precisam: `() => TouchFace`; null sem jogador */
+export const HUD_TOUCH = 'hudTouch';
+export type TouchReading = () => TouchFace;
 /** Evento global com uma linha para a lista de abates: `game.events.emit(FEED, linha)` */
 export const FEED = 'feed';
 export type FeedLine =
@@ -84,30 +90,44 @@ export interface HudArsenal {
 }
 
 /** A mira pergunta a cada quadro: a arma, a recarga, para onde e a que distância ele aponta */
-function bindAim(scene: Phaser.Scene, player: Player) {
+function bindAim(scene: Phaser.Scene, player: Player, controls: Input) {
   const { arsenal } = player;
-  const read: Aim = () => {
-    const { duelist, trigger, x, muzzleY, aim } = player;
-    const { arm } = arsenal;
-    const camera = scene.cameras.main;
-    const pointer = scene.input.activePointer;
-    const at = camera.getWorldPoint(pointer.x, pointer.y);
-    return {
-      def: duelist && !duelist.blade ? null : arsenal.def,
-      aim,
-      // Na tela, em px do mundo da campanha: nas arenas a câmera fica mais longe
-      distance: (Math.hypot(at.x - x, at.y - muzzleY) * camera.zoom) / ZOOM,
-      ready: arsenal.recharge,
-      firing: trigger && arsenal.def.kind === 'beam' && arsenal.ammoOf(arsenal.current) > 0,
-      duel: duelist ? { ...duelist.sight, arm: arm && arsenal.defOf(arm) } : null,
-    };
+  const link: Aim = {
+    read() {
+      const { duelist, trigger, aim } = player;
+      const { arm } = arsenal;
+      return {
+        def: duelist && !duelist.blade ? null : arsenal.def,
+        aim,
+        // Na tela, em px do mundo da campanha: nas arenas a câmera fica mais longe
+        distance: (controls.reach(player) * scene.cameras.main.zoom) / ZOOM,
+        ready: arsenal.recharge,
+        firing: trigger && arsenal.def.kind === 'beam' && arsenal.ammoOf(arsenal.current) > 0,
+        duel: duelist ? { ...duelist.sight, arm: arm && arsenal.defOf(arm) } : null,
+      };
+    },
+    place: () => (player.dead ? null : controls.sighting(player)),
   };
-  scene.registry.set(HUD_AIM, read);
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.registry.get(HUD_AIM) === read && scene.registry.set(HUD_AIM, null));
+  scene.registry.set(HUD_AIM, link);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.registry.get(HUD_AIM) === link && scene.registry.set(HUD_AIM, null));
 }
 
-/** Liga o jogador local ao HUD. */
-export function bindHud(scene: Phaser.Scene, player: Player) {
+function bindTouch(scene: Phaser.Scene, player: Player) {
+  const { arsenal } = player;
+  const look = (id: WeaponId | null) => (id && arsenal.has(id) ? weaponTexture(id, arsenal.levelOf(id)) : '');
+  const read: TouchReading = () => ({
+    act: player.act,
+    hand: look(arsenal.current),
+    arm: player.duelist ? look(arsenal.arm) : '',
+    dash: player.canDash,
+    swap: arsenal.list().filter((w) => w.ammo > 0).length > 1,
+  });
+  scene.registry.set(HUD_TOUCH, read);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.registry.get(HUD_TOUCH) === read && scene.registry.set(HUD_TOUCH, null));
+}
+
+/** Liga o jogador local (e quem lê os comandos dele) ao HUD. */
+export function bindHud(scene: Phaser.Scene, player: Player, controls: Input) {
   const { vitals, arsenal } = player;
   const pushVitals = () =>
     scene.registry.set(HUD_VITALS, { hp: vitals.hp, maxHp: vitals.maxHp, armor: vitals.armor, sheet: player.texture.key } satisfies HudVitals);
@@ -126,7 +146,8 @@ export function bindHud(scene: Phaser.Scene, player: Player) {
     pushDuel(); // no treino, a roupa muda junto com o ato
   });
   player.on('duel', pushDuel);
-  bindAim(scene, player);
+  bindAim(scene, player, controls);
+  bindTouch(scene, player);
   player.on('shot', () => scene.game.events.emit(SHOT));
   arsenal.on('change', pushArsenal);
   player.on('powers', pushPowers);

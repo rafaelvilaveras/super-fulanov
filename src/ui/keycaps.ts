@@ -1,10 +1,12 @@
 import type Phaser from 'phaser';
-import { INK, piece, write } from './type';
+import { padKey } from '../controls/words';
+import { INK, PIECES, piece, PX, write } from './type';
 
-// Teclas e botões do mouse desenhados a partir de um texto: palavras em maiúsculas e números viram teclas, "rato..." vira um
-// desenho do mouse e o resto continua sendo texto. Servem à tela CONTROLES e às placas do mundo (systems/Signs.ts).
+// Teclas e botões desenhados a partir de um texto: palavras em maiúsculas e números viram teclas, "rato...", "pad-..." e "dedo-..."
+// viram o desenho de um botão do mouse, do controle ou da tela do celular, e o resto continua sendo texto. Servem à tela CONTROLES e
+// às placas do mundo (systems/Signs.ts).
 
-const CAP = { h: 9, pad: 2.5, mouse: 6.5 } as const;
+const CAP = { h: 9, pad: 2.5 } as const;
 /** Entre uma peça e outra */
 const GAP = 2;
 /** Tecla apertada: quanto a face desce */
@@ -12,7 +14,7 @@ const SINK = 1;
 
 export interface Keycap {
   text: string;
-  /** Tecla ou botão do mouse (o resto é texto) */
+  /** Tecla ou botão (o resto é texto) */
   key: boolean;
   w: number;
   objects: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image | Phaser.GameObjects.BitmapText)[];
@@ -21,16 +23,23 @@ export interface Keycap {
   press(down: boolean): void;
 }
 
-function mouse(scene: Phaser.Scene, text: string): Keycap {
-  const image = piece(scene, 0, 0, text);
-  let [top, sunk] = [0, false];
+/** Um botão que é uma peça das telas; se ela tem outra com o final "-on" (os analógicos), é assim que ele fica apertado */
+function drawn(scene: Phaser.Scene, text: string, name: string): Keycap {
+  const image = piece(scene, 0, 0, name);
+  const w = image.frame.realWidth * PX;
+  const pushed = scene.textures.get(PIECES).has(`${name}-on`) ? `${name}-on` : null;
+  let [top, sunk] = [0, 0];
   return {
     text,
     key: true,
-    w: CAP.mouse,
+    w,
     objects: [image],
-    place: (x, y) => void image.setPosition(x + CAP.mouse / 2, (top = y) + (sunk ? SINK : 0)),
-    press: (down) => void image.setY(top + ((sunk = down) ? SINK : 0)),
+    place: (x, y) => void image.setPosition(x + w / 2, (top = y) + sunk),
+    press(down) {
+      if (pushed) return void image.setFrame(down ? pushed : name);
+      sunk = down ? SINK : 0;
+      image.setY(top + sunk);
+    },
   };
 }
 
@@ -70,8 +79,13 @@ function words(scene: Phaser.Scene, text: string): Keycap {
   return { text, key: false, w: label.width, objects: [label], place: (x, y) => void label.setPosition(x, y + rise), press: () => undefined };
 }
 
-export const keycaps = (scene: Phaser.Scene, text: string) =>
-  text.split(' ').map((token) => (token.startsWith('rato') ? mouse : /^['\p{Lu}\d]+$/u.test(token) ? cap : words)(scene, token));
+function shape(scene: Phaser.Scene, token: string): Keycap {
+  if (/^(rato|dedo-)/.test(token)) return drawn(scene, token, token);
+  if (!token.startsWith('pad-')) return (/^['\p{Lu}\d]+$/u.test(token) ? cap : words)(scene, token);
+  const key = padKey(token);
+  return 'piece' in key ? drawn(scene, token, key.piece) : cap(scene, key.text);
+}
+export const keycaps = (scene: Phaser.Scene, text: string) => text.split(' ').map((token) => shape(scene, token));
 export const keysWidth = (caps: Keycap[]) => caps.reduce((sum, { w }) => sum + w, 0) + GAP * (caps.length - 1);
 /** Põe as peças em fila, a partir de `x` */
 export function layKeys(caps: Keycap[], x: number, y: number) {

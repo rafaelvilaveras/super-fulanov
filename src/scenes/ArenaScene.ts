@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { fighterKey, SKINS } from '../art/sprites';
 import { loadProfile } from '../systems/Profile';
-import { Combat } from '../combat/Combat';
+import { clearLine, Combat } from '../combat/Combat';
+import { combatQuarry, type Quarry } from '../controls/marksman';
 import type { Hit, Target } from '../combat/types';
 import { VisualRenderer, type Visual } from '../combat/visuals';
 import { ARENA_ZOOM } from '../config';
@@ -186,7 +187,13 @@ export class ArenaScene extends Phaser.Scene {
     this.spawnPoints = [...room.spawns].filter(([name]) => name.startsWith('dm')).map(([, p]) => p);
     this.fx = new Fx(this, ground);
     this.visuals = new VisualRenderer(this, this.fx, this.ground);
-    this.controls = new Input(this);
+    // Quem é convidado só conhece os outros pelo que o anfitrião conta
+    const others: Quarry = {
+      foes: () => [...this.remotes.values()].filter((r) => r.onMap).map((r) => r.mark),
+      things: () => [],
+      clear: (...line) => clearLine(ground, ...line),
+    };
+    this.controls = new Input(this, this.mode === 'client' ? others : combatQuarry(() => this.combat!, () => this.me), true);
     this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id, { shiny: true }));
     this.minimap = new Minimap(this, this.mapKey);
 
@@ -198,7 +205,7 @@ export class ArenaScene extends Phaser.Scene {
     place.sky(this.fx);
     place.air(() => this.me.body.center);
     prepare([...arenaGuns(), ...(swings?.sounds ?? []), ...sceneSounds(1, [], airOf(this.mapKey)), 'frag']);
-    bindHud(this, this.me);
+    bindHud(this, this.me, this.controls);
     wireJuice(this, this.combat, this.fx, this.me);
     this.registry.set(HUD_MATCH, null);
     this.pushMatchHud();
@@ -216,7 +223,7 @@ export class ArenaScene extends Phaser.Scene {
     const hint =
       this.mode === 'solo'
         ? 'Pegue armas, vida e armadura; os itens voltam com o tempo'
-        : `Primeiro a ${FRAG_LIMIT} frags vence · TAB mostra o placar`;
+        : `Primeiro a ${FRAG_LIMIT} frags vence · {placar} mostra o placar`;
     this.time.delayedCall(300, () => this.game.events.emit(TOAST, mapName(this.mapKey), hint));
   }
 
@@ -226,7 +233,7 @@ export class ArenaScene extends Phaser.Scene {
     setMood(this.strife > 0 ? 'war' : 'tense');
     // Com o menu aberto (no multiplayer o jogo não pausa), o jogador local fica parado
     const menuOpen = this.scene.isActive('Pause');
-    const local = menuOpen ? { ...NO_INPUT, aim: this.me.aim } : this.controls.read(this.me);
+    const local = menuOpen ? this.controls.idle(this.me) : this.controls.read(this.me, delta);
 
     if (this.client) this.updateClient(local, delta);
     else this.updateSim(local, delta);

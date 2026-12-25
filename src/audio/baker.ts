@@ -1,13 +1,14 @@
 // Estante dos sons prontos: pede as amostras aos workers na ordem em que vão fazer falta, guarda as que chegam e
 // solta as que ninguém toca quando passam do limite de memória. Funciona antes de o navegador liberar o áudio.
 
+import { HANDHELD } from '../controls/device';
 import type { Card, Order, Reply } from './worker';
 
 export type { Card } from './worker';
 
 /** Taxa de tudo (o AudioContext é aberto nela: o ConvolverNode exige a mesma) */
 export const RATE = 48000;
-const MEMORY = 90 * 1048576;
+const MEMORY = (HANDHELD ? 60 : 90) * 1048576;
 /** Um núcleo fica para o jogo e outro para o navegador */
 const CREW = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 2) - 2));
 

@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
 import { UI_HEIGHT, UI_WIDTH } from '../config';
+import { device, onDevice } from '../controls/device';
+import { pads } from '../controls/pads';
+import { easeLight } from '../controls/phone';
+import { touch } from '../controls/touch';
 import { fixedCamera } from '../systems/View';
 import { type Armory, ArsenalPanel, HUD_ARMORY } from '../ui/ArsenalPanel';
 import { BossHud } from '../ui/bossHud';
@@ -15,6 +19,7 @@ import {
   HUD_MATCH,
   HUD_PHASE,
   HUD_POWERS,
+  HUD_TOUCH,
   HUD_VITALS,
   type HudArsenal,
   type HudDuel,
@@ -23,6 +28,7 @@ import {
   type HudPhase,
   type HudPowers,
   type HudVitals,
+  type TouchReading,
 } from '../ui/hud';
 import { LessonHud } from '../ui/LessonHud';
 import { MapHud, RIGHT_COLUMN } from '../ui/MapHud';
@@ -33,11 +39,14 @@ import { INK, write } from '../ui/type';
 import { Vignette } from '../ui/Vignette';
 import { LOW_LIFE, VitalsHud } from '../ui/VitalsHud';
 import { WeaponHud } from '../ui/WeaponHud';
+import { WeaponWheel } from '../ui/WeaponWheel';
 
 export { TOAST };
 
 /** As cenas de jogo: a mira só aparece com uma delas rodando */
 const PLAYED = ['Game', 'Training', 'Arena'];
+/** O quadro do treino no celular: no alto e no meio, longe dos botões na tela */
+const ARMORY_TOUCH = { x: 195, y: 4 } as const;
 /** O que se abre por cima do jogo (no multiplayer ele continua por baixo) */
 const OVER = ['Pause', 'GameOver', 'Score', 'Cheat', 'Passage'];
 
@@ -48,6 +57,7 @@ export class UIScene extends Phaser.Scene {
   private hud!: Phaser.GameObjects.Layer;
   private vitals!: VitalsHud;
   private weapon!: WeaponHud;
+  private wheel!: WeaponWheel;
   private duel!: DuelHud;
   private stash!: StashHud;
   private map!: MapHud;
@@ -84,6 +94,7 @@ export class UIScene extends Phaser.Scene {
     this.match = new MatchHud(this, hud, { x: RIGHT_COLUMN.x, y: RIGHT_COLUMN.y + 34 });
     this.toasts = new Toasts(this);
     this.aim = new Crosshair(this);
+    this.wheel = new WeaponWheel(this);
     this.fps = write(this, UI_WIDTH - 3, UI_HEIGHT - 5, '', { align: 1 }).setAlpha(0.8);
     this.tab = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.TAB);
 
@@ -95,6 +106,7 @@ export class UIScene extends Phaser.Scene {
         const arsenal = get<HudArsenal>(HUD_ARSENAL) ?? undefined;
         this.weapon.show(arsenal);
         this.duel.carry(arsenal);
+        this.wheel.carry(arsenal);
       },
       [HUD_DUEL]: () => {
         const duel = get<HudDuel>(HUD_DUEL) ?? null;
@@ -107,7 +119,8 @@ export class UIScene extends Phaser.Scene {
       [HUD_ARMORY]: () => {
         this.armory?.destroy();
         const armory = get<Armory>(HUD_ARMORY);
-        this.armory = armory ? new ArsenalPanel(this, hud, RIGHT_COLUMN.x, RIGHT_COLUMN.y, armory) : null;
+        const { x, y } = device() === 'touch' ? ARMORY_TOUCH : RIGHT_COLUMN;
+        this.armory = armory ? new ArsenalPanel(this, hud, x, y, armory) : null;
       },
     };
     const onData = (_parent: unknown, key: string) => draws[key]?.();
@@ -119,8 +132,10 @@ export class UIScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.registry.events.off('setdata', onData).off('changedata', onData);
       this.game.events.off(FEED, onFeed).off(TOAST, onToast).off(HEARTBEAT, onBeat);
+      touch.show(this.game, null);
     });
     for (const draw of Object.values(draws)) draw();
+    onDevice(this, draws[HUD_ARMORY]);
   }
 
   private showVitals(v: HudVitals | undefined) {
@@ -135,10 +150,14 @@ export class UIScene extends Phaser.Scene {
     const covered = OVER.some((key) => this.scene.isActive(key));
     this.vitals.update(delta);
     this.weapon.update(delta);
+    this.wheel.update(delta);
     this.duel.update(delta);
     this.map.update();
     this.stash.showKeys(this.registry.get(HUD_PHASE) as HudPhase | null | undefined);
-    const board = this.match.update(delta, this.tab.isDown && !covered);
+    // No controle, o botão da esquerda no meio mostra o placar nas partidas e o mapa no resto; apertar o analógico da mira, o mapa
+    const online = !!this.registry.get(HUD_MATCH);
+    if (!covered && (pads.pressed('r3') || (!online && pads.pressed('view')))) this.map.toggle();
+    const board = this.match.update(delta, (this.tab.isDown || pads.held('view')) && !covered);
     this.armory?.update();
     this.lessons.update(delta);
     // Com a pausa ou o mapa por cima, o aviso espera a vez em vez de aparecer por trás
@@ -147,8 +166,11 @@ export class UIScene extends Phaser.Scene {
     this.vignette.update(delta, !!vitals && vitals.hp > 0 && vitals.hp <= vitals.maxHp * LOW_LIFE);
     this.boss.update(delta);
     this.hud.setAlpha(this.map.whole ? 0 : 1 - this.boss.closed);
-    const playing = PLAYED.some((key) => this.scene.isActive(key));
-    this.aim.update(delta, playing && !covered && !this.map.hover && !this.armory?.hover && this.boss.closed < 0.5);
+    const playing = PLAYED.some((key) => this.scene.isActive(key)) && !covered && this.boss.closed < 0.5;
+    this.aim.update(delta, playing && !this.map.hover && !this.armory?.hover);
+    const hands = playing && !this.map.whole && device() === 'touch' ? (this.registry.get(HUD_TOUCH) as TouchReading | null | undefined) : null;
+    touch.show(this.game, hands?.() ?? null);
+    if (playing && easeLight(delta)) this.toasts.show('LUZ SIMPLES', 'Para o jogo correr liso neste aparelho; a completa está em OPÇÕES');
   }
 
   /** 4 vezes por segundo; verde a partir de 55, dourado a partir de 30, vermelho abaixo */

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { type Command, onCommand } from '../controls/commands';
 import { play } from '../systems/Audio';
 import { VERSION_LABEL } from '../version';
 import { diamond } from './ornaments';
@@ -28,8 +29,10 @@ export interface MenuLook {
   line?: number;
   /** Largura das linhas: o nome fica à esquerda e o valor, à direita */
   width?: number;
-  /** ESC */
+  /** ESC, ou o botão de voltar do controle */
   escape?: () => void;
+  /** O botão de pausa do controle também confirma */
+  start?: boolean;
   /** Mudou a linha escolhida (e na primeira vez que aparece) */
   pick?: (index: number) => void;
 }
@@ -54,7 +57,10 @@ interface Row {
   zone: Phaser.GameObjects.Zone;
 }
 
-/** Menu vertical: ↑↓/W/S ou mouse escolhem; Z/Enter/Espaço ou clique confirmam; ←→/A/D trocam o valor. */
+/**
+ * Menu vertical: ↑↓/W/S ou mouse escolhem; Z/Enter/Espaço ou clique confirmam; ←→/A/D trocam o valor. No controle, o direcional ou o
+ * analógico escolhem e o botão de baixo confirma; no toque, o dedo escolhe e pode deslizar até soltar, que é quando confirma.
+ */
 export class Menu {
   private index: number;
   private rows: Row[];
@@ -65,6 +71,9 @@ export class Menu {
   private align: number;
   private width: number;
   private line: number;
+  /** O dedo encostou neste menu: soltá-lo escolhe (o que só acabou aqui veio da tela de antes) */
+  private touched = false;
+  private deafen: () => void;
 
   constructor(
     private scene: Phaser.Scene,
@@ -72,7 +81,7 @@ export class Menu {
     y: number,
     items: MenuItem[],
     selected = 0,
-    { accent = INK.gold, align = 0, line = 12, width = 120, escape, pick }: MenuLook = {},
+    { accent = INK.gold, align = 0, line = 12, width = 120, escape, start, pick }: MenuLook = {},
   ) {
     [this.accent, this.align, this.width, this.line] = [accent, align, width, line];
     this.index = Phaser.Math.Clamp(selected, 0, items.length - 1);
@@ -98,7 +107,7 @@ export class Menu {
       for (const o of parts) o.alpha = 0;
       scene.tweens.add({ targets: parts, alpha: 1, duration: 130, delay: i * 16 });
     });
-    scene.input.keyboard!.on('keydown', this.onKey);
+    this.deafen = onCommand(scene, (command, repeat) => this.obey(start && command === 'menu' ? 'ok' : command, repeat));
   }
   private escape?: () => void;
   private pick?: (index: number) => void;
@@ -117,36 +126,49 @@ export class Menu {
       .setOrigin(0, 0.5)
       .setInteractive({ useHandCursor: true });
     zone.on('pointerover', () => this.select(i));
+    const click = (p: Phaser.Input.Pointer) => {
+      if (value && item.turn) this.turn(p.worldX < value.x - value.width / 2 && p.worldX > value.x - value.width - 12 ? -1 : 1);
+      else this.confirm();
+    };
     zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.select(i);
+      this.touched = p.wasTouch;
       if (item.slider) this.slide(i, p.worldX, true);
-      else if (value && item.turn) this.turn(p.worldX < value.x - value.width / 2 && p.worldX > value.x - value.width - 12 ? -1 : 1);
-      else this.confirm();
+      else if (!p.wasTouch) click(p);
+    });
+    zone.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.touched && p.wasTouch && !item.slider) click(p);
+      this.touched = false;
     });
     zone.on('pointermove', (p: Phaser.Input.Pointer) => p.isDown && item.slider && this.slide(i, p.worldX, false));
     return { item, y, label, value, arrows, beads, zone };
   }
 
+  /** O nome da linha escolhida */
+  get label() {
+    return this.rows[this.index].item.label;
+  }
+
   destroy() {
-    this.scene.input.keyboard?.off('keydown', this.onKey);
+    this.deafen();
     this.sway.remove();
     this.glow.destroy();
     for (const o of this.daggers) o.destroy();
     for (const { label, value, arrows, beads, zone } of this.rows) for (const o of [label, value, beads, zone, ...arrows]) o?.destroy();
   }
 
-  private onKey = (e: KeyboardEvent) => {
-    if (e.code === 'ArrowUp' || e.code === 'KeyW') this.move(-1);
-    else if (e.code === 'ArrowDown' || e.code === 'KeyS') this.move(1);
-    else if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.turn(-1);
-    else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.turn(1);
-    else if (e.repeat) return;
-    else if (e.code === 'KeyZ' || e.code === 'Enter' || e.code === 'Space') this.confirm();
-    else if (e.code === 'Escape' && this.escape) {
+  private obey(command: Command, repeat: boolean) {
+    if (command === 'up') this.move(-1);
+    else if (command === 'down') this.move(1);
+    else if (command === 'left') this.turn(-1);
+    else if (command === 'right') this.turn(1);
+    else if (repeat) return;
+    else if (command === 'ok') this.confirm();
+    else if (command === 'back' && this.escape) {
       play('ui.back');
       this.escape();
     }
-  };
+  }
 
   private confirm() {
     const { item } = this.rows[this.index];

@@ -1,10 +1,11 @@
 // Gera public/assets/ui/: as letras do jogo, as peças das telas (medalhas das fases, corrente, lacre, retratos, molduras, ícones,
-// o nome do jogo) e as camadas da tela de título. `pnpm gen:ui`
+// o nome do jogo), as camadas da tela de título e o ícone do jogo. `pnpm gen:ui`
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pack } from './art/atlas.mjs';
 import { BUST_SHAPES, BUSTS } from './art/busts.mjs';
 import { CHAMPION_NAMES, CHAMPIONS } from './art/champions.mjs';
 import { FURNITURE } from './art/furniture.mjs';
+import { enlarge, icon } from './art/icon.mjs';
 import { MEDALS } from './art/medals.mjs';
 import { PORTRAIT_NAMES } from './art/portraits.mjs';
 import { pngSmall } from './lib/png.mjs';
@@ -44,6 +45,13 @@ const layers = made.splice(-LAYERS.length);
 const frames = made.slice(faces.length).flat();
 const atlas = pack(frames, 512);
 const png = pngSmall(atlas.w, atlas.h, atlas.px);
+const drawn = icon();
+for (const k of [3, 8]) {
+  const { w, h, px } = enlarge(drawn, k);
+  const big = pngSmall(w, h, px);
+  save(`icone-${w}.png`, big);
+  log(`icone-${w}`, w, h, big);
+}
 save('pecas.png', png);
 const place = ([x, y, w, h, ox, oy], { w: W, h: H }) => ({
   frame: { x, y, w, h },

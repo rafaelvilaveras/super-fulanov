@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HANDHELD } from './controls/device';
 
 // Resolução interna do jogo (mundo). Tudo que é medido em px (física, armas, arte) segue esta escala.
 export const GAME_WIDTH = 640;
@@ -9,11 +10,12 @@ export const TILE_SIZE = 32;
 // nítido na resolução real. O zoom anda em passos de 0,5 (canvas múltiplo de 320x180): como a arte
 // provisória é feita de blocos de 2 px (PX em art/sprites.ts), cada bloco ainda cobre um número
 // inteiro de pixels da tela. Ex.: navegador maximizado em 1080p → zoom 2,5 → canvas 1600x900.
-const MAX_HALF_ZOOM = 6;
-const screenHalfZoom = Math.min(
-  (window.innerWidth * window.devicePixelRatio) / (GAME_WIDTH / 2),
-  (window.innerHeight * window.devicePixelRatio) / (GAME_HEIGHT / 2),
-);
+// No celular, conta a tela deitada, como quer que ele esteja agora, e o canvas vai só até 1280x720: a tela é pequena e a placa, fraca.
+const MAX_HALF_ZOOM = HANDHELD ? 4 : 6;
+const [shown, tall] = HANDHELD
+  ? [Math.max(screen.width, screen.height), Math.min(screen.width, screen.height)]
+  : [window.innerWidth, window.innerHeight];
+const screenHalfZoom = Math.min((shown * window.devicePixelRatio) / (GAME_WIDTH / 2), (tall * window.devicePixelRatio) / (GAME_HEIGHT / 2));
 const HALF_ZOOM = Phaser.Math.Clamp(Math.floor(screenHalfZoom), 1, MAX_HALF_ZOOM);
 export const ZOOM = HALF_ZOOM / 2;
 /** Treino/PvP: câmera um pouco mais afastada (também em passos de 0,5) */

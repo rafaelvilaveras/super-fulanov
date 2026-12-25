@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { device } from '../controls/device';
 import { play } from '../systems/Audio';
 import { UI_CLICK } from '../systems/Input';
 import { accentOf } from './panel';
@@ -18,8 +19,10 @@ export interface Armory {
 }
 
 const ROW = 11;
-const W = 82;
 const ROWS = 3;
+/** Largura das opções e o que as teclas somam na esquerda */
+const W = 70;
+const CAPS = 12;
 
 interface Option {
   text: string;
@@ -40,6 +43,8 @@ export class ArsenalPanel {
   private zones: Phaser.GameObjects.Zone[] = [];
   private seen = '';
   private over: Tab | null = null;
+  /** As teclas que trocam só aparecem para quem está no teclado */
+  private caps = device() === 'mouse' ? CAPS : 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -49,14 +54,15 @@ export class ArsenalPanel {
     top: number,
     private armory: Armory,
   ) {
-    const x = right - W;
+    const w = W + this.caps;
+    const x = right - w;
     const back = scene.add.graphics();
     const h = ROW * ROWS + 6;
-    back.fillStyle(0x07050a, 0.72).fillRect(x, top, W, h);
+    back.fillStyle(0x07050a, 0.72).fillRect(x, top, w, h);
     back
       .fillStyle(INK.iron)
-      .fillRect(x, top, W, 0.5)
-      .fillRect(x, top + h - 0.5, W, 0.5);
+      .fillRect(x, top, w, 0.5)
+      .fillRect(x, top + h - 0.5, w, 0.5);
     this.root = scene.add.container(0, 0, [back]);
     hud.add(this.root);
     const row = (i: number, key: string, texts: string[], from: number, now: () => number, set: (n: number) => void) =>
@@ -78,20 +84,21 @@ export class ArsenalPanel {
 
   /** Uma fileira: a tecla que troca e as opções, cada uma da largura do seu texto */
   private row(x: number, y: number, key: string, options: Option[]) {
-    const { scene, root } = this;
-    const cap = scene.add.graphics();
-    cap
-      .fillStyle(0x08060a)
-      .fillRect(x + 3, y - 4.5, 9, 9)
-      .fillStyle(0x57495e)
-      .fillRect(x + 3.5, y - 4, 8, 8)
-      .fillStyle(0x3a3042)
-      .fillRect(x + 4, y - 3.5, 7, 6);
-    const letter = write(scene, x + 7.5, y - 0.5, key, { align: 0.5 });
-    root.add([cap, letter]);
+    const { scene, root, caps } = this;
+    if (caps) {
+      const cap = scene.add.graphics();
+      cap
+        .fillStyle(0x08060a)
+        .fillRect(x + 3, y - 4.5, 9, 9)
+        .fillStyle(0x57495e)
+        .fillRect(x + 3.5, y - 4, 8, 8)
+        .fillStyle(0x3a3042)
+        .fillRect(x + 4, y - 3.5, 7, 6);
+      root.add([cap, write(scene, x + 7.5, y - 0.5, key, { align: 0.5 })]);
+    }
     const labels = options.map(({ text }) => write(scene, 0, y, text, { align: 0.5 }));
-    const spare = (W - 18 - labels.reduce((sum, l) => sum + l.width, 0)) / options.length;
-    let at = x + 15;
+    const spare = (W - 6 - labels.reduce((sum, l) => sum + l.width, 0)) / options.length;
+    let at = x + caps + 3;
     options.forEach(({ on, pick }, i) => {
       const label = labels[i];
       const w = Math.round((label.width + spare) * 2) / 2;

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Combat } from '../combat/Combat';
 import { ARENA_ZOOM } from '../config';
+import { combatQuarry } from '../controls/marksman';
 import { ARM_IDS, BLADE_IDS, GUN_IDS, MAX_WEAPON_LEVEL, setWeaponAct, weaponAct, WEAPON_IDS } from '../data/weapons';
 import { isTyping } from '../ui/typing';
 import { Dummy } from '../entities/Dummy';
@@ -68,7 +69,7 @@ export class TrainingScene extends Phaser.Scene {
     };
     place.swing(fx);
     this.clutter = place.clutter(fx, this.combat, { regrow: REGROW_MS });
-    this.controls = new Input(this);
+    this.controls = new Input(this, combatQuarry(() => this.combat, () => this.player));
     this.minimap = new Minimap(this, 'training');
 
     this.player = new Player(this, spawn.x, spawn.y, this.combat, {
@@ -81,7 +82,7 @@ export class TrainingScene extends Phaser.Scene {
     place.lighting.followPlayer(this.player);
     place.lighting.shade?.(...this.player.layers);
     this.combat.targets.add(this.player);
-    bindHud(this, this.player);
+    bindHud(this, this.player, this.controls);
     wireJuice(this, this.combat, fx, this.player);
     this.player.on('died', () => {
       this.player.collapse();
@@ -117,7 +118,7 @@ export class TrainingScene extends Phaser.Scene {
       .setDeadzone(48, 32);
     fadeInRoom(this);
     this.time.delayedCall(300, () =>
-      this.game.events.emit(TOAST, 'TREINO', 'Teclas T, R e F trocam o equipamento'),
+      this.game.events.emit(TOAST, 'TREINO', '{equipamento} o equipamento'),
     );
   }
 
@@ -185,8 +186,7 @@ export class TrainingScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    const input = this.controls.read(this.player);
-    this.player.update(input, delta);
+    this.player.update(this.controls.read(this.player, delta), delta);
     this.combat.update();
     this.clutter?.update(delta);
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Combat } from '../combat/Combat';
+import { combatQuarry } from '../controls/marksman';
 import type { Hit, Target } from '../combat/types';
 import { PLAYER, ZOOM } from '../config';
 import { basicsFor } from '../data/campaign';
@@ -153,7 +154,7 @@ export class GameScene extends Phaser.Scene {
     const start = room.spawns.get('start');
     const sanctuary = new Sanctuary(start ? [...room.saves, start] : room.saves);
     this.combat.sanctuary = sanctuary;
-    this.controls = new Input(this);
+    this.controls = new Input(this, combatQuarry(() => this.combat, () => this.player));
     this.player = new Player(this, spawn.x, spawn.y, this.combat, {
       maxHp: getMaxHp(this.registry),
       hp: getHp(this.registry),
@@ -192,7 +193,7 @@ export class GameScene extends Phaser.Scene {
     // A vida continua no registry entre as salas
     this.player.vitals.on('change', () => setHp(this.registry, this.player.vitals.hp));
     this.combat.targets.add(this.player);
-    bindHud(this, this.player);
+    bindHud(this, this.player, this.controls);
     // Console de cheats (tecla de aspas)
     setupCheats(this, this.player, () => !this.transitioning && !this.revealing, {
       realLevels: () => {
@@ -370,7 +371,7 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     if (this.leaving) this.player.update(this.leaving, delta);
     if (this.transitioning || this.revealing) return;
-    this.player.update(this.controls.read(this.player), delta);
+    this.player.update(this.controls.read(this.player, delta), delta);
     this.level.update(delta);
     this.signs.update(delta);
     this.combat.update();

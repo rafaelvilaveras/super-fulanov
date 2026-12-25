@@ -48,6 +48,8 @@ export interface Target {
   readonly team?: string;
   /** Peça da fase (alavanca, olho): bater nela não enche a fúria */
   readonly prop?: boolean;
+  /** A mira automática não o procura: invisível, dormindo, em cena ou nas mãos do jogador */
+  readonly offAim?: boolean;
   /** Aplica o golpe. Retorna true se isso matou o alvo. */
   takeHit(hit: Hit): boolean;
   /** Fica aberto por este tempo (ms): sem ação, à mercê da execução */

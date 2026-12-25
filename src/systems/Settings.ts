@@ -13,8 +13,12 @@ interface Settings {
   blood: boolean;
   /** Luz completa (por pixel, com sombras) nas fases com cenário novo; desligada, a luz simples */
   light: boolean;
+  /** O jogo já trocou a luz sozinho uma vez, num celular lento: dali em diante, só quem joga a muda */
+  eased: boolean;
   /** Da campanha: vale na hora, também no meio da fase */
   difficulty: Difficulty;
+  /** No controle e na tela do celular, a mira procura sozinha o inimigo mais perto; desligada, só o analógico direito mira */
+  autoAim: boolean;
   /** Volumes de 0 a VOLUME_MAX (VOLUME_DEFAULT = o volume original do jogo) */
   volMaster: number;
   volMusic: number;
@@ -29,7 +33,7 @@ const MUSIC_DEFAULT = 2;
 export type VolumeKey = 'volMaster' | 'volMusic' | 'volSfx';
 
 const DEFAULTS: Settings = {
-  minimap: 'visible', blood: true, light: true, difficulty: 'easy', volMaster: VOLUME_DEFAULT, volMusic: MUSIC_DEFAULT, volSfx: VOLUME_DEFAULT,
+  minimap: 'visible', blood: true, light: true, eased: false, difficulty: 'easy', autoAim: true, volMaster: VOLUME_DEFAULT, volMusic: MUSIC_DEFAULT, volSfx: VOLUME_DEFAULT,
 };
 
 const volume = (v: unknown, fallback = VOLUME_DEFAULT) =>
@@ -42,7 +46,9 @@ function load(): Settings {
       minimap: MINIMAP_MODES.includes(data.minimap as MinimapMode) ? (data.minimap as MinimapMode) : DEFAULTS.minimap,
       blood: typeof data.blood === 'boolean' ? data.blood : DEFAULTS.blood,
       light: typeof data.light === 'boolean' ? data.light : DEFAULTS.light,
+      eased: data.eased === true,
       difficulty: DIFFICULTIES.includes(data.difficulty as Difficulty) ? (data.difficulty as Difficulty) : DEFAULTS.difficulty,
+      autoAim: typeof data.autoAim === 'boolean' ? data.autoAim : DEFAULTS.autoAim,
       volMaster: volume(data.volMaster),
       volMusic: volume(data.volMusic, MUSIC_DEFAULT),
       volSfx: volume(data.volSfx),

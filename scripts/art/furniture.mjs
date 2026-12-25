@@ -1,5 +1,6 @@
 // Os móveis das telas e do HUD: a adaga do cursor, os cantos das molduras, o aro do retrato, os ícones e as marcas de acerto. Os metais
 // são os das medalhas: ferro no Ato 1, bronze com pérolas no Ato 2 (sufixos -1 e -2).
+import { BUTTONS } from './buttons.mjs';
 import { develop, mat } from './develop.mjs';
 import { MATS } from './medals.mjs';
 import { model, move, render } from './sculpt.mjs';
@@ -86,6 +87,74 @@ const ring = (act) => (m) => {
     }
   });
 };
+// Os controles na tela do celular (src/controls/touch.ts): por dentro são vazados, para o jogo aparecer
+/** Argola cravejada de um botão; `r` = raio do meio dela */
+const hoop =
+  (act, r, studs, thick = 2) =>
+  (m) => {
+    const { base, stud } = METAL[act];
+    m.part(base, { bump: [0.35, 0.35] }, (g) => g.ring([0, 0, 1], [0, 0, 1], r, thick));
+    m.part(stud, {}, (g) => {
+      for (let i = 0; i < studs; i++) {
+        const a = ((i + 0.5) / studs) * 2 * PI;
+        g.ball([cos(a) * r, sin(a) * r, 1.4 + thick], act === 1 ? 1.1 : 1.35);
+      }
+    });
+  };
+/** Base do analógico: a argola e uma ponta para cada lado */
+const compass = (act, r) => (m) => {
+  hoop(act, r, 12, 2.2)(m);
+  m.part(METAL[act].base, { k: 0.4 }, (g) => {
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * 2 * PI;
+      const at = (d, s) => [cos(a) * d - sin(a) * s, sin(a) * d + cos(a) * s];
+      g.pol([at(r - 12, -5.5), at(r - 5, 0), at(r - 12, 5.5), at(r - 10.5, 0)], 0.9, 0.5, 0.4);
+    }
+  });
+};
+/** O punho do analógico: um umbo de escudo */
+const grip = (act, r) => (m) => {
+  const { base, field, stud } = METAL[act];
+  m.part(field, { bump: [0.4, 0.5] }, (g) => g.ball([0, 0, -1], [r - 1, r - 1, 5]));
+  m.part(base, { bump: [0.35, 0.35] }, (g) => g.ring([0, 0, 1], [0, 0, 1], r, 2).ring([0, 0, 3.4], [0, 0, 1], r * 0.5, 1.1));
+  m.part(stud, {}, (g) => {
+    g.ball([0, 0, 4], [2.6, 2.6, 2]);
+    for (let i = 0; i < 6; i++) g.ball([cos((i / 3) * PI) * r, sin((i / 3) * PI) * r, 3.2], act === 1 ? 1 : 1.2);
+  });
+};
+/** Divisa que aponta para (cos a, sin a), com o bico em `at` */
+const chevron = (g, a, [x, y], long, thick) => {
+  const turn = ([u, v]) => [x + cos(a) * u - sin(a) * v, y + sin(a) * u + cos(a) * v];
+  const [back, wide] = [-long * 0.62, long];
+  for (const s of [1, -1]) {
+    const arm = [
+      [0, 0],
+      [back, s * wide],
+      [back - thick, s * wide],
+      [-thick * 1.5, 0],
+    ].map(turn);
+    g.pol(s > 0 ? arm : arm.reverse(), 1, 0.5, 0);
+  }
+};
+const leap = (m) => m.part('osso', {}, (g) => (chevron(g, -PI / 2, [0, -10], 9, 4), chevron(g, -PI / 2, [0, 0], 9, 4)));
+const rush = (m) => {
+  m.part('osso', {}, (g) => (chevron(g, 0, [11, 0], 8, 4), chevron(g, 0, [2, 0], 8, 4)));
+  m.part('ouro', {}, (g) => [-4.5, 0, 4.5].forEach((y) => g.cone([-12 + Math.abs(y) * 0.5, y, 0], [-7.4 - Math.abs(y) * 0.6, y, 0], 0.5, 0.9)));
+};
+const trade = (m) =>
+  m.part('osso', {}, (g) => {
+    for (const s of [1, -1]) {
+      g.cone([-s * 8, s * 4, 0], [s * 3, s * 4, 0], 1.2);
+      const head = [
+        [s * 9.5, s * 4],
+        [s * 2.5, s * 8.6],
+        [s * 2.5, -s * 0.6],
+      ];
+      g.pol(head, 1, 0.5, 0);
+    }
+  });
+const halt = (m) => m.part('osso', {}, (g) => g.box([-3.6, 0, 0], [1.9, 6.4, 1.4], 0.4).box([3.6, 0, 0], [1.9, 6.4, 1.4], 0.4));
+
 /** Gota de sangue engastada: a vida */
 function drop(m) {
   m.part('ouro', { k: 0.4 }, (g) =>
@@ -159,7 +228,13 @@ function hunger(m) {
   m.part('carne', { k: 0.8 }, (g) => g.ring([0, 0, 0], [0, 0, 1], 5.2, 1.7));
   m.part('breu', {}, (g) => g.cyl([0, 0, -1.4], [0, 0, 0], 4.6, 0.3));
   m.part('osso', {}, (g) => {
-    for (const s of [-1, 1]) for (const [x, long] of [[-2.7, 2.6], [0, 3.6], [2.7, 2.6]]) g.cone([x, s * 4.6, 1.2], [x * 0.86, s * (4.6 - long), 1], 1.15, 0.25);
+    for (const s of [-1, 1])
+      for (const [x, long] of [
+        [-2.7, 2.6],
+        [0, 3.6],
+        [2.7, 2.6],
+      ])
+        g.cone([x, s * 4.6, 1.2], [x * 0.86, s * (4.6 - long), 1], 1.15, 0.25);
   });
 }
 const energia = mat(0x3f9ec8, { spec: 0.6, gloss: 14, light: 0xe0fbff, shadow: 0x0a2440 });
@@ -174,8 +249,18 @@ const SCULPTED = {
         [corner(act, sx, sy), 18, 18],
       ]),
       [`aro-${act}`, [ring(act), 24, 24]],
+      [`toque-g-${act}`, [hoop(act, 38, 16, 2.4), 43, 43]],
+      [`toque-m-${act}`, [hoop(act, 28.5, 12), 33, 33]],
+      [`toque-p-${act}`, [hoop(act, 23.5, 10), 28, 28]],
+      [`toque-pp-${act}`, [hoop(act, 16, 8, 1.7), 20, 20]],
+      [`toque-base-${act}`, [compass(act, 44), 50, 50]],
+      [`toque-punho-${act}`, [grip(act, 19), 24, 24]],
     ]),
   ),
+  'toque-pulo': [leap, 14, 14],
+  'toque-investida': [rush, 15, 12],
+  'toque-troca': [trade, 13, 12],
+  'toque-pausa': [halt, 9, 10],
   gota: [drop, 9, 10],
   furia: [fury, 9, 10],
   fome: [hunger, 9, 9],
@@ -205,7 +290,11 @@ function mice() {
   ];
   return { rato: draw('b', 'b', 'i'), 'rato-esq': draw('g', 'b', 'i'), 'rato-dir': draw('b', 'g', 'i'), 'rato-roda': draw('b', 'b', 'g') };
 }
-const PALETTE = { '.': null, k: 0x08060a, w: 0xfff4dc, b: 0xe8dcc4, d: 0x9a8f86, i: 0x5a5064, g: 0xf2c46a, o: 0xb8782e, r: 0xe04048, s: 0x7a1622 };
+const PALETTE = {
+  ...{ '.': null, k: 0x08060a, w: 0xfff4dc, b: 0xe8dcc4, d: 0x9a8f86, i: 0x5a5064, g: 0xf2c46a, o: 0xb8782e, r: 0xe04048, s: 0x7a1622 },
+  // Os botões: o plástico, a face do punho, o bronze e as cores dos símbolos
+  ...{ c: 0x211b28, e: 0x4a4152, m: 0x6f8f6c, n: 0x8edb82, v: 0xf4705e, a: 0x7cb8f8, p: 0xec9ad4, t: 0x78e0b8 },
+};
 /** Cada linha é uma fileira de pixels (PALETTE) */
 const DRAWN = {
   // Marca de acerto (um dos quatro cantos) e a de abate
@@ -250,6 +339,7 @@ const DRAWN = {
   'corvo-0': ['k.......k', 'kk.....kk', '.kkk.kkk.', '...kkk...', '....k....'],
   'corvo-1': ['.........', '.........', 'kkkk.kkkk', '..kkkkk..', '....k....'],
   'corvo-2': ['.........', '...k.k...', '.kkkkkkk.', 'kk..k..kk', 'k.......k'],
+  ...BUTTONS,
   // Setas dos valores que se trocam
   'seta-esq': ['...kk', '..kbk', '.kbbk', 'kbbbk', '.kbbk', '..kbk', '...kk'],
   'seta-dir': ['kk...', 'kbk..', 'kbbk.', 'kbbbk', 'kbbk.', 'kbk..', 'kk...'],

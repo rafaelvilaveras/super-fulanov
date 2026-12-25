@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { sceneData, sceneTexture, loadScene, type SceneData } from '../art/scenes';
 import { weaponTexture } from '../art/sprites';
 import { GAME_HEIGHT as VH, GAME_WIDTH as VW, UI_HEIGHT, UI_WIDTH } from '../config';
+import { onCommand } from '../controls/commands';
+import { speak } from '../controls/words';
 import { ACTS, actOf, CAMPAIGN, mapLine, mapName } from '../data/rooms';
 import type { WeaponId } from '../data/weapons';
 import { duckMusic, play, readyMusic, startMusic, sting, stopMusic } from '../systems/Audio';
@@ -103,7 +105,7 @@ export class PassageScene extends Phaser.Scene {
   private scripts!: Scripts;
   private curtain!: Curtain;
   private trip!: PassageData;
-  /** Alguém pediu para seguir (Enter, Espaço, Z ou clique) */
+  /** Alguém pediu para seguir (Enter, Espaço, Z, clique, toque ou o botão do controle) */
   private asked = false;
   /** O que cada trecho desenha por quadro */
   private painters: ((delta: number) => void)[] = [];
@@ -127,7 +129,7 @@ export class PassageScene extends Phaser.Scene {
     this.stage = this.add.container();
     this.curtain = new Curtain(this, actOf(data.to.room || data.done!.room) === 2, data.done?.side ?? 1);
     const ask = () => (this.asked = true);
-    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => !e.repeat && ['Enter', 'Space', 'KeyZ'].includes(e.code) && ask());
+    onCommand(this, (command, repeat) => !repeat && (command === 'ok' || command === 'menu') && ask());
     this.input.on('pointerdown', ask);
     this.scripts.run(this.play());
   }
@@ -344,7 +346,7 @@ export class PassageScene extends Phaser.Scene {
     }
     yield* this.rest(500);
 
-    const hint = put(write(this, CX, 172, 'Enter ou clique para seguir', { color: INK.iron, align: 0.5 }));
+    const hint = put(write(this, CX, 172, speak('{confirma} para seguir'), { color: INK.iron, align: 0.5 }));
     this.tweens.add({ targets: hint, alpha: 0.35, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.asked = false;
     yield () => this.asked;
@@ -714,7 +716,7 @@ export class PassageScene extends Phaser.Scene {
     const plus = [
       this.band(84, 13, 0.34),
       write(this, CX, 84, 'NOVO JOGO+ LIBERADO', { face: 'menu', color: INK.gold, align: 0.5 }),
-      write(this, CX, 172, 'Enter ou clique para voltar ao título', { color: INK.dim, align: 0.5 }),
+      write(this, CX, 172, speak('{confirma} para voltar ao título'), { color: INK.dim, align: 0.5 }),
     ];
     stage.add(plus);
     this.fadeIn(plus, 500);

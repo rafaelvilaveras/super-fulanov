@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { UI_WIDTH } from '../config';
+import { type Command, onCommand } from '../controls/commands';
+import { onDevice } from '../controls/device';
+import { speak } from '../controls/words';
 import { ACTS, actOf, CAMPAIGN, mapLine, mapName } from '../data/rooms';
 import { play } from '../systems/Audio';
 import { loadSave, unlockedPhases } from '../systems/Save';
@@ -34,6 +37,8 @@ export class PhaseMap implements Screen {
   private open = unlockedPhases(CAMPAIGN);
   private levels = loadSave()?.levels ?? {};
   private zones: Phaser.GameObjects.Zone[];
+  private deafen: () => void;
+  private offDevice: () => void;
 
   constructor(
     private scene: Phaser.Scene,
@@ -56,16 +61,26 @@ export class PhaseMap implements Screen {
       this.root.add(piece(scene, x, y, `medalha-${room}`).setTint(this.open.has(room) ? 0xffffff : LOCKED));
       if (this.levels[room]?.complete) this.root.add(piece(scene, x + 8, y + 9, 'lacre-menor'));
       const zone = scene.add.zone(x, y, CHAIN.step - 8, 28).setInteractive({ useHandCursor: this.open.has(room) });
-      zone.on('pointerover', () => this.select(i)).on('pointerdown', () => (this.select(i), this.confirm()));
+      // No toque não há como só passar por cima: o primeiro mostra a fase, e o segundo entra nela
+      let again = false;
+      zone.on('pointerover', (p: Phaser.Input.Pointer) => p.wasTouch || this.select(i));
+      zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
+        again = i === this.index;
+        this.select(i);
+        if (!p.wasTouch) this.confirm();
+      });
+      zone.on('pointerup', (p: Phaser.Input.Pointer) => p.wasTouch && again && this.confirm());
       this.zones.push(zone);
     });
     this.root.add(panel(scene, DETAIL.x, DETAIL.y, DETAIL.w, DETAIL.h, 1, 0.7));
     this.detail = scene.add.container();
     this.root.add(this.detail);
-    // Voltar também com o mouse
+    // Voltar também com o mouse e com o dedo
     const quit = write(scene, 16, 171, '« Voltar', { color: INK.dim });
-    this.root.add([quit, write(scene, UI_WIDTH - 16, 171, 'Setas escolhem  ·  Enter entra  ·  Esc volta', { color: INK.iron, align: 1 })]);
-    const zone = scene.add.zone(12, 164, 50, 14).setOrigin(0).setInteractive({ useHandCursor: true });
+    const guide = write(scene, UI_WIDTH - 16, 171, speak('{fases}'), { color: INK.iron, align: 1 });
+    this.root.add([quit, guide]);
+    this.offDevice = onDevice(scene, () => guide.setText(speak('{fases}')));
+    const zone = scene.add.zone(12, 162, 60, 18).setOrigin(0).setInteractive({ useHandCursor: true });
     zone.on('pointerover', () => quit.setTint(INK.bone)).on('pointerout', () => quit.setTint(INK.dim));
     zone.on('pointerdown', () => this.leave());
     this.zones.push(zone);
@@ -73,14 +88,15 @@ export class PhaseMap implements Screen {
     // Começa na mais adiantada que está aberta
     this.index = Math.max(0, this.open.size - 1);
     this.show();
-    scene.input.keyboard!.on('keydown', this.onKey);
+    this.deafen = onCommand(scene, (command, repeat) => this.obey(command, repeat));
     this.root.setAlpha(0);
     scene.tweens.add({ targets: this.root, alpha: 1, duration: 200 });
     scene.tweens.add({ targets: this.halo, scale: 0.46, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   destroy() {
-    this.scene.input.keyboard?.off('keydown', this.onKey);
+    this.deafen();
+    this.offDevice();
     this.scene.tweens.killTweensOf([this.root, this.halo]);
     for (const z of this.zones) z.destroy();
     this.root.destroy();
@@ -91,14 +107,14 @@ export class PhaseMap implements Screen {
     return [CHAIN.x + ACTS[act].indexOf(CAMPAIGN[i]) * CHAIN.step, CHAIN.rows[act]];
   };
 
-  private onKey = (e: KeyboardEvent) => {
+  private obey(command: Command, repeat: boolean) {
     const row = ACTS[0].length;
-    const step = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -row, KeyW: -row, ArrowDown: row, KeyS: row }[e.code];
+    const step = { left: -1, right: 1, up: -row, down: row }[command as 'left' | 'right' | 'up' | 'down'];
     if (step) this.select(Phaser.Math.Wrap(this.index + step, 0, CAMPAIGN.length));
-    else if (e.repeat) return;
-    else if (['Enter', 'Space', 'KeyZ'].includes(e.code)) this.confirm();
-    else if (e.code === 'Escape') this.leave();
-  };
+    else if (repeat) return;
+    else if (command === 'ok' || command === 'menu') this.confirm();
+    else if (command === 'back') this.leave();
+  }
   private select(i: number) {
     if (i === this.index) return;
     this.index = i;

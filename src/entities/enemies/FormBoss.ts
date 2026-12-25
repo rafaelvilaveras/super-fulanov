@@ -119,6 +119,10 @@ export abstract class FormBoss extends Enemy {
     return false;
   }
 
+  override get offAim() {
+    return !this.awake || this.scenes.busy || super.offAim;
+  }
+
   // ---------- aparado ----------
   override get attacking() {
     return this.awake && !this.scenes.busy && this.brain.busy && !this.exposed;

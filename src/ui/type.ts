@@ -52,5 +52,29 @@ export function write(scene: Phaser.Scene, x: number, y: number, text: string, {
   return label;
 }
 
+/** Escreve uma linha num canvas da página, fora do jogo; false se as letras ainda não chegaram */
+export function stampText(game: Phaser.Game, canvas: HTMLCanvasElement, text: string, face: Face = 'texto', color: number = INK.dim) {
+  const font = game.cache.bitmapFont.get(face) as { data: Phaser.Types.GameObjects.BitmapText.BitmapFontData } | undefined;
+  if (!font) return false;
+  const { data } = font;
+  // A folha inteira: o primeiro quadro dela é uma letra
+  const sheet = game.textures.get(face).getSourceImage() as CanvasImageSource;
+  type Glyph = Phaser.Types.GameObjects.BitmapText.BitmapFontCharacterData & { xAdvance: number };
+  const glyphs = [...text].flatMap((c) => (data.chars[c.codePointAt(0)!] as Glyph | undefined) ?? []);
+  canvas.width = glyphs.reduce((sum, g) => sum + g.xAdvance, 2);
+  canvas.height = data.lineHeight;
+  const ctx = canvas.getContext('2d')!;
+  let at = 1;
+  for (const g of glyphs) {
+    ctx.drawImage(sheet, g.x, g.y, g.width, g.height, at + g.xOffset, g.yOffset, g.width, g.height);
+    at += g.xAdvance;
+  }
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return true;
+}
+
 /** Peça desenhada (medalha, corrente, lacre...) no tamanho das telas */
 export const piece = (scene: Phaser.Scene, x: number, y: number, name: string) => scene.add.image(x, y, PIECES, name).setScale(PX);

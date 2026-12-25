@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { warmScene } from '../art/scenes';
 import { fighterKey, MODELS, orderName, SKINS } from '../art/sprites';
 import { UI_WIDTH } from '../config';
+import { device, HANDHELD, onDevice } from '../controls/device';
+import { speak } from '../controls/words';
 import { arenaKey, ARENAS, mapName } from '../data/rooms';
-import { inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
+import { CODE_CHARS, inviteLink, NetClient, NetHost, setNet, type Net } from '../net/Peer';
 import { MAX_PLAYERS, type HostMsg, type LobbyPlayer } from '../net/protocol';
 import { play, startMusic } from '../systems/Audio';
 import { loadProfile, NAME_MAX, saveProfile, type Profile } from '../systems/Profile';
@@ -13,6 +15,7 @@ import { fixedCamera } from '../systems/View';
 import { arenaCard } from '../ui/arenaCard';
 import { Champion } from '../ui/Champion';
 import { Gloom } from '../ui/Gloom';
+import { LetterGrid } from '../ui/LetterGrid';
 import { LetterPlates } from '../ui/LetterPlates';
 import { Menu, type MenuItem, type MenuLook } from '../ui/Menu';
 import { Motes } from '../ui/motes';
@@ -22,6 +25,9 @@ import { setTyping } from '../ui/typing';
 import { backToTitle } from './PauseScene';
 
 const CODE_LEN = 4;
+const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ';
+/** Escrevendo com as letras na tela: o meio do que já se escreveu e o da primeira fileira de letras */
+const SPELL = { y: 45, grid: 75 } as const;
 const CX = UI_WIDTH / 2;
 /** Tela de escolha: o chão do personagem e o meio da coluna do menu */
 const HERO = { x: 76, y: 126 } as const;
@@ -64,6 +70,8 @@ export class LobbyScene extends Phaser.Scene {
     this.gloom = new Gloom(this, false, 0.75);
     this.motes = new Motes(this, false, 24);
     this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.onType(e));
+    // Largou o teclado no meio do nome, ou voltou a ele: segue de onde estava
+    onDevice(this, () => this.typing && this.ask(this.typing, this.typed));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unbindNet();
       this.typing = null;
@@ -129,9 +137,9 @@ export class LobbyScene extends Phaser.Scene {
       36,
       [
         { label: 'CRIAR PARTIDA', action: () => void this.host() },
-        { label: 'ENTRAR COM CÓDIGO', action: () => this.askCode() },
+        { label: 'ENTRAR COM CÓDIGO', action: () => this.ask('code') },
         { label: 'SOLO (ALVOS)', action: () => this.startArena('solo', this.arena) },
-        { label: 'NOME', value: () => p.name, action: () => this.askName() },
+        { label: 'NOME', value: () => p.name, action: () => this.ask('name', p.name) },
         { label: 'MODELO', value: () => MODELS[p.model].name.toUpperCase(), turn: swap('model', MODELS.length) },
         { label: 'COR', value: () => SKINS[p.skin].name.toUpperCase(), turn: swap('skin', SKINS.length) },
         { label: 'MAPA', value: () => ARENAS[p.arena].name.toUpperCase(), turn: swap('arena', ARENAS.length) },
@@ -153,55 +161,80 @@ export class LobbyScene extends Phaser.Scene {
     return this.text(CX, 124, hint, { color: INK.dim });
   }
 
-  private askName() {
+  /** Pede o nome dele ou o código da sala: com o teclado, é só escrever; no controle e no toque, com as letras na tela */
+  private ask(field: 'name' | 'code', typed = '') {
     this.clear();
-    this.box('SEU NOME', 'Enter confirma  ·  Esc volta');
+    const name = field === 'name';
+    const title = name ? 'SEU NOME' : 'CÓDIGO DA SALA';
+    const byHand = device() === 'mouse';
+    const y = byHand ? 96 : SPELL.y;
+    if (byHand) this.box(title, speak('{letras}'));
+    else {
+      this.keep(heading(this, CX, 14, title, 1, 74));
+      this.keep(
+        new LetterGrid(this, CX, SPELL.grid, name ? NAME_CHARS : CODE_CHARS, {
+          type: (letter) => this.type(letter),
+          erase: () => this.erase(),
+          back: () => (this.typed ? this.erase() : this.leaveField()),
+          leave: () => this.leaveField(),
+          done: () => this.submit(),
+        }),
+      );
+      this.text(CX, 171, speak('{letras}'), { color: INK.iron });
+    }
+    this.typed = typed;
+    this.typing = field;
+    if (name) this.drawTyped = this.nameLine(y);
+    else {
+      const plates = this.keep(new LetterPlates(this, CX, y - 1, CODE_LEN));
+      this.drawTyped = () => plates.show(this.typed, true);
+    }
+    this.drawTyped();
+  }
+
+  /** O nome sendo escrito, com uma marca por letra que ainda cabe */
+  private nameLine(y: number) {
     const line = this.keep(this.add.graphics());
-    const label = this.text(CX, 96, '', { face: 'titulo' });
-    this.typed = this.profile.name;
-    this.typing = 'name';
-    this.drawTyped = () => {
+    const label = this.text(CX, y, '', { face: 'titulo' });
+    return () => {
       label.setText(this.typed);
       line
         .clear()
         .fillStyle(INK.iron)
-        .fillRect(CX - 62, 107, 124, 0.5);
-      // Uma marca por letra que ainda cabe
-      for (let i = 0; i < NAME_MAX; i++) line.fillStyle(i < this.typed.length ? INK.gold : INK.iron).fillRect(CX - 60 + i * 12.2, 109, 10, 1);
+        .fillRect(CX - 62, y + 11, 124, 0.5);
+      for (let i = 0; i < NAME_MAX; i++) line.fillStyle(i < this.typed.length ? INK.gold : INK.iron).fillRect(CX - 60 + i * 12.2, y + 13, 10, 1);
     };
-    this.drawTyped();
-  }
-
-  private askCode() {
-    this.clear();
-    this.box('CÓDIGO DA SALA', 'Enter entra  ·  Esc volta');
-    const plates = this.keep(new LetterPlates(this, CX, 95, CODE_LEN));
-    this.typed = '';
-    this.typing = 'code';
-    this.drawTyped = () => plates.show(this.typed, true);
-    this.drawTyped();
   }
 
   private onType(e: KeyboardEvent) {
     if (!this.typing) return;
-    const name = this.typing === 'name';
-    if (e.key === 'Escape') return this.showMenu(undefined, name ? 3 : 1);
-    if (e.key === 'Enter') {
-      if (!name && this.typed.length === CODE_LEN) return void this.join(this.typed);
-      if (name && this.typed.trim()) {
-        this.profile.name = this.typed.trim();
-        saveProfile(this.profile);
-        return this.showMenu(undefined, 3);
-      }
-      return;
-    }
-    const max = name ? NAME_MAX : CODE_LEN;
-    const allowed = name ? /^[a-z0-9 ]$/i : /^[a-z]$/i;
-    if (e.key === 'Backspace') this.typed = this.typed.slice(0, -1);
-    else if (allowed.test(e.key) && this.typed.length < max) this.typed += e.key.toUpperCase();
-    else return;
+    if (e.key === 'Escape') this.leaveField();
+    else if (e.key === 'Enter') this.submit();
+    else if (e.key === 'Backspace') this.erase();
+    else this.type(e.key.toUpperCase());
+  }
+  private type(letter: string) {
+    const [allowed, max] = this.typing === 'name' ? [NAME_CHARS, NAME_MAX] : ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', CODE_LEN];
+    if (letter.length !== 1 || !allowed.includes(letter) || this.typed.length >= max) return;
+    this.typed += letter;
     play('ui.tick');
     this.drawTyped();
+  }
+  private erase() {
+    this.typed = this.typed.slice(0, -1);
+    play('ui.tick');
+    this.drawTyped();
+  }
+  private leaveField() {
+    this.showMenu(undefined, this.typing === 'name' ? 3 : 1);
+  }
+  private submit() {
+    const typed = this.typed.trim();
+    if (this.typing === 'code') return typed.length === CODE_LEN ? void this.join(typed) : undefined;
+    if (!typed) return;
+    this.profile.name = typed;
+    saveProfile(this.profile);
+    this.showMenu(undefined, 3);
   }
 
   /** Espera da rede: três losangos que acendem em fila */
@@ -228,28 +261,26 @@ export class LobbyScene extends Phaser.Scene {
 
   private showHosting(net: NetHost) {
     const note = this.showRoom(net, 'Passe o código ou o link para os amigos');
+    const url = inviteLink(net.code);
     void navigator.clipboard
-      ?.writeText(inviteLink(net.code))
+      ?.writeText(url)
       .then(() => note.active && note.setText('Link de convite copiado!'))
       .catch(() => undefined);
     const cancel = () => this.showMenu();
-    this.menu(
-      CX,
-      158,
-      [
-        {
-          label: 'INICIAR',
-          action: () => {
-            net.started = true;
-            net.broadcast({ t: 'start', map: net.map });
-            this.startArena('host', net.map);
-          },
-        },
-        { label: 'CANCELAR', back: true, action: cancel },
-      ],
-      0,
-      { escape: cancel },
-    );
+    const start = () => {
+      net.started = true;
+      net.broadcast({ t: 'start', map: net.map });
+      this.startArena('host', net.map);
+    };
+    // No celular, o convite vai pelo aplicativo que ele escolher
+    const invite = () => void navigator.share({ title: 'Super Fulanov', text: `Entre na minha sala: ${net.code}`, url }).catch(() => undefined);
+    const items: MenuItem[] = [
+      { label: 'INICIAR', action: start },
+      ...(HANDHELD && 'share' in navigator ? [{ label: 'CONVIDAR', action: invite }] : []),
+      { label: 'CANCELAR', back: true, action: cancel },
+    ];
+    const tight = items.length > 2;
+    this.menu(CX, tight ? 152.5 : 158, items, 0, { escape: cancel, start: true, line: tight ? 10.5 : 11.5 });
   }
 
   /** A sala: o código em cima e os quatro lugares, com quem já chegou */

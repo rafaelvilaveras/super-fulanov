@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { UI_WIDTH } from '../config';
+import { onCommand } from '../controls/commands';
 import { mapLine } from '../data/rooms';
 import { setNet } from '../net/Peer';
 import { currentAct } from '../systems/State';
@@ -7,7 +8,7 @@ import { fixedCamera } from '../systems/View';
 import { difficultyItem } from '../ui/difficulty';
 import { HUD_PHASE, type HudPhase } from '../ui/hud';
 import { addVersionLabel, Menu, type MenuItem } from '../ui/Menu';
-import { OPTIONS_SIZE, optionsScreen } from '../ui/options';
+import { optionsScreen } from '../ui/options';
 import { accentOf, dim, heading, panel, type Screen } from '../ui/panel';
 import { phaseCard } from '../ui/phaseCard';
 import { INK, write } from '../ui/type';
@@ -40,6 +41,8 @@ export class PauseScene extends Phaser.Scene {
       else this.scene.get(target).input.setDefaultCursor('none');
       this.scene.stop();
     };
+    // No controle, o botão que abriu a pausa também a fecha, de qualquer tela dela
+    onCommand(this, (command) => command === 'menu' && resume());
     const online = target === 'Arena' && !this.scene.isPaused(target);
     const show = (make: () => Screen) => {
       this.screen?.destroy();
@@ -78,7 +81,7 @@ export class PauseScene extends Phaser.Scene {
         ),
       );
     const options = () =>
-      show(() => optionsScreen(this, (UI_WIDTH - OPTIONS_SIZE[0]) / 2, Math.round((172 - OPTIONS_SIZE[1]) / 2), act, () => main(1 + extra.length)));
+      show(() => optionsScreen(this, () => main(1 + extra.length), { at: (w, h) => [(UI_WIDTH - w) / 2, Math.round((172 - h) / 2)], act }));
     const confirm = () =>
       show(() =>
         frame(
