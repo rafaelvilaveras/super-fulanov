@@ -170,7 +170,7 @@ function tilted(f, flat) {
 /** Sombra do objeto na parede, que o jogo põe `SHADE_AT` px para o lado e para baixo: a silhueta borrada, em poucos tons */
 const SHADE = { blur: 3, tones: 4, dark: 0.62 };
 export const SHADE_AT = [4, 3];
-function shadow(f) {
+export function shadow(f) {
   const pad = SHADE.blur + 1;
   // Quem está no chão não faz sombra nele, só na parede; quem está pendurado (apoio em cima) faz inteira
   const floor = f.oy > f.h / 2 ? f.oy - SHADE_AT[1] : Infinity;

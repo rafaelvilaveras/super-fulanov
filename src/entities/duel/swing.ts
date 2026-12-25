@@ -3,7 +3,7 @@ import type { Heat } from '../../art/heat';
 import { closestPoint } from '../../combat/Combat';
 import type { Shape } from '../../combat/types';
 import { BLADES, type Cut } from '../../data/blades';
-import { Thing } from '../../systems/Clutter';
+import { Thing } from '../../systems/Thing';
 import { during, type Script } from '../../systems/Script';
 import { Enemy } from '../enemies/Enemy';
 import type { Duelist, Hittable } from './Duelist';

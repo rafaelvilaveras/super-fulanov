@@ -9,7 +9,7 @@ import type { MonsterKind } from '../../data/monsters';
 import { isBlade, WEAPON_LEVEL_MULT, type ArmId, type BladeId, type WeaponId } from '../../data/weapons';
 import { play, type Touch } from '../../systems/Audio';
 import { shockRing } from '../../systems/Blasts';
-import { Thing } from '../../systems/Clutter';
+import { Thing } from '../../systems/Thing';
 import { fxOf, heatColor } from '../../systems/Fx';
 import { cleave } from '../../systems/Halves';
 import { NO_INPUT, type InputState } from '../../systems/Input';

@@ -110,6 +110,35 @@ export interface LooseThing {
   flames?: number[];
 }
 
+/** A voz (e o jeito de balançar) de um objeto grande que responde a um golpe */
+export type SwingVoice = 'bell' | 'gong' | 'chandelier' | 'cage' | 'censer' | 'lantern' | 'buoy' | 'horn' | 'anvil' | 'organ' | 'clock';
+/** Desenhos na folha <fase>/swings: um quadro para cada inclinação, com o apoio no eixo em que ele balança */
+export interface SwingKind {
+  voice: SwingVoice;
+  /** Sino: o tamanho (dá a nota e o ritmo) */
+  size?: number;
+  /** Graus de cada quadro (positivo = a parte de baixo vai para a direita); um só: não balança */
+  tilts: number[];
+  frames: LooseFrame[];
+  /** Sombra de cada um na parede */
+  shades: LooseFrame[];
+  clapper?: { tilts: number[]; frames: LooseFrame[] };
+}
+/** Um deles no lugar: `x, y` = o eixo no mundo */
+export interface SwingThing {
+  kind: number;
+  x: number;
+  y: number;
+  /** Até onde balança sem entrar na rocha (graus) */
+  most: number;
+  flip?: 1;
+  wall?: 1;
+  /** A corrente: lugar na folha e o comprimento, do teto ao eixo */
+  cord?: [x: number, y: number, w: number, h: number, long: number];
+  lights?: number[];
+  flames?: number[];
+}
+
 export interface SceneData {
   look: SceneLook;
   /** Pedaços do cenário: [x, y] do canto; texturas <fase>/c<i> (cor) e <fase>/n<i> (normais) */
@@ -156,6 +185,9 @@ export interface SceneData {
   livingSheets: { kind: 'eye' | 'heart'; frame: [number, number] }[];
   /** Objetos que quebram (systems/Clutter.ts), na ordem em que se cobrem */
   objects?: { kinds: LooseKind[]; things: LooseThing[] };
+  /** Objetos grandes que respondem a um golpe (systems/Swings.ts) e as peças pintadas na parede que só têm voz: x, y, w, h */
+  swings?: { kinds: SwingKind[]; things: SwingThing[] };
+  chimes?: [voice: SwingVoice, x: number, y: number, w: number, h: number][];
 }
 
 /** Fases e arenas com cenário pronto (os outros mapas são desenhados com os tiles) */
@@ -195,6 +227,7 @@ function sceneFiles(room: string, data: SceneData) {
   data.mists?.forEach((_, i) => names.push(`m${i}`));
   if (data.deep) names.push('deep');
   if (data.objects) names.push('objects', 'objects-n');
+  if (data.swings) names.push('swings', 'swings-n');
   if (data.front.length) names.push('front', 'front-n');
   const file = (name: string, frame?: [number, number]) => ({ key: sceneTexture(room, name), url: `assets/scenes/${room}/${name}.png`, frame });
   const sheets = data.livingSheets.flatMap(({ frame }, i) => [file(`l${i}`, frame), file(`ln${i}`, frame)]);

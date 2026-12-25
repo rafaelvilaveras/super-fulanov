@@ -3,11 +3,13 @@ import { limitColors } from '../../lib/palette.mjs';
 import { pngSmall } from '../../lib/png.mjs';
 import { pack, toFrame } from '../atlas.mjs';
 import { PLANE } from '../normals.mjs';
-import { groupAt, looseThings, paintLiving, paintPatch, paintVeil, paintWindow, propFlames } from './compose.mjs';
+import { groupAt, isSwing, looseThings, paintCord, paintLiving, paintPatch, paintVeil, paintWindow, propFlames } from './compose.mjs';
 import { silhouette } from './front.mjs';
 import { shatter } from './loose.mjs';
+import { swingFrames, swingKind, swingRoom } from './swings.mjs';
 import { Plan } from './plan.mjs';
 import { postcard } from './postcard.mjs';
+import { hinged } from './props.mjs';
 import campo from './rooms/campo.mjs';
 import ressaca from './rooms/ressaca.mjs';
 import catedral from './rooms/catedral.mjs';
@@ -135,6 +137,68 @@ export function loose(room) {
     },
   };
 }
+/** Os objetos da fase que balançam, e os tipos deles ([nome, argumentos]), sem repetir */
+const swinging = (room) => [...SCENES[room].back, ...SCENES[room].front].filter(isSwing);
+const kindOf = ([name, args]) => JSON.stringify([name, args]);
+export const swingKinds = (room) => [...new Set(swinging(room).map(kindOf))].map((kind) => JSON.parse(kind));
+/** Parte dos quadros de um tipo (swings.mjs) */
+export const swing = (room, name, args, part, angles) => swingFrames(SCENES[room].look, name, args, part, angles);
+
+/**
+ * Junta os objetos que balançam: a folha com os quadros de cada tipo (`pieces` = as partes de `swing`, na ordem de
+ * `swingKinds`) e as correntes, e os dados deles (formato em src/art/scenes.ts). `boxes` = a caixa de cada um no mundo, parado
+ */
+export function swings(room, pieces) {
+  const scene = SCENES[room];
+  const plan = planOf(room);
+  const names = swingKinds(room).map(kindOf);
+  const kinds = swingKinds(room).map(([name], k) => swingKind(name, pieces[k]));
+  const flames = propFlames(scene, plan);
+  const frames = [];
+  /** Põe quadros na folha: devolve em que posições ficaram */
+  const add = (list) => list.map((f) => frames.push(f) - 1);
+  const parts = kinds.map(({ frames: own, shades, clapper }) => ({ frames: add(own), shades: add(shades), clapper: clapper && add(clapper.frames) }));
+  const things = swinging(room).map((item) => {
+    const [name, args, x, y, flip] = item;
+    const kind = names.indexOf(kindOf(item));
+    const { axis, ox, oy } = hinged(name, args);
+    const at = { x: Math.round(x + (axis[0] - ox) * (flip ? -1 : 1)), y: Math.round(y + axis[1] - oy) };
+    const cord = scene.cords.get(item);
+    const long = cord ? at.y - cord.top : 0;
+    return { item, kind, at, long, most: swingRoom(plan, kinds[kind], at, long, flip), cord: cord && add([cordFrame(scene, cord)])[0] };
+  });
+  const sheet = pack(frames, LOOSE_W);
+  const box = (k) => sheet.places[k];
+  return {
+    ...small({ w: sheet.w, h: sheet.h, color: sheet.px, normal: sheet.nor }),
+    boxes: things.map(({ kind, at, item: [, , , , flip] }) => {
+      const [, , w, h, ox, oy] = box(parts[kind].frames[kinds[kind].tilts.indexOf(0)]);
+      return [flip ? at.x + ox - w + 1 : at.x - ox, at.y - oy, w, h];
+    }),
+    swings: {
+      kinds: kinds.map(({ voice, tilts, clapper }, k) => {
+        const [, args] = swingKinds(room)[k];
+        const { frames: own, shades } = parts[k];
+        const beat = clapper && { clapper: { tilts: clapper.tilts, frames: parts[k].clapper.map(box) } };
+        return { voice, ...(voice === 'bell' ? { size: args[0] } : {}), tilts, frames: own.map(box), shades: shades.map(box), ...beat };
+      }),
+      things: things.map(({ item, kind, at, long, most, cord }) => {
+        const lights = scene.lamps.get(item);
+        const lit = flames.flatMap((f, k) => (f.item === item ? [scene.torches.length + k] : []));
+        return {
+          kind, ...at, most, ...(item[4] ? { flip: 1 } : {}), ...(cord === undefined ? {} : { cord: [...box(cord).slice(0, 4), long] }),
+          ...(lights ? { lights } : {}), ...(lit.length ? { flames: lit } : {}),
+        };
+      }),
+    },
+  };
+}
+/** A corrente como quadro da folha, do teto para baixo, com o apoio no meio do topo (o recorte só tira dos lados) */
+function cordFrame(scene, cord) {
+  const { w, h, color, normal } = paintCord(scene, cord);
+  return { w, h, ox: w / 2, oy: 0, px: color, nor: normal };
+}
+
 /** Rocha que tapa o segredo `i`, com `at` = "x,y" dele */
 export function veil(room, i) {
   const plan = planOf(room);
@@ -180,6 +244,7 @@ export function facts(room) {
     shafts: scene.shafts,
     falls: scene.falls ?? [],
     front: scene.silhouettes,
+    ...(scene.chimes?.length ? { chimes: scene.chimes } : {}),
     ...(scene.deep ? { deep: true } : {}),
     ...(scene.beacon ? { beacon: scene.beacon } : {}),
     ...(scene.flow ? { flow: scene.flow } : {}),

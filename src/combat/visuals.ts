@@ -8,6 +8,7 @@ import { heatColor, type Fx } from '../systems/Fx';
 import { Gore } from '../systems/Gore';
 import { lightingOf, SHOT_DEPTH } from '../systems/Lighting';
 import { getSetting } from '../systems/Settings';
+import { swingsOf } from '../systems/Swings';
 import type { Matter } from './types';
 
 const { FloatBetween: between, Between: int } = Phaser.Math;
@@ -34,7 +35,9 @@ export type Visual =
   /** Armadura ou sino que estoura: n estilhaços */
   | { k: 'shards'; x: number; y: number; n: number; of: 'aco' | 'bronze' }
   /** Tiro de monstro desfeito na borda do lugar seguro */
-  | { k: 'ward'; x: number; y: number };
+  | { k: 'ward'; x: number; y: number }
+  /** Golpe num objeto grande do cenário (o de número `i` no systems/Swings.ts), vindo da esquerda (1) ou da direita (−1) */
+  | { k: 'sway'; i: number; d: -1 | 1 };
 
 /** Feixes ao mesmo tempo (cada um com o seu som) são o mesmo se a boca do cano andou menos que isto (px) */
 const SAME_BEAM = 120;
@@ -117,6 +120,9 @@ export class VisualRenderer {
       case 'ward':
         this.fx.ward(v.x, v.y);
         play('ward', v);
+        break;
+      case 'sway':
+        swingsOf(this.scene)?.start(v.i, v.d);
         break;
       // Com o sangue desligado (preferência de cada jogador), viram faísca e estilhaços
       case 'blood':

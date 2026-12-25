@@ -10,6 +10,7 @@ import { Leaves } from './Leaves';
 import { Lighting, type Lights } from './Lighting';
 import { PixelLight } from './PixelLight';
 import { buildRoom, type Room } from './Rooms';
+import { Swings } from './Swings';
 import { loadingBar } from './View';
 import { Weather } from './Weather';
 
@@ -33,6 +34,7 @@ export class Place {
   readonly backdrop: Backdrop | null;
   readonly pixelLight: PixelLight | null;
   readonly lighting: Lights;
+  private swings: Swings | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -54,11 +56,16 @@ export class Place {
     this.lighting = this.pixelLight ?? new Lighting(scene, darkness);
   }
 
-  /** Os objetos que quebram, nos lugares que têm; os golpes do `combat` passam a pegá-los */
-  clutter(fx: Fx, combat: Combat, opts?: ClutterOptions) {
+  /** Sinos, lustres e outros grandes, nos lugares com cenário: também na tela de quem só assiste à partida do host */
+  swing(fx: Fx) {
     const { backdrop, pixelLight } = this;
-    const objects = backdrop?.data.objects;
-    return (combat.clutter = objects ? new Clutter(this.scene, this.key, objects, backdrop!, pixelLight!, combat, fx, opts) : null);
+    return (this.swings = backdrop && new Swings(this.scene, this.key, backdrop.data, backdrop, pixelLight!, fx));
+  }
+
+  /** Os objetos do cenário diante dos golpes do `combat`: os que quebram e os que balançam (`swing` vem antes) */
+  clutter(fx: Fx, combat: Combat, opts?: ClutterOptions) {
+    const { backdrop, pixelLight, swings } = this;
+    return (combat.clutter = swings && new Clutter(this.scene, this.key, backdrop!.data.objects, swings, backdrop!, pixelLight!, combat, fx, opts));
   }
 
   /** O que o vento traz, nos lugares ao ar livre: chuva e raios, ou folhas */

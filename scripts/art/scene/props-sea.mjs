@@ -236,7 +236,7 @@ function buoy(lean = 9, seed = 1) {
     [-1, -3, 12, 1.2],
   ]);
   m.pop();
-  return { w: 54, h: y1 + 2, ox: cx, oy: y1 - 2, m };
+  return { w: 54, h: y1 + 2, ox: cx, oy: y1 - 2, axis: [cx, y1 - 10], m };
 }
 /** Roda do leme no pedestal */
 function helm(seed = 1) {

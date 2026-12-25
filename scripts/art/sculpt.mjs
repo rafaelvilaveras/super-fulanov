@@ -427,10 +427,23 @@ function field(near, x, y, z, exact = true) {
 export const KEY = V.norm([0.35, -0.8, 0.62]);
 
 /**
+ * O modelo inclinado `deg` graus em volta do ponto `from` dele, que cai no ponto `to` do quadro (positivo = o que está
+ * embaixo vai para a direita). `turn` e `undo` giram um rumo; `there` e `back`, um ponto: do modelo ao quadro e de volta.
+ */
+export function tilt(deg, from, to) {
+  const [s, c] = [Math.sin(rad(deg)), Math.cos(rad(deg))];
+  const turn = ([x, y, z]) => [x * c + y * s, y * c - x * s, z];
+  const undo = ([x, y, z]) => [x * c - y * s, y * c + x * s, z];
+  const [a, b] = [[...from, 0], [...to, 0]];
+  return { turn, undo, there: (p) => V.add(turn(V.sub(p, a)), b), back: (p) => V.add(undo(V.sub(p, b)), a) };
+}
+
+/**
  * Renderiza em w×h (px do jogo) com ss×ss amostras por pixel. Devolve por pixel:
  * mat (nome), n ([x,y,z]), z, ao (0-1), sh (0-1: luz direta), tone (ajuste), ou null.
+ * `pose` (tilt) = o modelo inclinado: a luz fica no lugar, e o ruído e a pintura acompanham a forma.
  */
-export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 16 } = {}) {
+export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 16, pose = null } = {}) {
   prepare(m);
   const gs = m.groups;
   const all = blocks(gs, groupBox);
@@ -449,21 +462,31 @@ export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 1
     y0 = Math.min(y0, g.lo[1] - g.pad);
     y1 = Math.max(y1, g.hi[1] + g.pad);
   }
+  if (pose) {
+    const corners = [x0, x1].flatMap((x) => [y0, y1].map((y) => pose.there([x, y, 0])));
+    [x0, x1] = [Math.min(...corners.map((p) => p[0])), Math.max(...corners.map((p) => p[0]))];
+    [y0, y1] = [Math.min(...corners.map((p) => p[1])), Math.max(...corners.map((p) => p[1]))];
+  }
+  /** A luz vista do modelo */
+  const lit = pose ? pose.undo(key) : key;
   zMax += 2;
   zMin -= 2;
   const E = 0.12;
   for (let py = Math.max(0, Math.floor(y0)); py < Math.min(h, Math.ceil(y1) + 1); py++)
     for (let px = Math.max(0, Math.floor(x0)); px < Math.min(w, Math.ceil(x1) + 1); px++) {
+      const [mx, my] = pose ? pose.back([px + 0.5, py + 0.5, 0]) : [px + 0.5, py + 0.5];
+      const half = pose ? Math.SQRT1_2 : 0.5;
       const close = gs.filter(
-        (g) => px + 1 > g.lo[0] - g.pad - 4 && px < g.hi[0] + g.pad + 4 && py + 1 > g.lo[1] - g.pad - 4 && py < g.hi[1] + g.pad + 4,
+        (g) => mx + half > g.lo[0] - g.pad - 4 && mx - half < g.hi[0] + g.pad + 4 && my + half > g.lo[1] - g.pad - 4 && my - half < g.hi[1] + g.pad + 4,
       );
       if (!close.length) continue;
       const near = blocks(close, groupBox);
       const hits = [];
       for (let sy = 0; sy < ss; sy++)
         for (let sx = 0; sx < ss; sx++) {
-          const x = px + (sx + 0.5) / ss,
+          let x = px + (sx + 0.5) / ss,
             y = py + (sy + 0.5) / ss;
+          if (pose) [x, y] = pose.back([x, y, 0]);
           let z = zMax,
             d = 0,
             ok = false;
@@ -493,11 +516,11 @@ export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 1
           const ao = Math.max(0, 1 - occ * 0.75);
           // sombra projetada na direção da luz
           let sh = 1;
-          const nl2 = nx * key[0] + ny * key[1] + nz * key[2];
+          const nl2 = nx * lit[0] + ny * lit[1] + nz * lit[2];
           if (nl2 <= 0) sh = 0;
           else
             for (let t = 0.8, i = 0; i < 18 && t < shadowLen; i++) {
-              const q = field(all, x + nx * 0.35 + key[0] * t, y + ny * 0.35 + key[1] * t, z + nz * 0.35 + key[2] * t, false);
+              const q = field(all, x + nx * 0.35 + lit[0] * t, y + ny * 0.35 + lit[1] * t, z + nz * 0.35 + lit[2] * t, false);
               if (q < 0.05) {
                 sh = 0;
                 break;
@@ -507,7 +530,7 @@ export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 1
             }
           const p = [x, y, z],
             n = [nx, ny, nz];
-          hits.push({ mat: (g.paint && g.paint(p, n)) || g.mat, g, n, z, ao, sh });
+          hits.push({ mat: (g.paint && g.paint(p, n)) || g.mat, g, n: pose ? pose.turn(n) : n, z, ao, sh });
         }
       if (hits.length * 2 < ss * ss) continue;
       // material da maioria; média só das amostras dele
@@ -526,7 +549,7 @@ export function render(m, w, h, { ss = 3, key = KEY, aoDist = 3.2, shadowLen = 1
         cover: hits.length / (ss * ss),
       };
     }
-  return { w, h, px: out, spots: m.spots, key };
+  return { w, h, px: out, spots: pose ? m.spots.map((s) => ({ ...s, p: pose.there(s.p) })) : m.spots, key };
 }
 
 /** Aumenta o modelo inteiro (k vezes) em volta da origem */

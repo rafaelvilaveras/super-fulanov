@@ -5,7 +5,8 @@
 // O cenário segue a planta de public/assets/maps/<fase>.json: depois de mexer num mapa, rode antes `pnpm gen:assets`.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { pack } from './art/atlas.mjs';
-import { SCENES, walled } from './art/scene/bake.mjs';
+import { SCENES, swingKinds, swings, walled } from './art/scene/bake.mjs';
+import { swingParts } from './art/scene/swings.mjs';
 import { fittings } from './art/scene/fittings.mjs';
 import { candleSheet, flameSheet } from './art/scene/flames.mjs';
 import { acidSheet, FALLS, fallSheet, lavaSheet, splashSheet } from './art/scene/liquids.mjs';
@@ -47,6 +48,7 @@ const jobs = rooms.map((room) => ({
   mists: (SCENES[room].mists ?? []).map((_, i) => want('mist', room, i)),
   card: SCENES[room].card ? want('card', room) : null,
   loose: SCENES[room].loose ? want('loose', room) : null,
+  swings: swingKinds(room).map(([name, args]) => swingParts(name).map((part) => want('swing', room, name, args, ...part))),
   facts: want('facts', room),
   front: [...new Set(SCENES[room].silhouettes.map(([name]) => name))].map((name) => [name, want('front', room, name)]),
 }));
@@ -120,18 +122,24 @@ for (const job of jobs) {
   );
   if (sheet) saveLit(`${dir}front`, sheet);
 
+  const chunks = job.chunks.map((t) => done[t]);
+  /** Marca os que têm parede atrás */
+  const shaded = (things, boxes) => things.forEach((it, i) => walled(chunks, boxes[i]) >= SHADED && (it.wall = 1));
   const loose = job.loose === null ? null : done[job.loose];
   if (loose) {
     pair('objects', 'objects-n', loose);
-    const chunks = job.chunks.map((t) => done[t]);
-    loose.objects.things.forEach((it, i) => {
-      if (walled(chunks, loose.boxes[i]) >= SHADED) it.wall = 1;
-    });
+    shaded(loose.objects.things, loose.boxes);
+  }
+  const swing = job.swings.length ? swings(job.room, job.swings.map((parts) => parts.map((t) => done[t]))) : null;
+  if (swing) {
+    pair('swings', 'swings-n', swing);
+    shaded(swing.swings.things, swing.boxes);
   }
 
   saveJson(`${dir}scene.json`, {
     ...done[job.facts],
     ...(loose ? { objects: loose.objects } : {}),
+    ...(swing ? { swings: swing.swings } : {}),
     chunks: job.chunks.map((t) => [done[t].x, done[t].y]),
     veils: job.veils.map((t) => ({ at: done[t].at, x: done[t].x, y: done[t].y, cells: done[t].cells })),
     patches: job.patches.map((t) => ({ x: done[t].x, y: done[t].y, cells: done[t].cells, glow: !!done[t].glow })),

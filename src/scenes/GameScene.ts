@@ -146,6 +146,7 @@ export class GameScene extends Phaser.Scene {
     this.fx = new Fx(this, ground);
     this.combat = new Combat(this, ground, this.fx);
     this.combat.freeze = (ms) => this.hitstop(ms);
+    place.swing(this.fx);
     this.clutter = place.clutter(this.fx, this.combat, { onBreak: (x, y) => this.loot(x, y) });
     // O começo da fase também é ponto de salvar: o jogo grava ali ao chegar
     const start = room.spawns.get('start');

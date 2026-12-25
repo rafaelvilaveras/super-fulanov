@@ -211,6 +211,7 @@ pane(129, 26, 28.4, 33.4, RED);
 pane(131.9, 30, 28, 34, HOLY);
 pane(134.8, 26, 28.4, 33.4, RED);
 s.paint([117 * T, 15 * T, 127 * T, 30 * T], (R) => organ(R, 122 * T, 30 * T, 112, 16.6 * T, 3));
+s.chime('organ', [122 * T - 112, 17 * T, 122 * T + 112, 30 * T]);
 s.paint([118 * T - 6, 28 * T, 126 * T + 6, 34 * T], (R) => balcony(R, 118 * T, 126 * T, 30 * T, { rail: 0, seed: 9 }));
 s.put('retable', [1], 131.9, 37, { front: false }).light(131.9 * T, 38 * T - 66, 190, 'candle', 1);
 s.put('candelabra', [7, 31], 128.7, 37, { front: false })

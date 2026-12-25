@@ -1,7 +1,7 @@
 // Objetos do cenário esculpidos em 3D (art/sculpt.mjs). Cada função devolve { w, h, ox, oy, m, fire }: o modelo, o quadro,
 // o ponto de apoio (chão ou onde pendura) e onde ficam as chamas das velas.
 import { develop } from '../develop.mjs';
-import { model, noise3, render, rotM } from '../sculpt.mjs';
+import { model, noise3, render, rotM, tilt } from '../sculpt.mjs';
 import { hash as H } from './noise.mjs';
 import { ABYSS_PROPS } from './props-abyss.mjs';
 import { CAVE_PROPS } from './props-cave.mjs';
@@ -210,7 +210,7 @@ function chandelier() {
     fire.push([Math.round(x), Math.round(y - 10)]);
     wick(m, x, y - 8, z);
   }
-  return { w: 96, h: 64, ox: cx, oy: 2, m, fire };
+  return { w: 96, h: 64, ox: cx, oy: 2, axis: [cx, 3], m, fire };
 }
 
 /** Braseiro de ferro com brasas */
@@ -352,7 +352,7 @@ function cage() {
     m.part('ferro', iron, (g) => g.cone([x, y1 - 6, z], [x, y0 + 22, z], 0.75).cone([x, y0 + 22, z], [cx, y0 + 6, 0], 0.75));
   }
   m.part('ferro', {}, (g) => g.ring([cx, y0 + 3, 0], [0, 0, 1], 2.6, 0.9));
-  return { w: 48, h: 82, ox: cx, oy: 2, m };
+  return { w: 48, h: 82, ox: cx, oy: 2, axis: [cx, y0 + 2], m };
 }
 
 /** Suporte de tocha: braço de ferro, cesto e haste (a chama é animada no jogo) */
@@ -428,10 +428,27 @@ function plinth() {
 
 const PROPS = { tomb, statue, candles, altar, chandelier, brazier, rubble, bones, urn, cage, torch, drum, pew, plinth, ...IRON_PROPS, ...CAVE_PROPS, ...GRAVE_PROPS, ...FIELD_PROPS, ...CHURCH_PROPS, ...FLESH_PROPS, ...SEA_PROPS, ...SHORE_PROPS, ...MARKET_PROPS, ...LIGHT_PROPS, ...CISTERN_PROPS, ...PALACE_PROPS, ...ABYSS_PROPS };
 const BIG = 40000;
+/** Os muito grandes têm detalhe de sobra com uma amostra por pixel */
+const eyes = ({ w, h }) => ({ ss: w * h > BIG ? 1 : 2, aoDist: 5, shadowLen: 26 });
+const TONES = { rim: null, outline: 'nenhum', amb: 0.44, key: 0.42, base: 0.1 };
+/** Objeto por revelar, com o eixo em que balança */
+export function hinged(name, args) {
+  const o = PROPS[name](...args);
+  return { ...o, axis: o.axis ?? [o.ox, o.oy] };
+}
 /** Objeto pronto, com as cores dos materiais: { w, h, ox, oy, fire, color, normal, glow } */
 export function prop(name, args, mats) {
   const { m, ...frame } = PROPS[name](...args);
-  const ss = frame.w * frame.h > BIG ? 1 : 2; // os muito grandes têm detalhe de sobra com uma amostra por pixel
-  const buffer = render(m, frame.w, frame.h, { ss, aoDist: 5, shadowLen: 26 });
-  return { ...frame, ...develop(buffer, mats, { rim: null, outline: 'nenhum', amb: 0.44, key: 0.42, base: 0.1 }) };
+  return { ...frame, ...develop(render(m, frame.w, frame.h, eyes(frame)), mats, TONES) };
+}
+/**
+ * O mesmo objeto inclinado `deg` graus (positivo = a parte de baixo vai para a direita) em volta do eixo dele (`axis`; sem
+ * isto, o ponto de apoio), que passa a ser o apoio
+ */
+export function leaning(name, args, mats, deg) {
+  const { m, axis, ...frame } = hinged(name, args);
+  const far = [0, frame.w].flatMap((x) => [0, frame.h].map((y) => Math.hypot(x - axis[0], y - axis[1])));
+  const r = Math.ceil(Math.max(...far)) + 2;
+  const buffer = render(m, r * 2, r * 2, { ...eyes(frame), pose: tilt(deg, axis, [r, r]) });
+  return { w: r * 2, h: r * 2, ox: r, oy: r, ...develop(buffer, mats, TONES) };
 }

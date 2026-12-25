@@ -125,6 +125,7 @@ s.hall(32, 89, 4, 14, {
 });
 // O órgão dos músicos, atrás do estrado
 s.paint([61 * T, 4 * T, 71 * T, 12 * T], (R) => organ(R, px(66), 12 * T, 116, px(6.4), 9));
+s.chime('organ', [px(66) - 116, px(6.8), px(66) + 116, px(12)]);
 s.put('harp', [2], 63.9, 11, { front: false })
   .put('candelabra', [5, 11], 61.7, 12, { front: false })
   .put('candelabra', [5, 12], 70.4, 12, { front: false });

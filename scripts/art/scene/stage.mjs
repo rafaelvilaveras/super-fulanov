@@ -8,6 +8,7 @@ import { wallVisible } from './layers.mjs';
 import { hash } from './noise.mjs';
 import { Plan, TILE as T } from './plan.mjs';
 import { masonry } from './relief.mjs';
+import { SWINGS } from './swings.mjs';
 import { zonesOf } from './zones.mjs';
 
 /** Vista da campanha: tamanho, e quanto o piso fica abaixo do topo dela */
@@ -31,12 +32,14 @@ export class Stage {
     Object.assign(this, { room, look, kit, chunks, tombs, loose });
     /** Quem dá cada luz: objeto => índices em `lights` (fedBy) */
     this.lamps = new Map();
+    /** A corrente de cada objeto que balança (swings.mjs): objeto => { x, top (do teto), foot (o gancho), draw } */
+    this.cords = new Map();
     this.plan = new Plan(room, { tombs });
     this.painters = [];
     this.hangers = [];
     this.halls = [];
     this.solids = [];
-    for (const list of ['back', 'front', 'torches', 'lights', 'shafts', 'silhouettes', 'falls', 'living', 'mists']) this[list] = [];
+    for (const list of ['back', 'front', 'torches', 'lights', 'shafts', 'silhouettes', 'falls', 'living', 'mists', 'chimes']) this[list] = [];
     const { w, h } = this.plan;
     if (w % chunks[0] || h % chunks[1]) throw new Error(`${room}: ${w}×${h} px não se divide em ${chunks.join(' × ')} pedaços iguais`);
     const layer = (draw, speed) => () => draw(Math.ceil((w - view.w) * speed + view.w), Math.ceil((h - view.h) * speed + view.h));
@@ -103,8 +106,10 @@ export class Stage {
     if (!this.masonries.has(wallStones)) this.masonries.set(wallStones, masonry(seed, wallStones));
     return this.masonries.get(wallStones);
   }
-  hung = (R) => {
+  /** `whole` = também as correntes que balançam */
+  hung = (R, whole) => {
     for (const { box, draw } of this.hangers) if (R.touches(...box)) draw(R);
+    if (whole) for (const { x, top, foot, draw } of this.cords.values()) if (R.touches(x - 12, top, x + 12, foot)) draw(R);
   };
 
   /** Faixa de nuvem que anda (systems/CloudSea.ts): `place` = SceneData.mists (vento positivo = para a direita); `draw(largura)` => o desenho, que se repete */
@@ -263,12 +268,26 @@ export class Stage {
   /** Pendurado do teto por corrente (a de `kit`) até a linha `row`: gaiola, lanterna, lustre */
   dangle(name, args, tx, row, { flip = false, kit = this.kit } = {}) {
     const [x, y] = [Math.round(tx * T), Math.round(row * T)];
-    const top = this.plan.ceilingAbove(x, y);
-    this.hang([x - 12, top, x + 12, y + 4], (R) => kit.chain(R, x, top, y + 4));
-    this.back.push([name, args, x, y, flip]);
+    return this.dangling([name, args, x, y, flip], this.plan.ceilingAbove(x, y), (R, top, foot) => kit.chain(R, x, top, foot));
+  }
+  /** Objeto pendurado (`item`) por uma corrente que vem da linha `top`; `chain(R, topo, pé)` a desenha */
+  dangling(item, top, chain) {
+    const [name, , x, y] = item;
+    const foot = y + 4;
+    const draw = (R) => chain(R, top, foot);
+    this.back.push(item);
+    if (name in SWINGS) this.cords.set(item, { x, top, foot, draw });
+    else this.hang([x - 12, top, x + 12, foot], draw);
+    const lit = this.lights.length;
     if (name === 'lantern') this.light(x, y + 22, 130, 'candle', 1);
     if (name === 'censer') this.light(x, y + 38, 90, 'ember', 0.8);
     if (name === 'chandelier') this.light(x, y + 46, 210, 'candle', 1);
+    if (name === 'hungBell') this.light(x, y + 52, 230, 'candle', 1.1);
+    return this.lights.length > lit ? this.fedBy(item) : this;
+  }
+  /** Peça pintada na parede que responde a um golpe com a voz dela (órgão, relógio): `box` em px */
+  chime(voice, [x0, y0, x1, y1]) {
+    this.chimes.push([voice, Math.round(x0), Math.round(y0), Math.round(x1 - x0), Math.round(y1 - y0)]);
     return this;
   }
   /** Corrente solta, do teto até a linha `row` */

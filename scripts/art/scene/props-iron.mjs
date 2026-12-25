@@ -113,7 +113,7 @@ export function lantern() {
   }
   m.part('cera', {}, (g) => g.cyl([cx, 28, 0], [cx, 23, 0], 2, 0.4));
   wick(m, cx, 23, 6);
-  return { w: 22, h: 32, ox: cx, oy: 2, m, fire: [[cx, 22]] };
+  return { w: 22, h: 32, ox: cx, oy: 2, axis: [cx, 4], m, fire: [[cx, 22]] };
 }
 /** Cavalete de tortura: mesa de rolos com correntes */
 export function torment(seed = 1) {

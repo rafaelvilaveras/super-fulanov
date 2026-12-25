@@ -190,13 +190,14 @@ export class ArenaScene extends Phaser.Scene {
     this.pickups = room.items.filter((i) => ITEMS[i.id]).map((i) => new Pickup(this, i.x, i.y, i.id, { shiny: true }));
     this.minimap = new Minimap(this, this.mapKey);
 
+    const swings = place.swing(this.fx);
     if (this.mode === 'client') this.setupClient();
-    else this.setupSim();
+    else this.setupSim(place);
 
     lighting.followPlayer(this.me);
     place.sky(this.fx);
     place.air(() => this.me.body.center);
-    prepare([...arenaGuns(), ...sceneSounds(1, [], airOf(this.mapKey)), 'frag']);
+    prepare([...arenaGuns(), ...(swings?.sounds ?? []), ...sceneSounds(1, [], airOf(this.mapKey)), 'frag']);
     bindHud(this, this.me);
     wireJuice(this, this.combat, this.fx, this.me);
     this.registry.set(HUD_MATCH, null);
@@ -236,9 +237,10 @@ export class ArenaScene extends Phaser.Scene {
   // Simulação (solo e host)
   // =====================================================================
 
-  private setupSim() {
+  private setupSim(place: Place) {
     const combat = new Combat(this, this.ground, this.fx);
     this.combat = combat;
+    place.clutter(this.fx, combat, { everywhere: true });
     combat.on('visual', () => (this.strife = STRIFE_MS));
 
     if (this.mode === 'solo') {
@@ -365,6 +367,7 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
     this.combat!.update();
+    this.combat!.clutter?.update(delta);
     if (!this.host) return;
 
     const secondsBefore = Math.ceil(this.timeLeft / 1000);

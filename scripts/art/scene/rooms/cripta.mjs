@@ -181,8 +181,9 @@ function wall(R, fields) {
 }
 
 /** Pendurados: correntes, raízes que furam o teto e teias nos cantos */
-function hung(R) {
-  for (const [x, y0, y1] of [[1245, 160, 248], [2470, 192, 262], [1890, 832, 874], [1414, 864, 896], [962, 928, 942], [4132, 320, 372], [2450, 200, 420], [2512, 200, 330]]) chain(R, x, y0, y1);
+function hung(R, whole) {
+  for (const [x, y0, y1] of [[2450, 200, 420], [2512, 200, 330]]) chain(R, x, y0, y1);
+  if (whole) for (const { draw } of cords.values()) draw(R);
   // [x, y, comprimento, grossura, variação]
   const roots = [
     [296, 384, 90, 4, 3], [318, 384, 60, 3, 5], [440, 384, 110, 4, 7], [424, 384, 50, 2.4, 9], [470, 384, 40, 2, 10], [240, 384, 44, 2.4, 12],
@@ -223,17 +224,24 @@ const candleSpots = [
 ];
 /** Velas nos nichos da capela */
 const nicheCandles = [[1624, 509, 5, 1624], [1862, 509, 5, 1862]];
-const chandeliers = [[1245, 246], [1890, 872], [1414, 894], [4132, 370]];
+/** Lustres e gaiolas: [x, y de onde pendem, linha do teto, espelhado] */
+const chandeliers = [[1245, 246, 160], [1890, 872, 832], [1414, 894, 864], [4132, 370, 320]].map(([x, y, top]) => [['chandelier', [], x, y], top]);
+const cages = [[2470, 262, 192], [962, 940, 928, true]].map(([x, y, top, flip]) => [['cage', [], x, y, flip], top]);
+/** A corrente de cada um (Stage.cords) */
+const cords = new Map([...chandeliers, ...cages].map(([item, top]) => {
+  const [, , x, y] = item;
+  return [item, { x, top, foot: y + 2, draw: (R) => chain(R, x, top, y + 2) }];
+}));
 
 // [nome, argumentos, x, y do apoio, espelhado]
 const back = [
   ...torches.map(([x, y]) => ['torch', [], x, y + 18]),
   ...altars.map(([x, y]) => ['altar', [], x, y]),
   ...nicheCandles.map(([x, y, n, seed]) => ['candles', [n, seed], x, y]),
-  ...chandeliers.map(([x, y]) => ['chandelier', [], x, y]),
+  ...chandeliers.map(([item]) => item),
   ['statue', [1], 1452, 384], ['statue', [2], 2772, 608], ['statue', [3], 3004, 608, true],
   ['statue', [4], 2641, 1120, true], ['statue', [5], 1278, 1120], ['statue', [6], 272, 1120], ['statue', [7], 4500, 800],
-  ['cage', [], 2470, 262], ['cage', [], 962, 940, true],
+  ...cages.map(([item]) => item),
   ['pew', [1], 1856, 1120], ['pew', [2], 1922, 1120],
   ['bones', [7, 21], 944, 1120], ['bones', [6, 22], 3440, 608],
 ];
@@ -260,17 +268,18 @@ const lights = [
   ...torches.map(([x, y]) => [x, y - 10, 215, 'torch', 1]),
   ...altars.map(([x, y]) => [x, y - 52, 175, 'candle', 1.1]),
   ...nicheCandles.map(([x, y]) => [x, y - 19, 90, 'candle', 0.7]),
-  ...chandeliers.map(([x, y]) => [x, y + 46, 210, 'candle', 1]),
+  ...chandeliers.map(([[, , x, y]]) => [x, y + 46, 210, 'candle', 1]),
   ...candleSpots.map(([x, y]) => [x, y - 16, 80, 'candle', 0.7]),
   [1744, 446, 109, 'glass', 0.6],
   [3312, 470, 109, 'glass', 0.6],
   [4696, 736, 130, 'ember', 0.9], // o fogo das Masmorras, lá embaixo
 ];
 
-/** Velas que se quebram levam a luz delas: objeto → posições em `lights` */
+/** Velas que se quebram levam a luz delas, e lustre que balança anda com a dele: objeto → posições em `lights` */
 const lit = torches.length + altars.length;
 const lamps = new Map([
   ...nicheCandles.map((_, i) => [back[lit + i], [lit + i]]),
+  ...chandeliers.map(([item], i) => [item, [lit + nicheCandles.length + i]]),
   ...candleSpots.map(([x, y], i) => [front.find(([name, , fx, fy]) => name === 'candles' && fx === x && fy === y), [lit + nicheCandles.length + chandeliers.length + i]]),
 ]);
 
@@ -306,5 +315,6 @@ export default {
   /** Os objetos frágeis quebram no jogo (loose.mjs) */
   loose: true,
   lamps,
+  cords,
   wall, hung, back, front, torches, lights, shafts, silhouettes,
 };

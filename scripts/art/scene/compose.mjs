@@ -11,8 +11,9 @@ import { FRAGILE } from './loose.mjs';
 import { seaGrowth } from './marine.mjs';
 import { glowMask, PATCHES, patchBox } from './patches.mjs';
 import { TILE } from './plan.mjs';
-import { prop } from './props.mjs';
+import { hinged, prop } from './props.mjs';
 import { Relief, reveal } from './relief.mjs';
+import { SWINGS } from './swings.mjs';
 import { dressed } from './zones.mjs';
 
 /** Luz do desenho em cada camada (a do jogo é somada depois) */
@@ -39,6 +40,10 @@ function carved(look, name, args) {
 
 /** O objeto sai da pintura e quebra no jogo (loose.mjs)? */
 const isLoose = (scene, [name]) => scene.loose && name in FRAGILE;
+/** Ele sai da pintura e balança (swings.mjs)? */
+export const isSwing = ([name]) => name in SWINGS;
+/** O que fica pintado de um que balança: nada ou, do sino, o cepo que o segura */
+const fixture = ([name, args, ...place]) => (SWINGS[name].stays ? [[name, [...args, SWINGS[name].stays], ...place]] : []);
 
 /** Máscara de sombra da janela: marca os objetos e borra; devolve (x, y) => 0 a 1 */
 class ShadowMask {
@@ -69,16 +74,19 @@ class ShadowMask {
   }
 }
 
-/** A parte da fase que cabe na janela `win` { x, y, w, h }, com cor e normais */
-export function paintWindow(scene, plan, win) {
+/** A parte da fase que cabe na janela `win` { x, y, w, h }, com cor e normais; `whole` = também o que balança no jogo */
+export function paintWindow(scene, plan, win, whole = false) {
   const { look } = scene;
   const canvas = new Canvas(win);
   const relief = () => new Relief(win);
   const fields = plan.fields();
 
   const near = ([, , x, y]) => x + PROP_REACH > win.x && x - PROP_REACH < win.x + win.w && y + PROP_REACH > win.y && y - PROP_REACH < win.y + win.h;
-  const painted = (item) => near(item) && !isLoose(scene, item);
-  const [back, front] = [scene.back.filter(painted), scene.front.filter(painted)];
+  const painted = (item) => {
+    if (!near(item) || isLoose(scene, item)) return [];
+    return whole || !isSwing(item) ? [item] : fixture(item);
+  };
+  const [back, front] = [scene.back.flatMap(painted), scene.front.flatMap(painted)];
   const [planks, frame] = [relief(), relief()];
   scaffold(planks, frame, plan, look);
   for (const { box, draw } of scene.solids ?? []) if (planks.touches(...box)) draw(planks);
@@ -110,7 +118,7 @@ export function paintWindow(scene, plan, win) {
     PLANE.wall,
     WALL_TONE,
   );
-  layer((R) => scene.hung(R), 'wall', PLANE.mid);
+  layer((R) => scene.hung(R, whole), 'wall', PLANE.mid);
   stamp(back, PLANE.mid);
   grow(frame, look, plan, 2);
   lay(frame, 'rock', PLANE.mid);
@@ -207,9 +215,20 @@ export function paintVeil({ look }, plan, secret) {
 export function propFlames(scene, plan) {
   return [...scene.back, ...scene.front].flatMap((item) => {
     const [name, args, x, y, flip] = item;
-    const { ox, oy, fire = [] } = carved(scene.look, name, args);
+    const { ox, oy, fire = [] } = hinged(name, args);
     return fire.map(([fx, fy]) => ({ item, at: [Math.round(x + (fx - ox) * (flip ? -1 : 1)), Math.round(y + fy - oy), 0, groupAt(plan, x, y, name)] }));
   });
+}
+
+/** Corrente de um objeto que balança (Stage.cords), pronta: { x, y (canto no mundo), color, normal } */
+export function paintCord({ look }, { x, top, foot, draw }) {
+  const win = { x: x - 12 - PATCH_PAD, y: top - PATCH_PAD, w: 24 + PATCH_PAD * 2, h: foot - top + PATCH_PAD * 2 };
+  const canvas = new Canvas(win);
+  const R = new Relief(win);
+  draw(R);
+  canvas.paint(reveal(R, dressed(R, look, 'wall')), PLANE.mid);
+  const box = { x: x - 12, y: top, w: 24, h: foot - top };
+  return { ...box, ...canvas.cut(box) };
 }
 
 /** Folga entre o pé de um objeto e o tampo do que o segura (px) */
@@ -220,7 +239,8 @@ const PERCH = 8;
  * deste outro da lista e cai com ele.
  */
 export function looseThings(scene, plan) {
-  const all = [...scene.back.map((item) => [item, PLANE.mid]), ...scene.front.map((item) => [item, PLANE.ground])].map(([item, plane]) => {
+  const still = (list, plane) => list.filter((item) => !isSwing(item)).map((item) => [item, plane]);
+  const all = [...still(scene.back, PLANE.mid), ...still(scene.front, PLANE.ground)].map(([item, plane]) => {
     const [name, args, x, y, flip] = item;
     const o = carved(scene.look, name, args);
     return { item, plane, o, left: flip ? Math.round(x + o.ox) - o.w + 1 : Math.round(x - o.ox), top: Math.round(y - o.oy), loose: isLoose(scene, item) };

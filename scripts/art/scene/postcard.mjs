@@ -19,7 +19,7 @@ export function postcard(scene, plan, { x, y, k, w = CARD.w * k, h = CARD.h * k 
   const L = scene.look.light;
   const [x0, y0] = [Math.max(0, x - PAD), Math.max(0, y - PAD)];
   const win = { x: x0, y: y0, w: Math.min(plan.w, x + w + PAD) - x0, h: Math.min(plan.h, y + h + PAD) - y0 };
-  const cut = paintWindow(scene, plan, win).cut({ x, y, w, h });
+  const cut = paintWindow(scene, plan, win, true).cut({ x, y, w, h });
   const sky = backdrop(scene, plan, { x, y, w, h });
   const lights = scene.lights.filter(([lx, ly, r]) => lx + r > x && lx - r < x + w && ly + r > y && ly - r < y + h);
   const { inside, outside } = plan.fields();

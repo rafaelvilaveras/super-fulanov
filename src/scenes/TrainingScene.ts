@@ -66,6 +66,7 @@ export class TrainingScene extends Phaser.Scene {
       world.pause();
       this.time.delayedCall(ms, () => world.resume());
     };
+    place.swing(fx);
     this.clutter = place.clutter(fx, this.combat, { regrow: REGROW_MS });
     this.controls = new Input(this);
     this.minimap = new Minimap(this, 'training');

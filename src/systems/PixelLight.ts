@@ -58,18 +58,20 @@ interface Spot {
 
 /** Luz parada do cenário ou de um objeto do mapa */
 interface Lamp extends Spot {
+  /** Fase do tremor: não muda quando ela anda com o objeto que a dá */
+  phase: number;
   /** Qual é em SceneData.lights */
   id?: number;
   part?: LivingPart;
   /** Fogo: apaga quando a água o cobre */
   fire: boolean;
   /** Na luz simples: o buraco na escuridão e o brilho somado */
-  hole: { out?: boolean };
+  hole: { x: number; y: number; out?: boolean };
   warm: Phaser.GameObjects.Image;
 }
 const FIRES: LightKind[] = ['torch', 'candle', 'ember'];
 
-/** Fogo treme: quanto da força a luz em `x` tem no instante `t` (s) */
+/** Fogo treme: quanto da força a luz de fase `x` tem no instante `t` (s) */
 const flicker = (t: number, x: number) => 0.88 + 0.12 * Math.sin(t * 9 + x) * Math.sin(t * 5.3 + x * 0.7) + 0.05 * Math.sin(t * 23 + x);
 /** A luz de uma parte viva do cenário (olho, coração) segue o que ela faz */
 const strength = (part: LivingPart | undefined, t: number, x: number) => (part ? part.glow : flicker(t, x));
@@ -149,6 +151,7 @@ export class PixelLight implements Lights {
     const part = this.backdrop.living.at(x, y);
     this.lamps.push({
       id,
+      phase: x,
       part,
       fire: FIRES.includes(kind),
       hole: this.simple.add(x, y, r * 0.7),
@@ -181,10 +184,16 @@ export class PixelLight implements Lights {
     for (const i of flames) this.backdrop.snuff(i, out);
   }
 
+  /** A luz `id` (SceneData.lights) anda com o objeto que a dá */
+  carry(id: number, x: number, y: number) {
+    const lamp = this.lamps.find((l) => l.id === id);
+    if (lamp) for (const part of [lamp, lamp.hole, lamp.warm]) Object.assign(part, { x, y });
+  }
+
   // ---------- luzes (mesma interface da Lighting) ----------
   add(x: number, y: number, r: number, color = this.backdrop.data.look.tints.torch) {
     const [hole, warm] = [this.simple.add(x, y, r), this.warmth(x, y, r * 1.4, color)];
-    this.lamps.push({ x, y, r: r * 1.4, color, shadow: true, z: FIRE_Z, halo: HALO.torch, rank: r, fire: true, hole, warm });
+    this.lamps.push({ x, y, phase: x, r: r * 1.4, color, shadow: true, z: FIRE_Z, halo: HALO.torch, rank: r, fire: true, hole, warm });
   }
 
   follow(target: { x: number; y: number }, r: number | (() => number), dy = 0, color?: number | (() => number)) {
@@ -257,9 +266,9 @@ export class PixelLight implements Lights {
     if (full && !this.normals) this.build(w + 2, h + 2);
     this.backdrop.place(x, y, w, h, this.pools);
     this.simple.setVisible(!full);
-    for (const { id, x: lx, y: ly, fire, hole, warm, part } of this.lamps) {
+    for (const { id, x: lx, y: ly, phase, fire, hole, warm, part } of this.lamps) {
       hole.out = (id !== undefined && this.spent.has(id)) || (fire && submerged(this.pools, lx, ly));
-      warm.setVisible(!full && !hole.out).setAlpha(WARM_ALPHA * strength(part, scene.time.now / 1000, lx));
+      warm.setVisible(!full && !hole.out).setAlpha(WARM_ALPHA * strength(part, scene.time.now / 1000, phase));
     }
     for (const s of this.screens) s.setVisible(full).setPosition(x, y);
     if (!full) return;
@@ -340,7 +349,7 @@ export class PixelLight implements Lights {
     for (const s of this.lamps) {
       if (s.hole.out) continue;
       // Fogo treme; vitral não
-      const k = s.shadow ? strength(s.part, t, s.x) : 1;
+      const k = s.shadow ? strength(s.part, t, s.phase) : 1;
       put({ ...s, color: s.color.map((c) => c * k) as Rgb });
     }
     if (this.player) {

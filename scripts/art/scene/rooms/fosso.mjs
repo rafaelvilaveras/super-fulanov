@@ -33,7 +33,7 @@ s.hall(1, 22, 10, 20, {
   torches: [1],
 });
 door(shutDoor, 3.6, 20, 30, 50);
-s.put('drum', [3], 9.4, 19).put('rubble', [8, 50, 5], 11.6, 19).put('camp', [1], 14.6, 19).put('lantern', [], 16.2, 17.8, { front: false });
+s.put('drum', [3], 9.4, 19).put('rubble', [8, 50, 5], 11.6, 19).put('camp', [1], 14.6, 19);
 
 // ---------- abismo ----------
 s.hall(22, 58, 5, 42, {

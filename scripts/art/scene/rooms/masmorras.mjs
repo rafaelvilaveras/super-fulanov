@@ -86,7 +86,7 @@ s.hall(51, 63, 28, 38, { piers: [51.7, 57, 62.3], bays: ['cells', 'doors'], torc
 s.hall(63, 80, 26, 38, { piers: [63.6, 71.4, 79.3], r: 16, bays: ['window', 'window'], torches: [2] });
 s.dangle('cage', [], 54.6, 30.4)
   .dangle('cage', [], 66, 28)
-  .dangle('cage', [], 71.3, 27.4, { flip: true })
+  .dangle('cage', [], 71.3, 26.4, { flip: true })
   .dangle('cage', [], 77.4, 29.4)
   .chain(60, 31)
   .chain(74, 28.6);

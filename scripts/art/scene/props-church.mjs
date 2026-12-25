@@ -86,26 +86,36 @@ function saint(kind = 'sword', seed = 1) {
   return { w: 100, h: y1 + 2, ox: cx, oy: y1 + 1, m };
 }
 
-/** Sino de bronze pendurado num cepo de madeira; `size` = 1 (médio) a 2 (o grande) */
-function bell(size = 1, seed = 1) {
+/**
+ * Sino de bronze pendurado num cepo de madeira; `size` = 1 (médio) a 2 (o grande). `part` separa o que se mexe (swings.mjs):
+ * 'yoke' = o cepo, 'body' = o sino, 'clapper' = a bola do badalo; sem ela, tudo junto
+ */
+function bell(size = 1, seed = 1, part = null) {
   const m = model();
+  const has = (name) => !part || part === name;
   const k = (v) => v * size;
   const w = Math.round(k(76));
   const [cx, top] = [w / 2, 6];
   const rust = (p) => (noise3(p[0] * 0.14 + seed, p[1] * 0.05, p[2] * 0.14) > 0.62 ? 'azinhavre' : null);
-  m.part('madeira2', { bump: [0.4, 0.3], paint: grain(seed) }, (g) => g.box([cx, top + k(4), 0], [k(24), k(4.4), k(5)], 0.8));
-  m.part('ferro', {}, (g) => {
-    for (const s of [-1, 1]) g.box([cx + s * k(12), top + k(6), 0], [k(1.6), k(7), k(5.8)], 0.4);
-    g.ring([cx, top + k(13), 0], [0, 0, 1], k(4), k(1.4));
-  });
-  // Perfil do sino: ombro, saia e boca aberta
   const y = (v) => top + k(16 + v);
+  const frame = { w, h: Math.round(k(76)) + 6, ox: Math.round(cx), oy: 2, axis: [cx, top + k(10)], m };
+  if (has('yoke')) {
+    m.part('madeira2', { bump: [0.4, 0.3], paint: grain(seed) }, (g) => g.box([cx, top + k(4), 0], [k(24), k(4.4), k(5)], 0.8));
+    m.part('ferro', {}, (g) => {
+      for (const s of [-1, 1]) g.box([cx + s * k(12), top + k(6), 0], [k(1.6), k(7), k(5.8)], 0.4);
+    });
+  }
+  if (has('clapper'))
+    m.part('ferro', {}, (g) => g.cone([cx, y(34), 0], [cx, y(46), 0], k(1.4), k(1.8)).ball([cx, y(50), 0], [k(4), k(4.6), k(4)]));
+  if (!has('body')) return frame;
+  m.part('ferro', {}, (g) => g.ring([cx, top + k(13), 0], [0, 0, 1], k(4), k(1.4)));
+  // Perfil do sino: ombro, saia e boca aberta
   m.part('bronze', { k: k(3), bump: [0.35, 0.3], paint: rust }, (g) =>
     g
       .ball([cx, y(7), 0], [k(15), k(8), k(15)])
       .cone([cx, y(8), 0], [cx, y(30), 0], k(15), k(18))
       .cone([cx, y(30), 0], [cx, y(44), 0], k(18), k(27))
-      .box([cx, y(56), 0], [k(40), k(11), k(40)], 0, undefined, true),
+      .box([cx, y(66), 0], [k(40), k(21), k(40)], 0, undefined, true),
   );
   for (const [v, r, e] of [
     [44.5, 27.4, 2],
@@ -123,10 +133,7 @@ function bell(size = 1, seed = 1) {
         .ball([cx + Math.cos(a) * k(17.6), y(27), Math.sin(a) * k(17.6)], [k(1.7), k(1.4), k(1.4)]),
     );
   }
-  m.part('ferro', {}, (g) =>
-    g.cone([cx + k(2), y(36), 0], [cx + k(4), y(50), 0], k(1.4), k(1.8)).ball([cx + k(4.4), y(52), 0], [k(4), k(4.6), k(4)]),
-  );
-  return { w, h: Math.round(k(76)) + 6, ox: Math.round(cx), oy: 2, m };
+  return frame;
 }
 
 /** Cadeiras do coro: `n` lugares de espaldar alto, com arcos e florões */
@@ -204,7 +211,7 @@ function censer(seed = 1) {
   );
   m.part('brasa', {}, (g) => g.ball([cx, 37, 0], [6.6, 3.4, 6.6]));
   void seed;
-  return { w: 32, h: 58, ox: cx, oy: 2, m };
+  return { w: 32, h: 58, ox: cx, oy: 2, axis: [cx, 4], m };
 }
 
 /** Pia de pedra cheia de sangue */

@@ -9,6 +9,7 @@ import { BEASTS, stomp } from './sounds/beasts';
 import { blast, buildUp, collapse, discharge, quake, slam, type BlastKind } from './sounds/blasts';
 import * as body from './sounds/body';
 import * as breakage from './sounds/breakage';
+import * as chimes from './sounds/chimes';
 import * as duel from './sounds/duel';
 import * as guns from './sounds/guns';
 import * as hits from './sounds/hits';
@@ -148,6 +149,22 @@ add('break.flesh', -20.5, 3, breakage.pod, { sway: 0.06, echo: 0.14 });
 add('break.plant', -24, 3, breakage.spores, { sway: 0.06, echo: 0.4 });
 add('break.strings', -21.5, 3, breakage.strings, { sway: 0.01, echo: 0.5 });
 add('ward', -26, 3, hits.ward, { echo: 0.6 });
+
+// ---------- objetos grandes que respondem a um golpe (systems/Swings.ts): o que tem nota não varia de altura
+add('chime.bell', -15, 1, chimes.toll, { sway: 0, echo: 0.5, reach: 1800 });
+add('chime.gong', -15.5, 2, chimes.gong, { sway: 0.01, echo: 0.55, reach: 1500 });
+add('chime.groan', -27, 3, chimes.groan, { sway: 0.05, echo: 0.4 });
+add('chime.iron', -20, 3, chimes.iron, { sway: 0.05, echo: 0.42, reach: 1000 });
+add('chime.creak', -33, 4, chimes.creak, { sway: 0.08, echo: 0.3, reach: 560 });
+add('chime.cage', -20, 3, chimes.cage, { sway: 0.05, echo: 0.42, reach: 1000 });
+add('chime.rattle', -31, 4, chimes.rattle, { sway: 0.08, echo: 0.3, reach: 560 });
+add('chime.brass', -22, 2, chimes.brass, { sway: 0.02, echo: 0.45, reach: 900 });
+add('chime.lantern', -24, 3, chimes.lantern, { sway: 0.06, echo: 0.35 });
+add('chime.buoy', -20, 2, chimes.buoy, { sway: 0.004, echo: 0.4, reach: 1300 });
+add('chime.anvil', -18, 3, chimes.anvil, { sway: 0.02, echo: 0.42, reach: 1100 });
+add('chime.horn', -15, 1, chimes.horn, { sway: 0.01, echo: 0.5, reach: 2000, dull: true });
+add('chime.organ', -15.5, 1, chimes.organ, { sway: 0, echo: 0.5, reach: 1500 });
+add('chime.clock', -17, 1, chimes.clock, { sway: 0, echo: 0.45, reach: 1400 });
 
 // ---------- o corpo do jogador (seco no Ato 1, molhado no 2)
 for (const [suffix, wet] of [['.dry', false], ['.wet', true]] as const) {

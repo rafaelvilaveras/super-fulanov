@@ -149,6 +149,7 @@ s.hall(30, 70, 2, 18, {
   ],
 });
 s.paint(box(43, 7, 57, 18), (R) => skeletonClock(R, px(50), px(12.9), 128, { time: [3, 48], gone: [7], seed: 4 }));
+s.chime('clock', [px(50) - 110, px(12.9) - 110, px(50) + 110, px(12.9) + 110]);
 s.put('throne', [1], 50, 6, { front: false, deck: true })
   .put('candelabra', [5, 31], 46.4, 6, { front: false, deck: true })
   .put('candelabra', [5, 33], 53.6, 6, { front: false, deck: true });
@@ -257,7 +258,10 @@ s.hall(30, 70, 31, 47, {
   torches: false,
   bays: [pane, null, ['rose', { r: 128, colors: PANES, y: px(37.4) }], null, pane],
 });
-for (const x of [41.5, 58.5]) s.paint(box(x - 4, 32, x + 4, 47), (R) => organ(R, px(x), px(47), 92, px(34), Math.round(x)));
+for (const x of [41.5, 58.5]) {
+  s.paint(box(x - 4, 32, x + 4, 47), (R) => organ(R, px(x), px(47), 92, px(34), Math.round(x)));
+  s.chime('organ', [px(x) - 92, px(34.4), px(x) + 92, px(47)]);
+}
 glow('polyp', [34.1, 38, 330, 1.1], [65.9, 38, 330, 1.1], [50, 41, 340, 0.8]);
 for (const x of [34.1, 65.9]) s.beam(px(x), 62, px(35), px(47), 0.34, { sun: true });
 s.beam(px(50), 110, px(34), px(47), 0.36, { sun: true });

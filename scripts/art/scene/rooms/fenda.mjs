@@ -262,9 +262,7 @@ cliff(46, 28, 61, 37, { tier: 31.4 });
 cliff(48, 37, 52, 40);
 rubbleSteps(52, 61, 37, 17, { tall: 40, rows: 3 });
 rubbleSteps(46, 48, 37, 19, { tall: 52, rows: 3 });
-s.hang(box(49.4, 27.6, 50.8, 30.4), (R) => shipChain(R, px(50.05), px(27.6), px(29.7), { link: 26, r: 3.6, seed: 3 }));
-s.back.push(['divingBell', [1], px(50.1), px(32.4), false]);
-s.light(px(50.1), px(31.1), 230, 'candle', 1.1);
+s.dangling(['hungBell', [1], px(50.05), px(29.5), false], px(27.6), (R, top, foot) => shipChain(R, px(50.05), top, foot, { link: 26, r: 3.6, seed: 3 }));
 s.put('oldDiver', [6], 60.2, 36, { front: false, flip: true })
   .put('crate', [12, 4], 53.2, 36, { front: false })
   .put('candles', [5, 3], 54.9, 36, { front: false })

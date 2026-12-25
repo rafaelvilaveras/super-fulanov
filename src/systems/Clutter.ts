@@ -7,6 +7,8 @@ import { play } from './Audio';
 import type { Backdrop } from './Backdrop';
 import type { Fx } from './Fx';
 import type { PixelLight } from './PixelLight';
+import { Swinger, type Swings } from './Swings';
+import { entry, Thing } from './Thing';
 import { submerged } from './WaterLook';
 
 const { FloatBetween: between, Clamp: clamp } = Phaser.Math;
@@ -48,9 +50,8 @@ const FEEL: Record<Stuff, { bounce: number; chips: number; dust: number }> = {
   plant: { bounce: 0.12, chips: 8, dust: 0 },
 };
 
-/** Objeto no lugar. O `body` tem a forma do corpo de um alvo: os golpes de perto o medem do mesmo jeito */
-export class Thing {
-  readonly body: Shape;
+/** Objeto que quebra, no lugar */
+class Brittle extends Thing {
   whole = true;
   /** Dano que ainda aguenta */
   left: number;
@@ -67,17 +68,7 @@ export class Thing {
     readonly shade: Phaser.GameObjects.Image | null,
   ) {
     const [, , w, h, , oy] = kind.whole;
-    const [left, top] = [image.x - image.displayOriginX, at.y - oy];
-    this.body = {
-      x: left,
-      y: top,
-      left,
-      top,
-      right: left + w,
-      bottom: top + h,
-      halfWidth: w / 2,
-      center: new Phaser.Math.Vector2(left + w / 2, top + h / 2),
-    };
+    super(image.x - image.displayOriginX, at.y - oy, w, h);
     this.left = kind.tough ?? 0;
   }
 }
@@ -85,7 +76,7 @@ export class Thing {
 /** Caco no ar ou no chão */
 interface Shard {
   image: Phaser.GameObjects.Image;
-  of: Thing;
+  of: Brittle;
   /** Desenho reto e girado 45°: os outros rumos saem deles, de 90 em 90 graus */
   frames: [string, string];
   x: number;
@@ -105,15 +96,18 @@ export interface ClutterOptions {
   onBreak?: (x: number, y: number) => void;
   /** Volta ao lugar depois de tanto tempo (ms): só no treino */
   regrow?: number;
+  /** Arena: um sino bate mesmo fora da tela de quem simula, porque outro jogador pode estar olhando */
+  everywhere?: boolean;
 }
 
 /**
- * Objetos do cenário que quebram: barris, caixotes, vasos, velas, ossos... Não são alvos (não atrapalham a mira, a garra nem
- * a fúria): os golpes só avisam por onde passaram, atravessam e os deixam em cacos.
+ * Os objetos do cenário diante dos golpes. Não são alvos (não atrapalham a mira, a garra nem a fúria): os golpes só avisam
+ * por onde passaram e atravessam. Barris, caixotes, vasos, velas, ossos... ficam em cacos, aqui mesmo; sinos, lustres e
+ * outros grandes balançam (systems/Swings.ts).
  */
 export class Clutter {
-  private things: Thing[];
-  /** Os inteiros que estão à vista, a cada quadro */
+  private things: Brittle[] = [];
+  /** Os que um golpe pega agora: os inteiros que estão à vista e os grandes que já descansaram */
   private shown: Thing[] = [];
   private flying: Shard[] = [];
   private litter: Shard[] = [];
@@ -126,7 +120,8 @@ export class Clutter {
   constructor(
     private scene: Phaser.Scene,
     room: string,
-    data: NonNullable<SceneData['objects']>,
+    data: SceneData['objects'],
+    private swings: Swings,
     private backdrop: Backdrop,
     private light: PixelLight,
     private combat: Combat,
@@ -134,8 +129,10 @@ export class Clutter {
     private opts: ClutterOptions = {},
   ) {
     this.atlas = sceneTexture(room, 'objects');
-    this.cut(data.kinds);
-    this.things = data.things.map((at, i) => this.stand(data.kinds[at.kind], at, i));
+    if (data) {
+      this.cut(data.kinds);
+      this.things = data.things.map((at, i) => this.stand(data.kinds[at.kind], at, i));
+    }
     for (const { at } of this.things) for (const l of at.lights ?? []) this.holders.set(l, (this.holders.get(l) ?? 0) + 1);
     combat.on('explode', (x: number, y: number, r: number) => this.blast(x, y, r));
   }
@@ -168,13 +165,16 @@ export class Clutter {
     const image = put(`${at.kind}`, kind.whole, 0, 0).setDepth(THING_DEPTH + i / 1e4);
     this.light.furnish(image);
     for (const f of at.flames ?? []) this.backdrop.flames[f].setDepth(THING_DEPTH + 0.2);
-    return new Thing(kind, at, image, shade);
+    return new Brittle(kind, at, image, shade);
   }
 
   /** Os sons que eles podem fazer, para deixar prontos (SoundCast) */
   get sounds() {
     const kinds = new Set(this.things.map(({ kind }) => kind));
-    return [...new Set([...kinds].flatMap(({ stuff, strings }) => [...(stuff ? [`break.${stuff}`] : []), ...(strings ? ['break.strings'] : [])]))];
+    return [
+      ...new Set([...kinds].flatMap(({ stuff, strings }) => [...(stuff ? [`break.${stuff}`] : []), ...(strings ? ['break.strings'] : [])])),
+      ...this.swings.sounds,
+    ];
   }
 
   // ---------- golpes ----------
@@ -191,10 +191,11 @@ export class Clutter {
       .sort((a, b) => a[1] - b[1])
       .map(([t]) => t);
   }
-  /** Algo passou reto de um ponto a outro: pega os `count` primeiros do caminho */
+  /** Algo passou reto de um ponto a outro: quebra os `count` primeiros do caminho */
   line(x0: number, y0: number, x1: number, y1: number, damage: number, count = Infinity, force = 150) {
     const len = Math.hypot(x1 - x0, y1 - y0) || 1;
-    for (const t of this.along(x0, y0, x1, y1).slice(0, count)) this.hit(t, damage, (x1 - x0) / len, (y1 - y0) / len, force);
+    let left = count;
+    for (const t of this.along(x0, y0, x1, y1)) if (t instanceof Swinger || left-- > 0) this.hit(t, damage, (x1 - x0) / len, (y1 - y0) / len, force);
   }
 
   /** Explosão (ou golpe em volta) em (x, y); parede no meio protege */
@@ -210,13 +211,13 @@ export class Clutter {
     }
   }
 
-  /** Uma área em movimento no rumo (dx, dy) passou por aqui */
+  /** Uma área em movimento no rumo (dx, dy) passou por aqui; devolve quantos quebrou */
   sweep({ x, y, right, bottom }: Pick<Shape, 'x' | 'y' | 'right' | 'bottom'>, dx: number, dy: number, damage: number, force = 200, count = Infinity) {
     let n = 0;
     for (const t of [...this.shown]) {
       const b = t.body;
       if (b.left >= right || b.right <= x || b.top >= bottom || b.bottom <= y) continue;
-      if (++n > count) break;
+      if (!(t instanceof Swinger) && ++n > count) break;
       this.hit(t, damage, dx, dy, force);
     }
     return n;
@@ -224,7 +225,8 @@ export class Clutter {
 
   /** Golpe num objeto, no rumo (dx, dy): os grandes aguentam alguns */
   hit(t: Thing, damage: number, dx: number, dy: number, force = 180) {
-    if (!t.whole) return;
+    if (t instanceof Swinger) return void (t.rest || this.combat.show({ k: 'sway', i: t.i, d: dx < 0 ? -1 : 1 }));
+    if (!(t instanceof Brittle) || !t.whole) return;
     const { now } = this.scene.time;
     // Chumbos do mesmo tiro somam; um golpe que dura conta de tempos em tempos
     if (now !== t.struckAt && now - t.struckAt < AGAIN_MS) return;
@@ -239,7 +241,7 @@ export class Clutter {
     if (t.kind.strings) play('break.strings', center, { vol: 0.55 });
   }
 
-  private shatter(t: Thing, dx: number, dy: number, force: number) {
+  private shatter(t: Brittle, dx: number, dy: number, force: number) {
     const { kind, at, body } = t;
     const { x, y } = body.center;
     t.whole = false;
@@ -264,7 +266,7 @@ export class Clutter {
   }
 
   /** Lascas, pó, e o que mais houver dentro */
-  private burst({ kind, at, body }: Thing, dx: number, dy: number, force: number) {
+  private burst({ kind, at, body }: Brittle, dx: number, dy: number, force: number) {
     const { fx } = this;
     const { x, y } = body.center;
     const stuff = kind.stuff!;
@@ -294,7 +296,7 @@ export class Clutter {
     }
   }
 
-  private snuff({ at, whole }: Thing) {
+  private snuff({ at, whole }: Brittle) {
     const step = whole ? 1 : -1;
     for (const l of at.lights ?? []) {
       const left = this.holders.get(l)! + step;
@@ -305,7 +307,7 @@ export class Clutter {
   }
 
   // ---------- cacos ----------
-  private throwShard(t: Thing, i: number, dx: number, dy: number, force: number) {
+  private throwShard(t: Brittle, i: number, dx: number, dy: number, force: number) {
     const { kind, at, body } = t;
     const [sx, sy, , , w, h] = kind.shards![i];
     const [x, y] = [at.x + (at.flip ? 1 - sx : sx), at.y + sy];
@@ -393,11 +395,14 @@ export class Clutter {
     this.crashes = 0;
     const view = this.scene.cameras.main.worldView;
     const cell = (v: number) => Math.floor(v / TS);
-    this.shown = this.things.filter(({ whole, kind, body: b }) => {
-      if (!whole || !kind.stuff) return false;
+    const seen = ({ body: b }: Thing) => {
       if (b.right < view.x - MARGIN || b.left > view.right + MARGIN || b.bottom < view.y - MARGIN || b.top > view.bottom + MARGIN) return false;
       return !this.backdrop.veiled(`${cell(b.center.x)},${cell(b.center.y)}`);
-    });
+    };
+    this.shown = [
+      ...this.things.filter((t) => t.whole && t.kind.stuff && seen(t)),
+      ...this.swings.things.filter((t) => !t.rest && (this.opts.everywhere || seen(t))),
+    ];
     // Quem passa voando (investida, carga, monstro arremessado) leva tudo
     for (const { alive, body } of this.combat.targets) {
       const { x: vx, y: vy } = body.velocity;
@@ -420,7 +425,7 @@ export class Clutter {
   }
 
   /** De volta ao lugar, inteiro */
-  private mend(t: Thing) {
+  private mend(t: Brittle) {
     t.whole = true;
     t.left = t.kind.tough ?? 0;
     this.litter = this.litter.filter((s) => s.of !== t || void this.fade(s));
@@ -438,22 +443,4 @@ function pose(s: Shard) {
     .setFrame(s.frames[turn & 1])
     .setAngle((turn >> 1) * 90)
     .setPosition(Math.round(s.x), Math.round(s.y));
-}
-
-/** Em que ponto do caminho (0 a 1) a reta entra na caixa (Infinity: não entra) */
-function entry({ left, right, top, bottom }: Shape, x0: number, y0: number, x1: number, y1: number) {
-  let [from, to] = [0, 1];
-  for (const [p, d, lo, hi] of [
-    [x0, x1 - x0, left, right],
-    [y0, y1 - y0, top, bottom],
-  ]) {
-    if (Math.abs(d) < 1e-6) {
-      if (p < lo || p > hi) return Infinity;
-      continue;
-    }
-    const [a, b] = [(lo - p) / d, (hi - p) / d];
-    from = Math.max(from, Math.min(a, b));
-    to = Math.min(to, Math.max(a, b));
-  }
-  return from <= to ? from : Infinity;
 }

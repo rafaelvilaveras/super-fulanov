@@ -115,12 +115,12 @@ function roe(n = 9, seed = 1, hang = false) {
   return { w: 60, h, ox: cx, oy: hang ? 0 : h - 1, m };
 }
 
-/** Sino de mergulho de bronze, com as escotilhas acesas: alguém já chegou até aqui */
-function divingBell(seed = 1) {
+/** Sino de mergulho de bronze, com as escotilhas acesas: alguém já chegou até aqui. `hung` = pendurado, a prumo, pela argola */
+function divingBell(seed = 1, hung = false) {
   const m = model();
   const [cx, y1] = [42, 104];
   const bronze = eaten('azinhavre', seed, 0.57);
-  m.push(rotM(0, 0, -5), [cx, y1 - 3, 0]);
+  m.push(rotM(0, 0, hung ? 0 : -5), [cx, y1 - 3, 0]);
   m.part('bronzeVelho', bronze, (g) =>
     g
       .cyl([0, 1, 0], [0, -6, 0], 33, 2)
@@ -159,6 +159,7 @@ function divingBell(seed = 1) {
     }
   });
   m.pop();
+  if (hung) return { w: 84, h: y1 + 2, ox: cx, oy: y1 - 94, m };
   // Mangueira partida, enrolada ao lado
   for (let i = 0; i < 3; i++)
     m.part('piche', { bump: [0.4, 0.8] }, (g) => g.ring([cx + 27, y1 - 2 - i * 2.6, 24], [0.06, 1, 0.12], 9 - i * 0.6, 1.5));
@@ -205,4 +206,6 @@ function titanAnchor(seed = 1) {
   return { w: 156, h: y1 + 2, ox: cx, oy: y1, m };
 }
 
-export const ABYSS_PROPS = { smoker, tubeworms, roe, divingBell, titanAnchor };
+const hungBell = (seed) => divingBell(seed, true);
+
+export const ABYSS_PROPS = { smoker, tubeworms, roe, divingBell, hungBell, titanAnchor };
